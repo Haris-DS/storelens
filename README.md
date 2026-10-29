@@ -46,6 +46,17 @@ pnpm test          # Vitest across workspaces
 pnpm format        # Prettier write
 ```
 
+Database (Prisma 7, `packages/db`):
+
+```bash
+pnpm --filter @storelens/db db:generate   # generate the client into packages/db/generated (also runs on build)
+pnpm --filter @storelens/db db:migrate    # create/apply a migration locally (needs DIRECT_URL)
+pnpm --filter @storelens/db db:deploy     # apply pending migrations (CI/production)
+pnpm --filter @storelens/db db:studio     # browse data
+```
+
+Migrations are plain SQL in `packages/db/prisma/migrations`. Prisma config lives in `packages/db/prisma.config.ts` and reads the root `.env`.
+
 ## Services and environment variables
 
 Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.

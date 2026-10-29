@@ -1,0 +1,397 @@
+// StoreLens database schema (PRD §3, refined in docs/plans/phase-1.md §4).
+// Enum values mirror the string unions in @storelens/shared constants exactly.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "esm"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  user
+  admin
+}
+
+enum Platform {
+  shopify
+  woocommerce
+  bigcommerce
+  squarespace
+  wix
+  magento
+  salla
+  other
+  unknown
+}
+
+enum AuditStatus {
+  queued
+  crawling
+  analyzing
+  scoring
+  done
+  failed
+}
+
+enum PageType {
+  home
+  collection
+  product
+  cart
+  cart_drawer
+}
+
+enum Device {
+  mobile
+  desktop
+}
+
+enum CheckMethod {
+  rule
+  llm
+  hybrid
+}
+
+enum CheckCategory {
+  speed
+  trust
+  product_page
+  navigation_discovery
+  cart_checkout
+  aov_levers
+  mobile_ux
+}
+
+enum FindingStatus {
+  pass
+  fail
+  warning
+  not_detectable
+}
+
+enum ProgressState {
+  todo
+  in_progress
+  done
+  ignored
+}
+
+enum LeadStatus {
+  new
+  contacted
+  qualified
+  won
+  lost
+}
+
+enum PdfStatus {
+  queued
+  rendering
+  ready
+  failed
+}
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+/// Mirrors a Supabase Auth user. `id` is the Supabase user id (uuid). Rows are upserted
+/// lazily on the first authenticated request (ADR-001).
+model User {
+  id        String   @id
+  email     String   @unique
+  name      String?
+  role      UserRole @default(user)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedOrganizations Organization[]    @relation("OrganizationOwner")
+  audits             Audit[]
+  findingProgress    FindingProgress[]
+}
+
+/// Every user gets a personal organization on first login. Multi-member orgs are Phase 4.
+model Organization {
+  id         String   @id @default(cuid())
+  name       String
+  ownerId    String
+  plan       String   @default("free")
+  /// Phase 4 white-label settings (logo, colors, agency CTA).
+  whiteLabel Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  owner  User    @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  stores Store[]
+
+  @@index([ownerId])
+}
+
+// ---------------------------------------------------------------------------
+// Stores & audits
+// ---------------------------------------------------------------------------
+
+model Store {
+  id                String   @id @default(cuid())
+  /// Null for stores only audited anonymously; set when an audit is claimed.
+  orgId             String?
+  /// Canonical origin, e.g. https://www.example.com
+  url               String
+  /// Store identity: lowercase hostname without leading "www." (unique).
+  domain            String   @unique
+  platform          Platform @default(unknown)
+  shopifyShopDomain String?
+  themeName         String?
+  /// DetectedApp[] (see @storelens/shared PlatformInfo)
+  detectedApps      Json     @default("[]")
+  currency          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  org    Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  audits Audit[]
+
+  @@index([orgId])
+}
+
+model Audit {
+  id      String      @id @default(cuid())
+  storeId String
+  /// User who claimed the audit through the email gate (or created it while logged in).
+  userId  String?
+  status  AuditStatus @default(queued)
+  /// 0–100
+  progress Int        @default(0)
+  /// AuditStep[] — live pipeline progress for the UI.
+  steps    Json       @default("[]")
+
+  errorCode    String?
+  errorMessage String?
+
+  overallScore   Int?
+  /// CategoryScores (see @storelens/shared)
+  categoryScores Json?
+  /// True for non-Shopify stores: only platform-agnostic checks ran.
+  isLimited      Boolean @default(false)
+  /// PlatformInfo snapshot taken during this audit.
+  platformInfo   Json?
+  /// PsiBundle (normalized PageSpeed Insights results).
+  psi            Json?
+
+  /// Read-only share link token (/r/[shareToken]).
+  shareToken String  @unique
+  isPublic   Boolean @default(true)
+
+  /// sha256 of the claim cookie token; cleared once the audit is claimed.
+  claimTokenHash String?
+  /// sha256(ip + AUTH_SECRET) for anonymous rate limiting (ADR-005). Never the raw IP.
+  ipHash         String?
+  /// Optional "email me when it's ready".
+  notifyEmail    String?
+  notifiedAt     DateTime?
+
+  llmCostCents Float @default(0)
+  apiCostCents Float @default(0)
+
+  pdfStatus      PdfStatus?
+  pdfKey         String?
+  pdfUrl         String?
+  pdfRequestedAt DateTime?
+
+  /// BullMQ job id for traceability.
+  jobId      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  /// Anonymous audits are deleted after this time (30 days); cleared on claim.
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pages    AuditPage[]
+  findings Finding[]
+  leads    Lead[]
+  llmCalls LlmCall[]
+
+  @@index([storeId, createdAt])
+  @@index([ipHash, createdAt])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+}
+
+model AuditPage {
+  id         String   @id @default(cuid())
+  auditId    String
+  pageType   PageType
+  device     Device
+  url        String
+  finalUrl   String?
+  title      String?
+  httpStatus Int?
+  /// { fullPage: StoredImage | null, aboveFold: StoredImage | null }
+  screenshotUrls Json
+  /// Storage key of the full PageCapture JSON (DOM snapshot etc.), kept out of the row.
+  captureKey String?
+  /// { loadTimeMs, requestCount, transferBytes, thirdPartyScriptCount, consoleErrorCount, ... }
+  metrics    Json
+  createdAt  DateTime @default(now())
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, pageType, device])
+}
+
+// ---------------------------------------------------------------------------
+// Checks & findings
+// ---------------------------------------------------------------------------
+
+/// Synced from the code registry in packages/checks (code is the source of truth).
+model CheckDefinition {
+  /// e.g. "pdp.sticky_atc"
+  id               String        @id
+  category         CheckCategory
+  pageType         PageType
+  method           CheckMethod
+  defaultImpact    Int
+  defaultEffort    Int
+  /// ["shopify", "*"]
+  appliesTo        String[]
+  /// ["mobile", "desktop"]
+  devices          String[]
+  /// ["aov", ...]
+  tags             String[]
+  title            String
+  whyItMatters     String
+  /// FixGuide template (strings with {{var}} placeholders).
+  fixGuideTemplate Json
+  version          Int
+  enabled          Boolean       @default(true)
+  updatedAt        DateTime      @updatedAt
+
+  findings Finding[]
+}
+
+model Finding {
+  id           String        @id @default(cuid())
+  auditId      String
+  checkId      String
+  checkVersion Int
+  category     CheckCategory
+  pageType     PageType
+  device       Device?
+  status       FindingStatus
+  impact       Int
+  effort       Int
+  confidence   Float
+  priorityScore Float
+  title        String
+  summary      String?
+  whyItMatters String
+  /// Evidence[] — never empty unless status = not_detectable.
+  evidence     Json
+  /// Rendered FixGuide (templates already substituted).
+  fixGuide     Json
+  personalizedTitle String?
+  personalizedWhy   String?
+  /// Phase 2: { lowMonthly, highMonthly, currency, assumptions[] }
+  estimatedRevenueImpact Json?
+  isAov        Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+
+  audit    Audit             @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  check    CheckDefinition   @relation(fields: [checkId], references: [id])
+  progress FindingProgress[]
+
+  @@unique([auditId, checkId])
+  @@index([auditId, status])
+}
+
+/// Merchant checklist state per finding and user.
+model FindingProgress {
+  findingId String
+  userId    String
+  state     ProgressState @default(todo)
+  updatedAt DateTime      @updatedAt
+
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([findingId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Leads
+// ---------------------------------------------------------------------------
+
+model Lead {
+  id          String     @id @default(cuid())
+  auditId     String?
+  name        String
+  email       String
+  /// Phone or WhatsApp number.
+  phone       String?
+  /// BudgetRange value from @storelens/shared (validated at the API boundary).
+  budgetRange String?
+  message     String?
+  /// "report" | "landing"
+  source      String     @default("report")
+  status      LeadStatus @default(new)
+  notifiedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  audit Audit? @relation(fields: [auditId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([auditId])
+}
+
+// ---------------------------------------------------------------------------
+// LLM accounting & cache (PRD §7)
+// ---------------------------------------------------------------------------
+
+model LlmCall {
+  id            String   @id @default(cuid())
+  auditId       String?
+  checkId       String?
+  promptName    String
+  promptVersion Int
+  model         String
+  inputTokens   Int
+  outputTokens  Int
+  costCents     Float
+  latencyMs     Int
+  cached        Boolean  @default(false)
+  ok            Boolean
+  error         String?
+  createdAt     DateTime @default(now())
+
+  audit Audit? @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId])
+  @@index([createdAt])
+}
+
+/// Cached LLM outputs keyed by sha256(checkId, promptVersion, contentHash(inputs)).
+model LlmCache {
+  key           String   @id
+  promptName    String
+  promptVersion Int
+  model         String
+  output        Json
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}

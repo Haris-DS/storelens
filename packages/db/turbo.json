@@ -1,0 +1,9 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "lint": { "dependsOn": ["db:generate"] },
+    "typecheck": { "dependsOn": ["db:generate"] },
+    "test": { "dependsOn": ["db:generate"] }
+  }
+}
