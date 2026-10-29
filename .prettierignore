@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+generated
+pnpm-lock.yaml
+**/fixtures/**/*.html
+**/test/fixtures/**
+playwright-report
+test-results

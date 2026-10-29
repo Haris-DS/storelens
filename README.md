@@ -4,11 +4,67 @@ Evidence-based CRO and AOV audits for Shopify stores. A merchant enters a store 
 
 ## Status
 
-Phase 1 (URL audit + report) — planning. See:
+Phase 1 (URL audit + report) — in progress. See:
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (source of truth)
-- [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan (awaiting approval)
+- [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan (approved)
 
-## Development
+## Repository layout
 
-Setup instructions, services and environment variables are documented here as they are added (see `.env.example` once it exists).
+```
+apps/web        Next.js app: landing, audit progress, report, dashboard, admin   (Vercel)
+apps/worker     Crawl + analysis pipeline: Playwright + BullMQ consumers         (Railway)
+packages/db     Prisma schema, migrations, client
+packages/checks CRO check library (deterministic rules + LLM check definitions)
+packages/shared zod schemas, types, constants, scoring
+packages/ui     Shared React components (score ring, category bars, finding cards)
+scripts         seed and one-off scripts
+docs            PRD, plans, ADRs, check catalog
+```
+
+## Prerequisites
+
+- Node.js 22+ (`.nvmrc`)
+- pnpm 10 (`npm i -g pnpm@10`; corepack is not bundled with Node 25+)
+- Docker (OrbStack or Docker Desktop) for local Postgres + Redis
+
+## Getting started
+
+```bash
+pnpm install
+cp .env.example .env          # fill in values; see comments per variable
+docker compose up -d          # Postgres :5432, Redis :6379
+pnpm dev                      # runs every workspace's dev task via Turborepo
+```
+
+Common tasks:
+
+```bash
+pnpm lint          # ESLint across workspaces
+pnpm typecheck     # tsc --noEmit across workspaces
+pnpm test          # Vitest across workspaces
+pnpm format        # Prettier write
+```
+
+## Services and environment variables
+
+Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.
+
+| Service                                       | Used for                               | Variables                                                                                                               |
+| --------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Postgres (Supabase / docker-compose)          | primary database                       | `DATABASE_URL`, `DIRECT_URL`                                                                                            |
+| Redis (Railway / docker-compose)              | BullMQ job queue                       | `REDIS_URL`                                                                                                             |
+| Anthropic Claude                              | LLM checks + fix-guide personalization | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL`, `LLM_PROVIDER`, `LLM_MAX_COST_CENTS_PER_AUDIT`          |
+| Google PageSpeed Insights                     | Lighthouse + CrUX performance data     | `PAGESPEED_API_KEY`                                                                                                     |
+| S3-compatible storage (Supabase Storage / R2) | screenshots, evidence crops, PDFs      | `STORAGE_*`                                                                                                             |
+| Supabase Auth                                 | magic link + Google sign-in            | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS` |
+| Resend                                        | report-ready and lead emails           | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                    |
+| Cloudflare Turnstile                          | bot protection on the audit form       | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                |
+| Sentry                                        | error monitoring                       | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`                                                                                  |
+
+## Conventions
+
+- TypeScript strict mode everywhere; every external input is validated with zod.
+- Conventional commits; one feature per commit; feature branches merged into `main` with `--no-ff`.
+- No fake data in product code. Seed data lives only in `scripts/seed` and tests.
+- CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck and tests on every PR.
