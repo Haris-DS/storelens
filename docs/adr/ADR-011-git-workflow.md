@@ -1,0 +1,17 @@
+# ADR-011: Local git workflow until a remote exists
+
+Status: accepted (2026-10-30)
+
+## Context
+
+PRD requires small reviewable commits through GitHub PRs. The owner chose local-only git for now.
+
+## Decision
+
+- Conventional commits (`feat(scope): …`, `fix: …`, `chore: …`, `docs: …`, `test: …`).
+- One feature per branch (`feat/shared-schemas`, …), merged into `main` with `git merge --no-ff` so each unit of work is visible as a merge commit, mirroring a PR.
+- When a GitHub remote is added, branches are pushed and merged through real PRs; CI (`.github/workflows/ci.yml`) is already in place.
+
+## Consequences
+
+- History remains PR-shaped for later review; no rewriting needed.

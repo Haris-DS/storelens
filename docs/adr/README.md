@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+Short records of decisions that are hard to reverse. Format: context → decision → consequences. New ADRs get the next number; superseded ADRs are kept and marked.
+
+| #                                                  | Title                                                   | Status   |
+| -------------------------------------------------- | ------------------------------------------------------- | -------- |
+| [001](ADR-001-auth-supabase.md)                    | Supabase Auth for authentication                        | accepted |
+| [002](ADR-002-supabase-postgres-and-s3-storage.md) | Supabase Postgres + S3-compatible object storage        | accepted |
+| [003](ADR-003-railway-worker-and-redis.md)         | Railway for the worker and Redis                        | accepted |
+| [004](ADR-004-progress-polling.md)                 | Polling for live audit progress                         | accepted |
+| [005](ADR-005-postgres-rate-limiting.md)           | Postgres-backed anonymous rate limiting                 | accepted |
+| [006](ADR-006-llm-personalization-scope.md)        | LLM personalizes titles only; fix steps are templated   | accepted |
+| [007](ADR-007-checks-as-pure-functions.md)         | Checks are pure functions over serialized page captures | accepted |
+| [008](ADR-008-models.md)                           | Claude model selection                                  | accepted |
+| [009](ADR-009-toolchain-pins.md)                   | Toolchain version pins                                  | accepted |
+| [010](ADR-010-robots-txt.md)                       | robots.txt policy for the crawler                       | accepted |
+| [011](ADR-011-git-workflow.md)                     | Local git workflow until a remote exists                | accepted |
