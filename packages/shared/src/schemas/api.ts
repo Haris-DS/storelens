@@ -1,0 +1,60 @@
+import { z } from 'zod';
+import { BudgetRangeSchema, ProgressStateSchema } from './common.js';
+
+/** POST /api/audits */
+export const CreateAuditInputSchema = z.object({
+  url: z.string().trim().min(4).max(2048),
+  turnstileToken: z.string().min(1).max(4096),
+  /** Optional "email me when it's ready". */
+  notifyEmail: z.email().max(254).optional(),
+  /** Logged-in users may bypass the 24h cache. */
+  force: z.boolean().optional(),
+});
+export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
+
+/** PATCH /api/audits/:id/notify */
+export const NotifyInputSchema = z.object({
+  email: z.email().max(254),
+});
+export type NotifyInput = z.infer<typeof NotifyInputSchema>;
+
+/** PATCH /api/findings/:id/progress */
+export const UpdateProgressInputSchema = z.object({
+  state: ProgressStateSchema,
+});
+export type UpdateProgressInput = z.infer<typeof UpdateProgressInputSchema>;
+
+/** POST /api/leads */
+export const LeadInputSchema = z.object({
+  auditId: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(120),
+  email: z.email().max(254),
+  phone: z.string().trim().max(40).optional(),
+  budgetRange: BudgetRangeSchema.optional(),
+  message: z.string().trim().max(2000).optional(),
+  /** Honeypot; must be empty. */
+  website: z.string().max(0).optional(),
+});
+export type LeadInput = z.infer<typeof LeadInputSchema>;
+
+/** POST /api/auth/magic-link (email gate) */
+export const MagicLinkInputSchema = z.object({
+  email: z.email().max(254),
+  /** Where to send the user after the callback. Must be a relative path. */
+  next: z
+    .string()
+    .max(500)
+    .regex(/^\/(?!\/)/, 'next must be a relative path')
+    .optional(),
+});
+export type MagicLinkInput = z.infer<typeof MagicLinkInputSchema>;
+
+/** Generic API error body. */
+export const ApiErrorSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiErrorSchema>;
