@@ -1,11 +1,11 @@
 import { AlertTriangle, Lock } from 'lucide-react';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CHECK_CATEGORY_LABELS, type CheckCategory, type FindingView } from '@storelens/shared';
 import { Badge, Card, CardContent, CategoryBars, FindingCard, ScoreRing } from '@storelens/ui';
 import type { ReportData } from '@/lib/report';
 import { EmailGate } from './email-gate';
 import { FindingActions } from './finding-actions';
+import { LeadForm } from './lead-form';
 import { ReportToolbar } from './report-toolbar';
 
 interface Props {
@@ -201,21 +201,14 @@ export function ReportView({ data, print = false }: Props) {
           id="get-help"
           className="rounded-2xl border border-primary/30 bg-primary/5 p-6 sm:p-8"
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-xl font-semibold">Want this done for you?</h2>
-              <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                Our team implements the fixes in this report on your theme — no app bloat, no
-                guesswork. Tell us a bit about your store and we’ll reply within one business day.
-              </p>
-            </div>
-            <Link
-              href={`#lead-form`}
-              className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Get this done for you
-            </Link>
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold">Want this done for you?</h2>
+            <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+              Our team implements the fixes in this report on your theme — no app bloat, no
+              guesswork. Tell us a bit about your store and we’ll reply within one business day.
+            </p>
           </div>
+          <LeadForm auditId={audit.id} />
         </section>
       ) : null}
 
