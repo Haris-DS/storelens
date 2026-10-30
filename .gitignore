@@ -38,3 +38,6 @@ Thumbs.db
 
 # sentry
 .sentryclirc
+
+# next.js generated
+apps/web/next-env.d.ts
