@@ -45,3 +45,7 @@ apps/web/next-env.d.ts
 # local dev services (scripts/dev-services.ts) and local storage driver
 .dev-services/
 .storage/
+
+# deployment CLI state (vercel link, supabase projects create)
+.vercel
+supabase/.temp/
