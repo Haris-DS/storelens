@@ -6,6 +6,11 @@ const ServerEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.url().default('http://localhost:3000'),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  /**
+   * Optional: health URL of the worker. On free hosting the worker is suspended when idle, so the
+   * web app pings it whenever it enqueues a job (ADR-013). Unset = no-op.
+   */
+  WORKER_WAKE_URL: z.url().optional(),
   AUTH_SECRET: z
     .string()
     .min(16, 'AUTH_SECRET must be at least 16 characters (openssl rand -base64 32)'),

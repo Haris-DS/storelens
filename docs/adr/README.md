@@ -16,3 +16,4 @@ Short records of decisions that are hard to reverse. Format: context → decisio
 | [010](ADR-010-robots-txt.md)                       | robots.txt policy for the crawler                       | accepted |
 | [011](ADR-011-git-workflow.md)                     | Local git workflow until a remote exists                | accepted |
 | [012](ADR-012-store-http-through-browser.md)       | All store-facing HTTP goes through the audit browser    | accepted |
+| [013](ADR-013-free-tier-deployment.md)             | Free-tier deployment topology (amends 003)              | accepted |
