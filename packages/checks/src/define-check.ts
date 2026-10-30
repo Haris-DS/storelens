@@ -3,6 +3,7 @@ import {
   CheckDefinitionMetaSchema,
   CheckResultSchema,
   type CheckDefinitionMeta,
+  type CheckDefinitionMetaInput,
   type CheckResult,
   type Device,
   type PageType,
@@ -49,7 +50,8 @@ export interface LlmCheckSpec {
   interpret(output: LlmCheckOutput, ctx: CheckContext): CheckResult;
 }
 
-export interface CheckSpec extends CheckDefinitionMeta {
+/** Authoring shape: metadata as written in a check file (zod defaults may be omitted). */
+export interface CheckSpec extends CheckDefinitionMetaInput {
   /**
    * Deterministic evaluation. For `llm` checks this may be omitted or return `null` to
    * defer to the LLM; for `hybrid` checks a non-null result short-circuits the LLM.
@@ -58,8 +60,10 @@ export interface CheckSpec extends CheckDefinitionMeta {
   llm?: LlmCheckSpec;
 }
 
-export interface CheckDefinition extends CheckSpec {
+export interface CheckDefinition extends CheckDefinitionMeta {
   readonly meta: CheckDefinitionMeta;
+  evaluate?(ctx: CheckContext): CheckResult | null;
+  llm?: LlmCheckSpec;
 }
 
 /**

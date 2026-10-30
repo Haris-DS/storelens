@@ -1,10 +1,34 @@
-import type { CheckDefinitionMeta } from '@storelens/shared';
-import type { PrismaClient } from '../generated/prisma/client';
+import { hoursForCheck, type CheckDefinitionMeta } from '@storelens/shared';
+import type { Prisma, PrismaClient } from '../generated/prisma/client';
 import { toJsonValue } from './json';
 
 export interface SyncChecksResult {
   upserted: number;
   disabled: number;
+}
+
+/** Columns derived from the code registry; identical for create and update so they stay in sync. */
+function definitionColumns(d: CheckDefinitionMeta) {
+  return {
+    category: d.category,
+    pageType: d.pageType,
+    method: d.method,
+    defaultImpact: d.defaultImpact,
+    defaultEffort: d.defaultEffort,
+    appliesTo: [...d.appliesTo],
+    devices: [...d.devices],
+    tags: [...d.tags],
+    title: d.title,
+    whyItMatters: d.whyItMatters,
+    fixGuideTemplate: toJsonValue(d.fixGuide),
+    version: d.version,
+    enabled: true,
+    // Phase 2: sourced uplift range (B1) and implementation owner/hours (B3). The admin
+    // override column is deliberately not touched here.
+    uplift: d.uplift ? toJsonValue(d.uplift) : (null as Prisma.NullableJsonNullValueInput | null),
+    ownerType: d.ownerType,
+    hoursEstimate: hoursForCheck(d),
+  };
 }
 
 /**
@@ -23,42 +47,22 @@ export async function syncCheckDefinitions(
   const transactionOptions = { maxWait: 20_000, timeout: 120_000 };
 
   await prisma.$transaction(
-    definitions.map((d) =>
-      prisma.checkDefinition.upsert({
+    definitions.map((d) => {
+      const columns = definitionColumns(d);
+      return prisma.checkDefinition.upsert({
         where: { id: d.id },
         create: {
           id: d.id,
-          category: d.category,
-          pageType: d.pageType,
-          method: d.method,
-          defaultImpact: d.defaultImpact,
-          defaultEffort: d.defaultEffort,
-          appliesTo: [...d.appliesTo],
-          devices: [...d.devices],
-          tags: [...d.tags],
-          title: d.title,
-          whyItMatters: d.whyItMatters,
-          fixGuideTemplate: toJsonValue(d.fixGuide),
-          version: d.version,
-          enabled: true,
+          ...columns,
+          uplift: columns.uplift ?? undefined,
         },
         update: {
-          category: d.category,
-          pageType: d.pageType,
-          method: d.method,
-          defaultImpact: d.defaultImpact,
-          defaultEffort: d.defaultEffort,
-          appliesTo: [...d.appliesTo],
-          devices: [...d.devices],
-          tags: [...d.tags],
-          title: d.title,
-          whyItMatters: d.whyItMatters,
-          fixGuideTemplate: toJsonValue(d.fixGuide),
-          version: d.version,
-          enabled: true,
+          ...columns,
+          // Prisma distinguishes "set NULL" from "leave unchanged" for JSON columns.
+          uplift: columns.uplift ?? { set: null },
         },
-      }),
-    ),
+      });
+    }),
     transactionOptions,
   );
 
