@@ -291,7 +291,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           apiCostCents: 0,
           personalization: llm.personalization,
         });
-        await notify(audit, env, log);
+        await notify(audit, env, log, scored.overallScore);
         await tracker.done('persist');
         log.info(
           { overallScore: scored.overallScore, findings: findings.length, llmCostCents },
@@ -346,7 +346,12 @@ async function uploadCaptures(
   );
 }
 
-async function notify(audit: AuditRecord, env: Env, log: Logger): Promise<void> {
+async function notify(
+  audit: AuditRecord,
+  env: Env,
+  log: Logger,
+  overallScore: number | null,
+): Promise<void> {
   const to = audit.notifyEmail;
   if (!to) return;
   try {
@@ -356,6 +361,7 @@ async function notify(audit: AuditRecord, env: Env, log: Logger): Promise<void> 
       auditId: audit.id,
       storeDomain: audit.storeDomain,
       shareToken: audit.shareToken,
+      overallScore,
     });
   } catch (error) {
     log.warn({ err: error }, 'report-ready email failed');

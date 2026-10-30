@@ -58,6 +58,17 @@ pnpm --filter @storelens/db db:studio     # browse data
 
 Migrations are plain SQL in `packages/db/prisma/migrations`. Prisma config lives in `packages/db/prisma.config.ts` and reads the root `.env`.
 
+Worker (`apps/worker`):
+
+```bash
+pnpm --filter @storelens/worker dev        # BullMQ consumers + Playwright, health on :8080/healthz
+pnpm --filter @storelens/worker test       # unit + browser integration tests (fixture store, no network)
+TEST_DATABASE_URL=postgresql://... pnpm --filter @storelens/worker test   # also runs the Postgres-backed repository tests
+docker build -f apps/worker/Dockerfile -t storelens-worker .              # production image (Playwright base)
+```
+
+The worker never needs an LLM key for tests: `LLM_PROVIDER=mock` makes AI checks `not_detectable` instead of guessing.
+
 ## Services and environment variables
 
 Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.
