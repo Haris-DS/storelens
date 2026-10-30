@@ -44,7 +44,13 @@ const audit: AuditRowLike = {
   pdfUrl: null,
   userId: null,
   categoryScores: null,
-  store: { url: 'https://s.example', domain: 's.example', platform: 'shopify', themeName: 'Dawn' },
+  store: {
+    id: 'st1',
+    url: 'https://s.example',
+    domain: 's.example',
+    platform: 'shopify',
+    themeName: 'Dawn',
+  },
   findings: [
     finding(1),
     finding(2),
@@ -77,6 +83,67 @@ describe('buildReportData', () => {
       expect(data.aovOpportunities.map((f) => f.id)).toEqual(['f7', 'f2', 'f4']);
       expect(data.byCategory.map((g) => g.category)).toEqual(['product_page', 'aov_levers']);
     }
+  });
+
+  it('adds revenue estimates only with metrics, a sourced range and an actionable status', () => {
+    const uplift = {
+      metric: 'conversion_rate',
+      low: 0.05,
+      high: 0.1,
+      source: { url: 'https://example.org/study', note: 'Example study: +5–10%' },
+    };
+    const override = {
+      ...uplift,
+      low: 0.01,
+      high: 0.02,
+      source: { ...uplift.source, note: 'Admin override' },
+    };
+    const metrics = {
+      monthlySessions: 50_000,
+      conversionRate: 0.02,
+      aov: 80,
+      currency: 'USD',
+      source: 'manual' as const,
+      updatedAt: new Date('2026-10-31T00:00:00Z'),
+    };
+    const withMetrics: AuditRowLike = {
+      ...audit,
+      store: { ...audit.store, metrics },
+      findings: [
+        finding(1, { check: { uplift, upliftOverride: null } }),
+        finding(2, { check: { uplift, upliftOverride: override } }),
+        finding(3, { check: { uplift: null, upliftOverride: null } }),
+        finding(4, { status: 'pass', check: { uplift, upliftOverride: null } }),
+      ],
+    };
+    const data = buildReportData(withMetrics, 'owner');
+    const byId = Object.fromEntries(data.findings.map((f) => [f.id, f]));
+    expect(byId.f1?.revenue).toMatchObject({
+      lowMonthly: 4000,
+      highMonthly: 8000,
+      currency: 'USD',
+    });
+    expect(byId.f2?.revenue).toMatchObject({ lowMonthly: 800, highMonthly: 1600 }); // override wins
+    expect(byId.f3?.revenue).toBeNull(); // no sourced range → no number
+    expect(byId.f4?.revenue).toBeNull(); // passing checks never carry a number
+    expect(data.revenue).toMatchObject({
+      estimatedCount: 2,
+      unestimatedCount: 1,
+      total: { lowMonthly: 4800, highMonthly: 9600 },
+    });
+    expect(data.revenue?.top.map((f) => f.id)).toEqual(['f1', 'f2']);
+    expect(data.metrics?.monthlySessions).toBe(50_000);
+
+    // Without metrics nothing is estimated and the summary is absent.
+    const without = buildReportData({ ...withMetrics, store: audit.store }, 'owner');
+    expect(without.findings.every((f) => f.revenue == null)).toBe(true);
+    expect(without.revenue).toBeNull();
+    // Anonymous creators and share-link viewers never see metrics or totals (business data).
+    expect(buildReportData(withMetrics, 'creator').revenue).toBeNull();
+    const shared = buildReportData(withMetrics, 'share');
+    expect(shared.revenue).toBeNull();
+    expect(shared.metrics).toBeNull();
+    expect(shared.findings.every((f) => f.revenue == null)).toBe(true);
   });
 
   it('tolerates malformed JSON columns by falling back safely', () => {

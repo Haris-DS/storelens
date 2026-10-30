@@ -19,14 +19,16 @@ Total checks: **41** (39 rule, 1 LLM, 1 hybrid).
 - **Method**: `rule` = deterministic, `llm` = vision/DOM judgment by the model, `hybrid` = rule first, LLM for ambiguous cases.
 - **Impact / Effort**: defaults 1–5 (PRD §4); a check may override them per finding.
 - **Applies to**: `shopify` only, or `*` (also runs in “Limited audit” mode for non-Shopify stores).
+- **Owner / Hours**: who typically implements the fix and the typical time (Phase 2 action plan).
+- **Uplift**: sourced relative uplift range used for revenue estimates (Phase 2, ADR-015); “—” means no estimate is shown for this check.
 
 ## Speed
 
-| Id                   | Title                                                         | Page | Devices | Method | Impact | Effort | Applies to | Tags |
-| -------------------- | ------------------------------------------------------------- | ---- | ------- | ------ | ------ | ------ | ---------- | ---- |
-| `global.lcp_mobile`  | Mobile page loads fast (LCP under 2.5s)                       | home | mobile  | rule   | 4      | 3      | *          | —    |
-| `global.cls`         | Page layout is stable while loading (CLS under 0.1)           | home | mobile  | rule   | 3      | 3      | *          | —    |
-| `global.page_weight` | Pages are not bloated by heavy assets or too many app scripts | home | mobile  | rule   | 3      | 2      | *          | —    |
+| Id                   | Title                                                         | Page | Devices | Method | Impact | Effort | Applies to | Tags | Owner    | Hours | Uplift       |
+| -------------------- | ------------------------------------------------------------- | ---- | ------- | ------ | ------ | ------ | ---------- | ---- | -------- | ----- | ------------ |
+| `global.lcp_mobile`  | Mobile page loads fast (LCP under 2.5s)                       | home | mobile  | rule   | 4      | 3      | *          | —    | merchant | 4     | 4.2%–8.4% CR |
+| `global.cls`         | Page layout is stable while loading (CLS under 0.1)           | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
+| `global.page_weight` | Pages are not bloated by heavy assets or too many app scripts | home | mobile  | rule   | 3      | 2      | *          | —    | merchant | 1.5   | 2.1%–4.2% CR |
 
 ### `global.lcp_mobile` — Mobile page loads fast (LCP under 2.5s)
 
@@ -47,6 +49,7 @@ Steps:
 - _Free option:_ Compress and resize hero images (free tools: Squoosh, TinyPNG), remove unused apps and app embeds, and use a single static hero instead of a slideshow.
 - _App option:_ A theme speed / image optimization app (category: speed optimization) can compress images in bulk and defer non-critical scripts. Review any change on a test theme first.
 - _Measure:_ Mobile LCP in PageSpeed Insights (field data if available) should drop below 2.5s. Watch mobile conversion rate in Shopify Analytics over the following 2–4 weeks.
+- _Revenue estimate basis:_ 4.2%–8.4% relative conversion-rate uplift — Deloitte/Google 2019: +8.4% retail conversions per 0.1 s faster on mobile. Range credits half to one such step for taking LCP from poor to good. ([source](https://web.dev/case-studies/milliseconds-make-millions))
 
 ### `global.cls` — Page layout is stable while loading (CLS under 0.1)
 
@@ -85,20 +88,21 @@ Steps:
 - _Free option:_ Uninstall unused apps, disable unused app embeds and pixels, compress images before upload.
 - _App option:_ If you must keep many apps, a script-deferral / speed app (category: speed optimization) can delay non-essential scripts until after the page is interactive. Test on a theme copy first.
 - _Measure:_ Total transfer size and third-party host count on the homepage and product page (PageSpeed Insights → “Avoid enormous network payloads” and “Third-party usage”).
+- _Revenue estimate basis:_ 2.1%–4.2% relative conversion-rate uplift — Deloitte/Google 2019: +8.4% retail conversions per 0.1 s faster on mobile. Range credits a quarter to half of one step for trimming heavy assets and scripts. ([source](https://web.dev/case-studies/milliseconds-make-millions))
 
 ## Trust
 
-| Id                            | Title                                                                    | Page    | Devices         | Method | Impact | Effort | Applies to | Tags                |
-| ----------------------------- | ------------------------------------------------------------------------ | ------- | --------------- | ------ | ------ | ------ | ---------- | ------------------- |
-| `global.announcement_bar`     | Announcement bar communicates an offer or free-shipping threshold        | home    | mobile          | rule   | 2      | 1      | *          | quick_win_candidate |
-| `global.policies_linked`      | Shipping, returns, privacy and contact pages are linked in the footer    | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate |
-| `global.contact_reachability` | A real way to reach you (email, phone or chat) is visible                | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate |
-| `global.reviews_app`          | Customer reviews are collected and displayed                             | product | mobile, desktop | rule   | 4      | 2      | *          | —                   |
-| `global.broken_console`       | Key pages load without JavaScript errors                                 | product | mobile          | rule   | 3      | 3      | *          | —                   |
-| `home.value_prop_above_fold`  | The first screen makes clear what you sell, for whom, and why here       | home    | mobile, desktop | llm    | 4      | 2      | *          | —                   |
-| `home.social_proof`           | Homepage shows social proof (reviews, ratings, press or customer photos) | home    | mobile, desktop | rule   | 3      | 2      | *          | quick_win_candidate |
-| `pdp.trust_badges`            | Guarantee and secure-payment reassurance near the buy button             | product | mobile          | rule   | 3      | 1      | *          | quick_win_candidate |
-| `pdp.urgency_honest`          | Urgency cues are present and honest (no fake countdowns)                 | product | mobile          | rule   | 2      | 1      | *          | trust_risk          |
+| Id                            | Title                                                                    | Page    | Devices         | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift       |
+| ----------------------------- | ------------------------------------------------------------------------ | ------- | --------------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------------ |
+| `global.announcement_bar`     | Announcement bar communicates an offer or free-shipping threshold        | home    | mobile          | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
+| `global.policies_linked`      | Shipping, returns, privacy and contact pages are linked in the footer    | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 1.5%–4.6% CR |
+| `global.contact_reachability` | A real way to reach you (email, phone or chat) is visible                | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
+| `global.reviews_app`          | Customer reviews are collected and displayed                             | product | mobile, desktop | rule   | 4      | 2      | *          | —                   | merchant | 1.5   | 5%–15% CR    |
+| `global.broken_console`       | Key pages load without JavaScript errors                                 | product | mobile          | rule   | 3      | 3      | *          | —                   | merchant | 4     | 2%–6% CR     |
+| `home.value_prop_above_fold`  | The first screen makes clear what you sell, for whom, and why here       | home    | mobile, desktop | llm    | 4      | 2      | *          | —                   | merchant | 1.5   | —            |
+| `home.social_proof`           | Homepage shows social proof (reviews, ratings, press or customer photos) | home    | mobile, desktop | rule   | 3      | 2      | *          | quick_win_candidate | merchant | 1.5   | —            |
+| `pdp.trust_badges`            | Guarantee and secure-payment reassurance near the buy button             | product | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 2.2%–6.6% CR |
+| `pdp.urgency_honest`          | Urgency cues are present and honest (no fake countdowns)                 | product | mobile          | rule   | 2      | 1      | *          | trust_risk          | merchant | 0.5   | —            |
 
 ### `global.announcement_bar` — Announcement bar communicates an offer or free-shipping threshold
 
@@ -136,6 +140,7 @@ Steps:
 - _Free option:_ Shopify’s built-in policy pages and footer menu — no app needed.
 - _App option:_ Not needed. If you want a richer help experience, a FAQ / help-center app (category: customer support) can complement, not replace, the footer links.
 - _Measure:_ Fewer “where is my order / can I return this” messages, and a lower checkout abandonment rate in Shopify Analytics → Sessions by checkout step.
+- _Revenue estimate basis:_ 1.5%–4.6% relative conversion-rate uplift — Baymard 2025: 13% of fixable abandonments cite "Returns policy wasn't satisfactory". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `global.contact_reachability` — A real way to reach you (email, phone or chat) is visible
 
@@ -173,6 +178,7 @@ Steps:
 - _Free option:_ Collect reviews by replying to order confirmation emails and add them manually as a “Rich text” or “Collapsible content” block on product pages (no stars, but still social proof).
 - _App option:_ A product reviews app (category: reviews) — pick one with automatic request emails, photo reviews and a free tier that fits your order volume.
 - _Measure:_ Number of reviews collected per month and product-page conversion rate for products with ≥ 5 reviews vs. none (Shopify Analytics → Conversion by product).
+- _Revenue estimate basis:_ 5%–15% relative conversion-rate uplift — Spiegel 2017: five reviews raised purchase likelihood 270% vs none. Range credits 5–15% for starting to collect and display reviews store-wide. ([source](https://spiegel.medill.northwestern.edu/how-online-reviews-influence-sales/))
 
 ### `global.broken_console` — Key pages load without JavaScript errors
 
@@ -191,6 +197,7 @@ Steps:
 - _Free option:_ Chrome DevTools Console (free) to find the errors; uninstalling or updating the responsible app.
 - _App option:_ Not an app problem to solve with another app. If errors come from the theme, a Shopify Expert (theme developer) can fix them in an hour or two.
 - _Measure:_ Zero console errors on homepage, product and cart pages; add-to-cart rate in Shopify Analytics should recover if errors were blocking it.
+- _Revenue estimate basis:_ 2%–6% relative conversion-rate uplift — Baymard 2025: 17% of fixable abandonments cite "Website had errors / crashed". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `home.value_prop_above_fold` — The first screen makes clear what you sell, for whom, and why here
 
@@ -247,6 +254,7 @@ Steps:
 - _Free option:_ Theme “Icon with text” blocks and the built-in payment icons setting.
 - _App option:_ A trust badges app (category: trust badges) if your theme lacks an icon block; keep it to one row.
 - _Measure:_ Add-to-cart rate and checkout completion rate for new visitors (Shopify Analytics → Conversion by new vs returning).
+- _Revenue estimate basis:_ 2.2%–6.6% relative conversion-rate uplift — Baymard 2025: 19% of fixable abandonments cite "I didn't trust the site with my credit card information". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `pdp.urgency_honest` — Urgency cues are present and honest (no fake countdowns)
 
@@ -268,16 +276,16 @@ Steps:
 
 ## Product Page
 
-| Id                              | Title                                                                 | Page    | Devices         | Method | Impact | Effort | Applies to | Tags                |
-| ------------------------------- | --------------------------------------------------------------------- | ------- | --------------- | ------ | ------ | ------ | ---------- | ------------------- |
-| `pdp.atc_above_fold_mobile`     | Add-to-cart button is visible without scrolling on mobile             | product | mobile          | rule   | 5      | 2      | *          | quick_win_candidate |
-| `pdp.image_count`               | Product has at least 4 images, zoom, and ideally a video              | product | mobile, desktop | rule   | 4      | 3      | *          | —                   |
-| `pdp.reviews_near_title`        | Star rating is shown next to the product title                        | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate |
-| `pdp.price_clarity`             | Price is clear, with compare-at price and savings shown on sale items | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate |
-| `pdp.shipping_returns_near_atc` | Shipping and returns information sits next to the add-to-cart button  | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate |
-| `pdp.delivery_estimate`         | Product page shows an estimated delivery date or time                 | product | mobile          | rule   | 3      | 2      | *          | —                   |
-| `pdp.description_structure`     | Product description is scannable and benefit-led                      | product | mobile          | hybrid | 3      | 2      | *          | —                   |
-| `pdp.variant_ux`                | Variants use swatches/buttons and show sold-out options clearly       | product | mobile          | rule   | 3      | 1      | *          | —                   |
+| Id                              | Title                                                                 | Page    | Devices         | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift      |
+| ------------------------------- | --------------------------------------------------------------------- | ------- | --------------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ----------- |
+| `pdp.atc_above_fold_mobile`     | Add-to-cart button is visible without scrolling on mobile             | product | mobile          | rule   | 5      | 2      | *          | quick_win_candidate | merchant | 1.5   | —           |
+| `pdp.image_count`               | Product has at least 4 images, zoom, and ideally a video              | product | mobile, desktop | rule   | 4      | 3      | *          | —                   | merchant | 4     | —           |
+| `pdp.reviews_near_title`        | Star rating is shown next to the product title                        | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | 2%–6% CR    |
+| `pdp.price_clarity`             | Price is clear, with compare-at price and savings shown on sale items | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —           |
+| `pdp.shipping_returns_near_atc` | Shipping and returns information sits next to the add-to-cart button  | product | mobile          | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | 4.7%–14% CR |
+| `pdp.delivery_estimate`         | Product page shows an estimated delivery date or time                 | product | mobile          | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | 2.3%–7% CR  |
+| `pdp.description_structure`     | Product description is scannable and benefit-led                      | product | mobile          | hybrid | 3      | 2      | *          | —                   | merchant | 1.5   | —           |
+| `pdp.variant_ux`                | Variants use swatches/buttons and show sold-out options clearly       | product | mobile          | rule   | 3      | 1      | *          | —                   | merchant | 0.5   | —           |
 
 ### `pdp.atc_above_fold_mobile` — Add-to-cart button is visible without scrolling on mobile
 
@@ -335,6 +343,7 @@ Steps:
 - _Free option:_ The theme’s built-in Rating block with Shopify’s product rating metafields (filled by most reviews apps).
 - _App option:_ A reviews app (category: reviews) provides the star rating block automatically.
 - _Measure:_ Product page → add-to-cart rate for products with ≥ 5 reviews, before vs after moving the rating.
+- _Revenue estimate basis:_ 2%–6% relative conversion-rate uplift — Spiegel 2017: displayed reviews drive purchase likelihood. Range credits 2–6% for surfacing an existing rating next to the title where shoppers decide. ([source](https://spiegel.medill.northwestern.edu/how-online-reviews-influence-sales/))
 
 ### `pdp.price_clarity` — Price is clear, with compare-at price and savings shown on sale items
 
@@ -373,6 +382,7 @@ Steps:
 - _Free option:_ Theme “Icon with text” / “Text” blocks in the product section.
 - _App option:_ A shipping & delivery estimate app (category: shipping information) can show dynamic delivery dates by location.
 - _Measure:_ Add-to-cart rate and checkout completion rate (Shopify Analytics → Online store conversion funnel).
+- _Revenue estimate basis:_ 4.7%–14% relative conversion-rate uplift — Baymard 2025: 40% of fixable abandonments cite "Extra costs too high (shipping, tax, fees)". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `pdp.delivery_estimate` — Product page shows an estimated delivery date or time
 
@@ -392,6 +402,7 @@ Steps:
 - _Free option:_ A static text block with handling + transit time, and transit times configured on shipping rates.
 - _App option:_ A delivery date estimate app (category: shipping information) that computes dates from cut-off, handling and transit time by country.
 - _Measure:_ Add-to-cart rate and pre-purchase “when will it arrive” support messages.
+- _Revenue estimate basis:_ 2.3%–7% relative conversion-rate uplift — Baymard 2025: 20% of fixable abandonments cite "Delivery was too slow". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `pdp.description_structure` — Product description is scannable and benefit-led
 
@@ -433,15 +444,15 @@ Steps:
 
 ## Navigation & Discovery
 
-| Id                         | Title                                                             | Page       | Devices | Method | Impact | Effort | Applies to | Tags                |
-| -------------------------- | ----------------------------------------------------------------- | ---------- | ------- | ------ | ------ | ------ | ---------- | ------------------- |
-| `global.search_visible`    | Search is visible in the header on mobile                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `home.primary_cta`         | A clear call-to-action button is visible above the fold on mobile | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `home.bestsellers`         | Homepage shows a product grid with prices                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `collection.filters_sort`  | Collection pages offer filters and sorting                        | collection | mobile  | rule   | 3      | 2      | *          | —                   |
-| `collection.price_visible` | Product cards show the price (and compare-at price when on sale)  | collection | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `collection.quick_add`     | Collection cards offer quick add or quick view                    | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate |
-| `collection.badges`        | Product cards use badges (Sale, Best seller, New)                 | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate |
+| Id                         | Title                                                             | Page       | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| -------------------------- | ----------------------------------------------------------------- | ---------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `global.search_visible`    | Search is visible in the header on mobile                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `home.primary_cta`         | A clear call-to-action button is visible above the fold on mobile | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `home.bestsellers`         | Homepage shows a product grid with prices                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `collection.filters_sort`  | Collection pages offer filters and sorting                        | collection | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `collection.price_visible` | Product cards show the price (and compare-at price when on sale)  | collection | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `collection.quick_add`     | Collection cards offer quick add or quick view                    | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `collection.badges`        | Product cards use badges (Sale, Best seller, New)                 | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 
 ### `global.search_visible` — Search is visible in the header on mobile
 
@@ -574,13 +585,13 @@ Steps:
 
 ## Cart & Checkout
 
-| Id                              | Title                                                          | Page        | Devices | Method | Impact | Effort | Applies to | Tags                |
-| ------------------------------- | -------------------------------------------------------------- | ----------- | ------- | ------ | ------ | ------ | ---------- | ------------------- |
-| `pdp.express_payments`          | Dynamic checkout / express payment buttons on the product page | product     | mobile  | rule   | 4      | 1      | shopify    | quick_win_candidate |
-| `cart.type`                     | Adding to cart opens a cart drawer instead of leaving the page | cart_drawer | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `cart.express_checkout`         | Express checkout buttons in the cart                           | cart        | mobile  | rule   | 3      | 1      | shopify    | quick_win_candidate |
-| `cart.totals_clarity`           | Cart states shipping and tax expectations before checkout      | cart        | mobile  | rule   | 3      | 1      | *          | quick_win_candidate |
-| `cart.discount_field_placement` | Discount code field does not pull shoppers away from checkout  | cart        | mobile  | rule   | 2      | 1      | *          | quick_win_candidate |
+| Id                              | Title                                                          | Page        | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift       |
+| ------------------------------- | -------------------------------------------------------------- | ----------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------------ |
+| `pdp.express_payments`          | Dynamic checkout / express payment buttons on the product page | product     | mobile  | rule   | 4      | 1      | shopify    | quick_win_candidate | merchant | 0.5   | —            |
+| `cart.type`                     | Adding to cart opens a cart drawer instead of leaving the page | cart_drawer | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
+| `cart.express_checkout`         | Express checkout buttons in the cart                           | cart        | mobile  | rule   | 3      | 1      | shopify    | quick_win_candidate | merchant | 0.5   | —            |
+| `cart.totals_clarity`           | Cart states shipping and tax expectations before checkout      | cart        | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 1.4%–4.2% CR |
+| `cart.discount_field_placement` | Discount code field does not pull shoppers away from checkout  | cart        | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
 
 ### `pdp.express_payments` — Dynamic checkout / express payment buttons on the product page
 
@@ -654,6 +665,7 @@ Steps:
 - _Free option:_ Edit the theme’s cart text settings — no app needed.
 - _App option:_ Not needed. A shipping calculator app (category: shipping) can show exact rates by postcode in the cart for complex shipping setups.
 - _Measure:_ Cart → checkout and checkout completion rates (Shopify Analytics → Online store conversion funnel).
+- _Revenue estimate basis:_ 1.4%–4.2% relative conversion-rate uplift — Baymard 2025: 12% of fixable abandonments cite "I couldn't see / calculate total order cost up-front". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `cart.discount_field_placement` — Discount code field does not pull shoppers away from checkout
 
@@ -675,15 +687,15 @@ Steps:
 
 ## AOV Levers
 
-| Id                              | Title                                                  | Page    | Devices | Method | Impact | Effort | Applies to | Tags                     |
-| ------------------------------- | ------------------------------------------------------ | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------------ |
-| `pdp.cross_sell`                | Product page recommends complementary products         | product | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate |
-| `pdp.bundle_or_volume_discount` | Bundle or quantity-break offer on the product page     | product | mobile  | rule   | 4      | 2      | *          | aov                      |
-| `cart.free_shipping_bar`        | Cart shows progress toward the free-shipping threshold | cart    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate |
-| `cart.upsell`                   | Cart offers an in-cart upsell or cross-sell            | cart    | mobile  | rule   | 4      | 2      | *          | aov                      |
-| `aov.free_shipping_threshold`   | A free-shipping threshold exists and is communicated   | home    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate |
-| `aov.post_purchase_upsell`      | A post-purchase upsell offer is in place               | home    | mobile  | rule   | 3      | 2      | shopify    | aov                      |
-| `aov.gift_options`              | Gift wrap or gift note option is offered               | cart    | mobile  | rule   | 2      | 1      | *          | aov                      |
+| Id                              | Title                                                  | Page    | Devices | Method | Impact | Effort | Applies to | Tags                     | Owner    | Hours | Uplift      |
+| ------------------------------- | ------------------------------------------------------ | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------------ | -------- | ----- | ----------- |
+| `pdp.cross_sell`                | Product page recommends complementary products         | product | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | —           |
+| `pdp.bundle_or_volume_discount` | Bundle or quantity-break offer on the product page     | product | mobile  | rule   | 4      | 2      | *          | aov                      | merchant | 1.5   | —           |
+| `cart.free_shipping_bar`        | Cart shows progress toward the free-shipping threshold | cart    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | —           |
+| `cart.upsell`                   | Cart offers an in-cart upsell or cross-sell            | cart    | mobile  | rule   | 4      | 2      | *          | aov                      | merchant | 1.5   | —           |
+| `aov.free_shipping_threshold`   | A free-shipping threshold exists and is communicated   | home    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | 4.7%–14% CR |
+| `aov.post_purchase_upsell`      | A post-purchase upsell offer is in place               | home    | mobile  | rule   | 3      | 2      | shopify    | aov                      | merchant | 1.5   | —           |
+| `aov.gift_options`              | Gift wrap or gift note option is offered               | cart    | mobile  | rule   | 2      | 1      | *          | aov                      | merchant | 0.5   | —           |
 
 ### `pdp.cross_sell` — Product page recommends complementary products
 
@@ -779,6 +791,7 @@ Steps:
 - _Free option:_ Shipping rates in Shopify settings plus theme text blocks.
 - _App option:_ A free-shipping bar app (category: cart progress bar) to show the dynamic “X away from free shipping” message.
 - _Measure:_ Average order value and distribution of order totals around the threshold (Analytics → Orders), 4 weeks before vs after.
+- _Revenue estimate basis:_ 4.7%–14% relative conversion-rate uplift — Baymard 2025: 40% of fixable abandonments cite "Extra costs too high (shipping, tax, fees)". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
 
 ### `aov.post_purchase_upsell` — A post-purchase upsell offer is in place
 
@@ -819,10 +832,10 @@ Steps:
 
 ## Mobile UX
 
-| Id                   | Title                                               | Page    | Devices | Method | Impact | Effort | Applies to | Tags                |
-| -------------------- | --------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- |
-| `global.tap_targets` | Primary buttons are easy to tap on mobile (≥ 44 px) | product | mobile  | rule   | 3      | 2      | *          | —                   |
-| `pdp.sticky_atc`     | Sticky add-to-cart bar on mobile product pages      | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate |
+| Id                   | Title                                               | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| -------------------- | --------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `global.tap_targets` | Primary buttons are easy to tap on mobile (≥ 44 px) | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `pdp.sticky_atc`     | Sticky add-to-cart bar on mobile product pages      | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 
 ### `global.tap_targets` — Primary buttons are easy to tap on mobile (≥ 44 px)
 

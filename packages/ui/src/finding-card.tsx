@@ -3,7 +3,14 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { findingTone, type Evidence, type FindingView } from '@storelens/shared';
+import {
+  findingTone,
+  formatMoneyRange,
+  formatPercent,
+  type Evidence,
+  type FindingView,
+  type RevenueEstimate,
+} from '@storelens/shared';
 import { cn } from './cn';
 import { Badge, type Tone } from './primitives';
 
@@ -152,6 +159,69 @@ export function FixSteps({ guide }: { guide: FindingView['fixGuide'] }) {
   );
 }
 
+/**
+ * Phase 2 (B1): estimated monthly revenue range with the full derivation one click away. The
+ * estimate exists only when the merchant entered store metrics and the check has a sourced
+ * uplift range, so the component never has to invent a fallback.
+ */
+export function RevenueEstimateBadge({
+  estimate,
+  print = false,
+}: {
+  estimate: RevenueEstimate;
+  print?: boolean;
+}) {
+  const range = formatMoneyRange(estimate.lowMonthly, estimate.highMonthly, estimate.currency);
+  const metric = estimate.metric === 'aov' ? 'average order value' : 'conversion rate';
+  const derivation = (
+    <div className="space-y-2 text-xs text-muted-foreground">
+      <p>
+        <span className="font-medium text-foreground">How we estimate this:</span> baseline revenue
+        × a {formatPercent(estimate.uplift.low)}–{formatPercent(estimate.uplift.high)} relative lift
+        in {metric}.
+      </p>
+      <ul className="list-disc space-y-1 pl-4">
+        {estimate.assumptions.map((a, i) => (
+          <li key={i}>{a}</li>
+        ))}
+      </ul>
+      <p>
+        Source:{' '}
+        <a
+          href={estimate.source.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="underline underline-offset-2"
+        >
+          {estimate.source.note}
+        </a>
+      </p>
+    </div>
+  );
+  if (print) {
+    return (
+      <div className="rounded-lg border border-border p-3" data-testid="revenue-estimate">
+        <div className="text-sm font-semibold">≈ {range} / month</div>
+        <div className="mt-2">{derivation}</div>
+      </div>
+    );
+  }
+  return (
+    <details className="group rounded-lg border border-border" data-testid="revenue-estimate">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm">
+        <span>
+          <span className="font-semibold">≈ {range}</span>{' '}
+          <span className="text-muted-foreground">/ month, estimated</span>
+        </span>
+        <span className="text-xs text-muted-foreground underline-offset-2 group-open:hidden">
+          how?
+        </span>
+      </summary>
+      <div className="border-t border-border px-3 py-3">{derivation}</div>
+    </details>
+  );
+}
+
 const toneBorder: Record<string, string> = {
   good: 'border-l-success',
   warn: 'border-l-warning',
@@ -216,6 +286,12 @@ export function FindingCard({
           </div>
         ) : null}
       </header>
+
+      {finding.revenue ? (
+        <div className="mt-3">
+          <RevenueEstimateBadge estimate={finding.revenue} print={print} />
+        </div>
+      ) : null}
 
       {finding.evidence.length > 0 ? (
         <section className="mt-4" aria-label="Evidence">

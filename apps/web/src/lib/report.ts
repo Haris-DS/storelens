@@ -33,12 +33,13 @@ export async function loadReport(
         ? { id: params.auditId }
         : { shareToken: params.shareToken, isPublic: true },
     include: {
-      store: true,
+      store: { include: { metrics: true } },
       findings: {
         orderBy: [{ priorityScore: 'desc' }, { impact: 'desc' }],
-        include: user
-          ? { progress: { where: { userId: user.id }, select: { state: true } } }
-          : undefined,
+        include: {
+          check: { select: { uplift: true, upliftOverride: true } },
+          ...(user ? { progress: { where: { userId: user.id }, select: { state: true } } } : {}),
+        },
       },
     },
   });

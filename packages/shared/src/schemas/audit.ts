@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RevenueEstimateSchema } from './metrics';
 import { CHECK_CATEGORIES, PIPELINE_STEPS } from '../constants';
 import {
   AuditErrorCodeSchema,
@@ -78,6 +79,8 @@ export const FindingViewSchema = z.object({
   fixGuide: FixGuideSchema,
   isAov: z.boolean(),
   progress: ProgressStateSchema.nullable(),
+  /** Phase 2 (B1): present only when store metrics and a sourced uplift range exist. */
+  revenue: RevenueEstimateSchema.nullable().optional(),
 });
 export type FindingView = z.infer<typeof FindingViewSchema>;
 
