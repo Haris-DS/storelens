@@ -54,7 +54,7 @@ describe('prompts', () => {
 
 describe('LlmClient', () => {
   it('returns validated output and accounts cost', async () => {
-    const provider = new MockProvider();
+    const provider = new MockProvider(true);
     provider.respondWith({ status: 'pass', note: 'ok' });
     const client = new LlmClient({ provider, auditId: 'a', maxCostCents: 10, log });
     const res = await client.callStructured(call());
@@ -96,7 +96,7 @@ describe('LlmClient', () => {
   });
 
   it('stops calling once the per-audit cost cap is reached', async () => {
-    const provider = new MockProvider();
+    const provider = new MockProvider(true);
     provider.respondWith({ status: 'pass', note: '1' }, { status: 'pass', note: '2' });
     // Mock usage: 1000 in / 200 out on Sonnet = 0.4¢ per call → a 0.3¢ cap allows exactly one call
     // (the cap is checked before each call, so the first always runs).
