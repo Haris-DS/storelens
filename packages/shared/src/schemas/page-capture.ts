@@ -59,6 +59,33 @@ export const CartStateSchema = z.object({
 });
 export type CartState = z.infer<typeof CartStateSchema>;
 
+/** Normalized Shopify product JSON (`/products/<handle>.js`) for the audited product page. */
+export const ProductSummarySchema = z.object({
+  id: z.number().optional(),
+  handle: z.string().max(300),
+  title: z.string().max(300),
+  vendor: z.string().max(200).optional(),
+  productType: z.string().max(200).optional(),
+  /** Minor units. */
+  price: z.number().min(0),
+  compareAtPrice: z.number().min(0).nullable(),
+  available: z.boolean(),
+  imageCount: z.number().int().min(0),
+  /** Media types from `media[]`: image, video, external_video, model. */
+  mediaTypes: z.array(z.string().max(30)).max(100),
+  hasVideo: z.boolean(),
+  options: z
+    .array(z.object({ name: z.string().max(100), values: z.array(z.string().max(100)).max(100) }))
+    .max(3),
+  variantCount: z.number().int().min(0),
+  unavailableVariantCount: z.number().int().min(0),
+  descriptionHtmlLength: z.number().int().min(0),
+  /** Plain-text description (HTML stripped), capped. */
+  descriptionText: z.string().max(5000),
+  tags: z.array(z.string().max(100)).max(100),
+});
+export type ProductSummary = z.infer<typeof ProductSummarySchema>;
+
 export const PageCaptureSchema = z.object({
   pageType: PageTypeSchema,
   device: DeviceSchema,
@@ -76,6 +103,8 @@ export const PageCaptureSchema = z.object({
   consoleErrors: z.array(ConsoleErrorSchema).max(200),
   resources: ResourceSummarySchema,
   cart: CartStateSchema.optional(),
+  /** For `product` pages on Shopify: data from `/products/<handle>.js`. */
+  product: ProductSummarySchema.optional(),
   /** For `cart_drawer`: whether a drawer opened after clicking add-to-cart on the PDP. */
   drawerOpened: z.boolean().optional(),
   capturedAt: z.iso.datetime({ offset: true }),

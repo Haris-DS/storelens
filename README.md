@@ -27,6 +27,7 @@ docs            PRD, plans, ADRs, check catalog
 - Node.js 22+ (`.nvmrc`)
 - pnpm 10 (`npm i -g pnpm@10`; corepack is not bundled with Node 25+)
 - Docker (OrbStack or Docker Desktop) for local Postgres + Redis
+- Chromium for Playwright (check fixtures and the worker): `pnpm --filter @storelens/checks exec playwright install chromium`
 
 ## Getting started
 
