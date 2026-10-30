@@ -85,3 +85,83 @@ jobs:
         run: |
           pnpm --filter @storelens/checks catalog
           git diff --exit-code -- docs/checks-catalog.md
+
+  e2e:
+    name: End-to-end (web + worker + fixture store)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: storelens_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/storelens_e2e
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/storelens_e2e
+      REDIS_URL: redis://localhost:6379
+      AUTH_SECRET: e2e-secret-e2e-secret-e2e-secret-0000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      LLM_PROVIDER: mock
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: ${{ github.workspace }}/.storage
+      STORAGE_PUBLIC_URL: http://127.0.0.1:4011
+      ALLOW_PRIVATE_TARGETS: 'true'
+      E2E_DNS_OVERRIDE: fixture-store.com=127.0.0.1
+      E2E_HELPERS: 'true'
+      FIXTURE_PORT: '4010'
+      STORAGE_PORT: '4011'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --filter @storelens/web exec playwright install --with-deps chromium
+      - name: Migrate
+        run: pnpm --filter @storelens/db db:deploy
+      - name: Build web
+        run: pnpm --filter @storelens/web build
+      - name: Start fixture store + storage server
+        run: nohup pnpm --filter @storelens/web exec tsx e2e/stack.ts > e2e-stack.log 2>&1 &
+      - name: Start worker
+        run: nohup pnpm --filter @storelens/worker start > worker.log 2>&1 &
+      - name: Start web
+        run: nohup pnpm --filter @storelens/web start > web.log 2>&1 &
+      - name: Wait for services
+        run: |
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/ >/dev/null && curl -sf http://localhost:8080/healthz >/dev/null && curl -sf http://127.0.0.1:4010/ >/dev/null && exit 0; sleep 2; done
+          echo "services did not start"; cat web.log worker.log e2e-stack.log; exit 1
+      - name: Run E2E
+        run: pnpm --filter @storelens/web e2e
+      - name: Upload logs and report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            web.log
+            worker.log
+            e2e-stack.log
+            apps/web/playwright-report
+            apps/web/test-results

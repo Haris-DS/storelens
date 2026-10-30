@@ -32,6 +32,8 @@ export interface FixtureStoreOptions {
   passwordProtected?: boolean;
   /** Artificial delay per response (ms) to test timeouts. */
   latencyMs?: number;
+  /** Fixed port (default: random free port). */
+  port?: number;
 }
 
 export interface FixtureStore {
@@ -245,7 +247,7 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
     }
   });
 
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  await new Promise<void>((r) => server.listen(options.port ?? 0, '127.0.0.1', () => r()));
   const port = (server.address() as AddressInfo).port;
   return {
     origin: `http://127.0.0.1:${port}`,

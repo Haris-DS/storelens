@@ -51,6 +51,11 @@ const EnvSchema = z
       .default('Mozilla/5.0 (compatible; StoreLensBot/1.0; +http://localhost:3000/bot)'),
     /** Allow auditing private/loopback hosts — ONLY for local E2E against a fixture store. */
     ALLOW_PRIVATE_TARGETS: booleanish,
+    /**
+     * Test-only DNS overrides, e.g. "fixture-store.com=127.0.0.1,other.test=127.0.0.1".
+     * Ignored unless ALLOW_PRIVATE_TARGETS is enabled.
+     */
+    E2E_DNS_OVERRIDE: z.string().optional(),
 
     SENTRY_DSN: z.string().optional(),
   })
@@ -96,6 +101,24 @@ export function getEnv(): Env {
   }
   cached = parsed.data;
   return cached;
+}
+
+/** Parse E2E_DNS_OVERRIDE into a lookup function (only when private targets are allowed). */
+export function dnsOverrideLookup(env: Env): ((hostname: string) => Promise<string[]>) | undefined {
+  if (!env.ALLOW_PRIVATE_TARGETS || !env.E2E_DNS_OVERRIDE) return undefined;
+  const map = new Map<string, string>();
+  for (const pair of env.E2E_DNS_OVERRIDE.split(',')) {
+    const [host, ip] = pair.split('=').map((s) => s.trim().toLowerCase());
+    if (host && ip) map.set(host, ip);
+  }
+  if (map.size === 0) return undefined;
+  return async (hostname) => {
+    const hit = map.get(hostname.toLowerCase());
+    if (hit) return [hit];
+    const { default: dns } = await import('node:dns');
+    const results = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    return results.map((r) => r.address);
+  };
 }
 
 /** Test helper: reset the cache after mutating process.env. */
