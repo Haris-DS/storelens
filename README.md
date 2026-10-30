@@ -4,10 +4,11 @@ Evidence-based CRO and AOV audits for Shopify stores. A merchant enters a store 
 
 ## Status
 
-Phase 1 (URL audit + report) — implementation complete; awaiting services configuration and the acceptance run on real stores. See:
+Phase 1 (URL audit + report) — implementation complete and deployed on the free-tier topology (ADR-013); awaiting the acceptance run on real stores. Phase 2 is planned, not started. See:
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (source of truth)
 - [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan
+- [`docs/plans/phase-2.md`](docs/plans/phase-2.md) — Phase 2+ roadmap (advanced CRO features) and Release 2.0 implementation plan — proposed, awaiting approval
 - [`docs/adr/`](docs/adr/README.md) — architecture decisions
 - [`docs/checks-catalog.md`](docs/checks-catalog.md) — generated catalog of all checks and fix guides
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deployment guide (Vercel + Railway + Supabase)
