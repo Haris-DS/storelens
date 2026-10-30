@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import type { BrowserContext, Page, Response } from 'playwright';
-import { DEFAULT_EXTRACT_OPTIONS, extractDomSnapshot } from '@storelens/checks/extractor';
+import { DEFAULT_EXTRACT_OPTIONS, runDomExtractor } from '@storelens/checks/extractor';
 import {
   DomSnapshotSchema,
   LIMITS,
@@ -327,7 +327,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   }
 
   // DOM snapshot (after screenshots so the idx attributes do not affect rendering).
-  const rawDom = await page.evaluate(extractDomSnapshot, {
+  const rawDom = await runDomExtractor(page, {
     ...DEFAULT_EXTRACT_OPTIONS,
     maxElements: LIMITS.maxElements,
     elementTextChars: LIMITS.elementText,
