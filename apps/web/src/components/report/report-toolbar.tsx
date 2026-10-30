@@ -22,6 +22,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
       ? `${window.location.origin}/r/${data.audit.shareToken}`
       : `/r/${data.audit.shareToken}`;
   const unlocked = !data.gated;
+  const canManage = data.viewer === 'owner' || data.viewer === 'admin';
 
   async function copy() {
     try {
@@ -67,32 +68,32 @@ export function ReportToolbar({ data }: { data: ReportData }) {
           {copied ? 'Link copied' : 'Copy share link'}
         </Button>
       ) : null}
-      {unlocked ? (
-        pdfState === 'ready' && pdfUrl ? (
-          <a
-            href={pdfUrl}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted"
-          >
-            <FileDown className="h-4 w-4" /> Download PDF
-          </a>
-        ) : (
-          <Button variant="outline" size="sm" onClick={requestPdf} disabled={pdfState === 'queued'}>
-            {pdfState === 'queued' ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <FileDown className="h-4 w-4" />
-            )}
-            {pdfState === 'queued'
-              ? 'Preparing PDF…'
-              : pdfState === 'failed'
-                ? 'PDF failed — retry'
-                : 'Export PDF'}
-          </Button>
-        )
+      {unlocked && pdfState === 'ready' && pdfUrl ? (
+        <a
+          href={pdfUrl}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted"
+        >
+          <FileDown className="h-4 w-4" /> Download PDF
+        </a>
+      ) : canManage ? (
+        // Only owners/admins may request a render (the API enforces the same rule); share-link
+        // viewers see the download once it exists.
+        <Button variant="outline" size="sm" onClick={requestPdf} disabled={pdfState === 'queued'}>
+          {pdfState === 'queued' ? (
+            <RefreshCw className="h-4 w-4 animate-spin" />
+          ) : (
+            <FileDown className="h-4 w-4" />
+          )}
+          {pdfState === 'queued'
+            ? 'Preparing PDF…'
+            : pdfState === 'failed'
+              ? 'PDF failed — retry'
+              : 'Export PDF'}
+        </Button>
       ) : null}
-      {data.viewer === 'owner' || data.viewer === 'admin' ? (
+      {canManage ? (
         <form
           action={`/api/audits`}
           method="post"
