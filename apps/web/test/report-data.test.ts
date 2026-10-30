@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildReportData,
+  FREE_FINDINGS,
+  type AuditRowLike,
+  type FindingRowLike,
+} from '@/lib/report-data';
+
+function finding(i: number, overrides: Partial<FindingRowLike> = {}): FindingRowLike {
+  return {
+    id: `f${i}`,
+    checkId: `pdp.check_${i}`,
+    category: 'product_page',
+    pageType: 'product',
+    device: 'mobile',
+    status: 'fail',
+    impact: 4,
+    effort: 2,
+    confidence: 1,
+    priorityScore: 2 - i * 0.1,
+    title: `Check ${i}`,
+    summary: null,
+    whyItMatters: 'why',
+    personalizedTitle: null,
+    personalizedWhy: null,
+    evidence: [
+      { kind: 'note', pageType: 'product', pageUrl: 'https://s.example/p', note: 'Evidence note.' },
+    ],
+    fixGuide: { what: 'w', why: 'y', steps: ['s1'], freeOption: 'f', appOption: 'a', measure: 'm' },
+    isAov: i % 2 === 0,
+    ...overrides,
+  };
+}
+
+const audit: AuditRowLike = {
+  id: 'a1',
+  status: 'done',
+  createdAt: new Date('2026-10-30T00:00:00Z'),
+  finishedAt: new Date('2026-10-30T00:02:00Z'),
+  overallScore: 61,
+  isLimited: false,
+  shareToken: 'tok',
+  pdfStatus: null,
+  pdfUrl: null,
+  userId: null,
+  categoryScores: null,
+  store: { url: 'https://s.example', domain: 's.example', platform: 'shopify', themeName: 'Dawn' },
+  findings: [
+    finding(1),
+    finding(2),
+    finding(3, { status: 'warning', effort: 1 }),
+    finding(4, { effort: 4 }),
+    finding(5, { status: 'pass', priorityScore: 0 }),
+    finding(6, { status: 'not_detectable', priorityScore: 0, evidence: [] }),
+    finding(7, { category: 'aov_levers', isAov: true, effort: 2, priorityScore: 1.9 }),
+  ],
+};
+
+describe('buildReportData', () => {
+  it('shows only the top free findings to anonymous creators and hides the rest', () => {
+    const data = buildReportData(audit, 'creator');
+    expect(data.gated).toBe(true);
+    expect(data.findings).toHaveLength(FREE_FINDINGS);
+    expect(data.findings.every((f) => f.status === 'fail' || f.status === 'warning')).toBe(true);
+    expect(data.findings.map((f) => f.id)).toEqual(['f1', 'f7', 'f2']); // by priority
+    expect(data.hiddenCount).toBe(2); // 5 actionable − 3 shown
+    expect(data.quickWins).toEqual([]);
+    expect(data.counts).toEqual({ pass: 1, fail: 4, warning: 1, notDetectable: 1 });
+  });
+
+  it('gives owners and share-link viewers the full report with quick wins and AOV picks', () => {
+    for (const viewer of ['owner', 'share', 'admin'] as const) {
+      const data = buildReportData(audit, viewer);
+      expect(data.gated).toBe(false);
+      expect(data.findings).toHaveLength(7);
+      expect(data.quickWins.map((f) => f.id)).toEqual(['f1', 'f7', 'f2', 'f3']); // effort ≤ 2, actionable
+      expect(data.aovOpportunities.map((f) => f.id)).toEqual(['f7', 'f2', 'f4']);
+      expect(data.byCategory.map((g) => g.category)).toEqual(['product_page', 'aov_levers']);
+    }
+  });
+
+  it('tolerates malformed JSON columns by falling back safely', () => {
+    const broken: AuditRowLike = {
+      ...audit,
+      findings: [finding(1, { evidence: 'garbage', fixGuide: null })],
+      categoryScores: { nope: true },
+    };
+    const data = buildReportData(broken, 'owner');
+    expect(data.findings[0]?.evidence).toEqual([]);
+    expect(data.findings[0]?.fixGuide.steps).toHaveLength(1);
+    expect(data.categoryScores).toBeNull();
+  });
+});

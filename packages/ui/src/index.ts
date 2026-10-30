@@ -14,3 +14,16 @@ export {
   Spinner,
 } from './primitives';
 export type { Tone } from './primitives';
+export { ScoreRing } from './score-ring';
+export type { ScoreRingProps } from './score-ring';
+export { CategoryBars } from './category-bars';
+export type { CategoryBarsProps } from './category-bars';
+export {
+  EffortImpact,
+  EvidenceImage,
+  EvidenceList,
+  FindingCard,
+  FixSteps,
+  StatusBadge,
+} from './finding-card';
+export type { FindingCardProps } from './finding-card';

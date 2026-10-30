@@ -1,17 +1,29 @@
 import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
 import { Container } from '@storelens/ui';
+import { ReportView } from '@/components/report/report-view';
+import { loadReport } from '@/lib/report';
 
-export const metadata: Metadata = { title: 'Report', robots: { index: false } };
+export const dynamic = 'force-dynamic';
 
-/** Report page — built in the next commit (plan step 15). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const data = await loadReport({ auditId: id });
+  return { title: data ? `Report · ${data.store.domain}` : 'Report', robots: { index: false } };
+}
+
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const data = await loadReport({ auditId: id });
+  if (!data) notFound();
+  if (data.audit.status !== 'done') redirect(`/audits/${id}`);
   return (
-    <Container className="py-12">
-      <h1 className="text-2xl font-semibold">Report</h1>
-      <p className="mt-2 text-muted-foreground">
-        Audit {id} — the report view is coming in the next step.
-      </p>
+    <Container className="py-8 sm:py-12">
+      <ReportView data={data} />
     </Container>
   );
 }
