@@ -2,8 +2,12 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    "lint": { "dependsOn": ["db:generate"] },
-    "typecheck": { "dependsOn": ["db:generate"] },
-    "test": { "dependsOn": ["db:generate"] }
+    "build": {
+      "inputs": ["prisma/schema.prisma", "prisma.config.ts", "package.json"],
+      "outputs": ["generated/**"]
+    },
+    "lint": { "dependsOn": ["build"] },
+    "typecheck": { "dependsOn": ["build"] },
+    "test": { "dependsOn": ["build"] }
   }
 }
