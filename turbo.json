@@ -17,11 +17,11 @@
       "dependsOn": ["^build"]
     },
     "typecheck": {
-      "dependsOn": ["^build", "^db:generate"]
+      "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build", "^db:generate"],
-      "env": ["LLM_PROVIDER"]
+      "dependsOn": ["^build"],
+      "env": ["LLM_PROVIDER", "TEST_DATABASE_URL"]
     },
     "dev": {
       "cache": false,
