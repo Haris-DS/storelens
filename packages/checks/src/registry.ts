@@ -17,6 +17,20 @@ import homeBestsellers from './checks/home/home.bestsellers.js';
 import homePrimaryCta from './checks/home/home.primary_cta.js';
 import homeSocialProof from './checks/home/home.social_proof.js';
 import homeValuePropAboveFold from './checks/home/home.value_prop_above_fold.js';
+import pdpAtcAboveFoldMobile from './checks/pdp/pdp.atc_above_fold_mobile.js';
+import pdpBundleOrVolumeDiscount from './checks/pdp/pdp.bundle_or_volume_discount.js';
+import pdpCrossSell from './checks/pdp/pdp.cross_sell.js';
+import pdpDeliveryEstimate from './checks/pdp/pdp.delivery_estimate.js';
+import pdpDescriptionStructure from './checks/pdp/pdp.description_structure.js';
+import pdpExpressPayments from './checks/pdp/pdp.express_payments.js';
+import pdpImageCount from './checks/pdp/pdp.image_count.js';
+import pdpPriceClarity from './checks/pdp/pdp.price_clarity.js';
+import pdpReviewsNearTitle from './checks/pdp/pdp.reviews_near_title.js';
+import pdpShippingReturnsNearAtc from './checks/pdp/pdp.shipping_returns_near_atc.js';
+import pdpStickyAtc from './checks/pdp/pdp.sticky_atc.js';
+import pdpTrustBadges from './checks/pdp/pdp.trust_badges.js';
+import pdpUrgencyHonest from './checks/pdp/pdp.urgency_honest.js';
+import pdpVariantUx from './checks/pdp/pdp.variant_ux.js';
 
 /**
  * Every check must be listed here (test/registry.test.ts asserts that every file under
@@ -44,6 +58,21 @@ export const ALL_CHECKS: readonly CheckDefinition[] = [
   collectionPriceVisible,
   collectionQuickAdd,
   collectionBadges,
+  // Product page
+  pdpAtcAboveFoldMobile,
+  pdpStickyAtc,
+  pdpImageCount,
+  pdpReviewsNearTitle,
+  pdpPriceClarity,
+  pdpShippingReturnsNearAtc,
+  pdpDeliveryEstimate,
+  pdpExpressPayments,
+  pdpTrustBadges,
+  pdpDescriptionStructure,
+  pdpVariantUx,
+  pdpCrossSell,
+  pdpBundleOrVolumeDiscount,
+  pdpUrgencyHonest,
 ];
 
 export function getCheck(id: string): CheckDefinition | undefined {

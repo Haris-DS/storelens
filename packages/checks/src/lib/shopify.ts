@@ -58,14 +58,34 @@ export function productTitle(page: PageView): ElementSnapshot | undefined {
   return page.byClassOrId(/product__title|product-title|product-single__title|product_title/)[0];
 }
 
+const CONTAINER_TAGS = new Set([
+  'main',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'body',
+  'form',
+  'nav',
+  'aside',
+]);
+
+/** A rating widget is compact; large containers whose text merely mentions reviews are excluded. */
+function isCompactWidget(e: ElementSnapshot): boolean {
+  return !CONTAINER_TAGS.has(e.tag) && e.text.length <= 120 && e.box.h <= 150;
+}
+
 /** Elements that look like a star rating / review summary widget. */
 export function findRatingWidgets(page: PageView): ElementSnapshot[] {
-  const bySelector = page.selectVisible(
-    '.jdgm-prev-badge, .jdgm-widget, .loox-rating, .yotpo-bottomline, .yotpo-widget-instance, .stamped-badge, .stamped-product-reviews-badge, .okeReviews, .oke-sr, .ruk_rating_snippet, .trustpilot-widget, .fera-productReviewsSummary, .junip-product-summary, .spr-badge, .spr-starrating, [data-rating], [itemprop="aggregateRating"], .rating, .star-rating, .stars, .product-rating, .reviews-badge, .review-badge',
-  );
+  const bySelector = page
+    .selectVisible(
+      '.jdgm-prev-badge, .jdgm-widget, .loox-rating, .yotpo-bottomline, .yotpo-widget-instance, .stamped-badge, .stamped-product-reviews-badge, .okeReviews, .oke-sr, .ruk_rating_snippet, .trustpilot-widget, .fera-productReviewsSummary, .junip-product-summary, .spr-badge, .spr-starrating, [data-rating], [itemprop="aggregateRating"], .rating, .star-rating, .stars, .product-rating, .reviews-badge, .review-badge',
+    )
+    .filter(isCompactWidget);
   const byLabel = page.elements.filter(
     (e) =>
       e.visible &&
+      isCompactWidget(e) &&
       ((e.ariaLabel !== undefined &&
         /\b(\d(\.\d)?|five|four) (out of|\/) 5|stars?\b|rating/i.test(e.ariaLabel)) ||
         /\b\d(\.\d)? (out of|\/) 5\b|\(\d+ reviews?\)|\b\d+ reviews?\b/i.test(e.text) ||

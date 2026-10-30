@@ -47,7 +47,7 @@ export const REVIEWS_RE =
 export const SEARCH_RE = /\b(search|suche|recherche|buscar|cerca)\b/i;
 
 export const SALE_BADGE_RE =
-  /^\s*(sale|save\s*\d|-\s?\d+%|\d+%\s*off|new( arrival)?|best ?seller|bestselling|popular|trending|limited|low stock|only \d+ left|sold out|hot|top rated|staff pick|exclusive)\b/i;
+  /^\s*(sale|save\s*\d+%?|-\s?\d+%|\d+%\s*off|new( arrival)?|best ?seller|bestselling|popular|trending|limited|low stock|only \d+ left|sold out|hot|top rated|staff pick|exclusive)(?=[^\w]|$)/i;
 
 export const QUICK_ADD_RE = /\b(quick (add|view|buy|shop)|add to cart|add to bag|\+ add|add)\b/i;
 
