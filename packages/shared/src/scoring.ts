@@ -1,5 +1,5 @@
-import { CHECK_CATEGORIES, type CheckCategory, type FindingStatus } from './constants.js';
-import type { CategoryScore, CategoryScores } from './schemas/audit.js';
+import { CHECK_CATEGORIES, type CheckCategory, type FindingStatus } from './constants';
+import type { CategoryScore, CategoryScores } from './schemas/audit';
 
 /**
  * Category weights for the overall score (PRD §4). Must sum to 100.

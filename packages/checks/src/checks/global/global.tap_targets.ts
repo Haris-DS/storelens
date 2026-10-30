@@ -1,9 +1,9 @@
 import { MIN_TAP_TARGET_PX } from '@storelens/shared';
-import { defineCheck, result } from '../../define-check.js';
-import type { PageView } from '../../context.js';
-import { findAddToCartButtons } from '../../lib/shopify.js';
-import { CHECKOUT_RE, QUICK_ADD_RE } from '../../lib/text.js';
-import { tapTargetOk } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import type { PageView } from '../../context';
+import { findAddToCartButtons } from '../../lib/shopify';
+import { CHECKOUT_RE, QUICK_ADD_RE } from '../../lib/text';
+import { tapTargetOk } from '../../lib/geometry';
 
 /** Primary actions per page type that must be comfortably tappable. */
 function primaryActions(page: PageView) {

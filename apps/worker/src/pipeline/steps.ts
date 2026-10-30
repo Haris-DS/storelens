@@ -4,7 +4,7 @@ import {
   type AuditStep,
   type PipelineStepKey,
 } from '@storelens/shared';
-import type { AuditRepository } from './repository.js';
+import type { AuditRepository } from './repository';
 
 /** Progress percentage reached when each step finishes. */
 const PROGRESS_AT: Record<PipelineStepKey, number> = {

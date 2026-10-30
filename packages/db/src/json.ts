@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Prisma } from '../generated/prisma/client';
 
 /**
  * Parse a Json column with a zod schema. Json columns are untyped at the database layer,

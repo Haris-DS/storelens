@@ -2,7 +2,7 @@
  * Node-only helpers (`@storelens/shared/server`). Never import this entry from client code.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { LIMITS } from './constants.js';
+import { LIMITS } from './constants';
 
 export function sha256Hex(input: string | Uint8Array): string {
   return createHash('sha256').update(input).digest('hex');

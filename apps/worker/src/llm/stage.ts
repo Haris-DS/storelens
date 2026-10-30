@@ -2,12 +2,12 @@ import type { CheckContext, CheckDefinition, EvaluatedFinding } from '@storelens
 import type { PrismaClient } from '@storelens/db';
 import type { PageCapture } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { CaptureArtifacts } from '../browser/capture.js';
-import type { Env } from '../env.js';
-import { runLlmChecks } from './checks.js';
-import { LlmClient } from './client.js';
-import { personalizeFindings } from './personalize.js';
-import { AnthropicProvider, MockProvider, type LlmProvider } from './provider.js';
+import type { CaptureArtifacts } from '../browser/capture';
+import type { Env } from '../env';
+import { runLlmChecks } from './checks';
+import { LlmClient } from './client';
+import { personalizeFindings } from './personalize';
+import { AnthropicProvider, MockProvider, type LlmProvider } from './provider';
 
 export interface LlmStageInput {
   auditId: string;

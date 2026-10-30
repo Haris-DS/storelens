@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidStoreUrlError, isThirdParty, normalizeStoreUrl } from '../src/index.js';
+import { InvalidStoreUrlError, isThirdParty, normalizeStoreUrl } from '../src/index';
 
 describe('normalizeStoreUrl', () => {
   it('adds https and strips path/query/hash', () => {

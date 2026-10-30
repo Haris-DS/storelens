@@ -1,8 +1,8 @@
 import { chromium } from 'playwright';
 import type { PrismaClient } from '@storelens/db';
-import type { Env } from '../env.js';
-import { auditLogger } from '../logger.js';
-import { auditAssetKey, createStorage, type Storage } from '../services/storage.js';
+import type { Env } from '../env';
+import { auditLogger } from '../logger';
+import { auditAssetKey, createStorage, type Storage } from '../services/storage';
 
 export interface RunPdfJobInput {
   auditId: string;

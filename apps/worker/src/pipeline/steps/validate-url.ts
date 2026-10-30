@@ -3,8 +3,8 @@ import {
   normalizeStoreUrl,
   type NormalizedStoreUrl,
 } from '@storelens/shared';
-import { BlockedAddressError, DnsResolutionError, type DnsGuard } from '../../net/ssrf.js';
-import { AuditError } from '../errors.js';
+import { BlockedAddressError, DnsResolutionError, type DnsGuard } from '../../net/ssrf';
+import { AuditError } from '../errors';
 
 export interface ValidatedUrl extends NormalizedStoreUrl {
   addresses: string[];

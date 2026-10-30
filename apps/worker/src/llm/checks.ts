@@ -8,10 +8,10 @@ import {
 } from '@storelens/checks';
 import type { PageCapture } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { CaptureArtifacts } from '../browser/capture.js';
-import type { LlmClient } from './client.js';
-import { prepareImages } from './images.js';
-import { loadPrompt, SYSTEM_PROMPT_VERSION } from './prompts.js';
+import type { CaptureArtifacts } from '../browser/capture';
+import type { LlmClient } from './client';
+import { prepareImages } from './images';
+import { loadPrompt, SYSTEM_PROMPT_VERSION } from './prompts';
 
 export interface RunLlmChecksInput {
   client: LlmClient;

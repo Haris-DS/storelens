@@ -24,8 +24,8 @@ import {
   Platform,
   ProgressState,
   UserRole,
-} from '../src/index.js';
-import { parseJsonColumn, parseJsonColumnOr, toJsonValue } from '../src/index.js';
+} from '../src/index';
+import { parseJsonColumn, parseJsonColumnOr, toJsonValue } from '../src/index';
 import { z } from 'zod';
 
 /**

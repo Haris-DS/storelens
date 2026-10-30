@@ -9,27 +9,27 @@ import {
   type PlatformInfo,
   type PsiBundle,
 } from '@storelens/shared';
-import { launchAuditBrowser, type AuditBrowser } from '../browser/manager.js';
-import type { Env } from '../env.js';
-import { auditLogger } from '../logger.js';
-import { RequestThrottle, SafeHttpClient } from '../net/http.js';
-import { DnsGuard } from '../net/ssrf.js';
-import type { Queues } from '../queues.js';
-import { auditAssetKey, createStorage, type Storage } from '../services/storage.js';
-import { loadRobotsPolicy } from '../services/robots.js';
-import { fetchPsiBundle } from '../services/psi.js';
-import { AuditError, toAuditError } from './errors.js';
-import { PrismaAuditRepository, type AuditRecord, type AuditRepository } from './repository.js';
-import { StepTracker } from './steps.js';
-import { captureAll } from './steps/capture-all.js';
-import { detectPlatform, hasShopifyHints } from './steps/detect-platform.js';
-import { discoverPages } from './steps/discover-pages.js';
-import { renderEvidenceCrops } from './steps/evidence.js';
-import { runChecks } from './steps/run-checks.js';
-import { scoreFindings } from './steps/score.js';
-import { validateUrl } from './steps/validate-url.js';
-import { runLlmStage, type LlmStageResult } from '../llm/stage.js';
-import { sendReportReadyEmail } from '../services/email.js';
+import { launchAuditBrowser, type AuditBrowser } from '../browser/manager';
+import type { Env } from '../env';
+import { auditLogger } from '../logger';
+import { RequestThrottle, SafeHttpClient } from '../net/http';
+import { DnsGuard } from '../net/ssrf';
+import type { Queues } from '../queues';
+import { auditAssetKey, createStorage, type Storage } from '../services/storage';
+import { loadRobotsPolicy } from '../services/robots';
+import { fetchPsiBundle } from '../services/psi';
+import { AuditError, toAuditError } from './errors';
+import { PrismaAuditRepository, type AuditRecord, type AuditRepository } from './repository';
+import { StepTracker } from './steps';
+import { captureAll } from './steps/capture-all';
+import { detectPlatform, hasShopifyHints } from './steps/detect-platform';
+import { discoverPages } from './steps/discover-pages';
+import { renderEvidenceCrops } from './steps/evidence';
+import { runChecks } from './steps/run-checks';
+import { scoreFindings } from './steps/score';
+import { validateUrl } from './steps/validate-url';
+import { runLlmStage, type LlmStageResult } from '../llm/stage';
+import { sendReportReadyEmail } from '../services/email';
 
 export interface RunAuditJobInput {
   auditId: string;

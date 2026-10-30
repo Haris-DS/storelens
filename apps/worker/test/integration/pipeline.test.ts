@@ -4,10 +4,10 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureStore, type FixtureStore } from '@storelens/checks/testing';
 import { ALL_CHECKS } from '@storelens/checks';
-import type { Env } from '../../src/env.js';
-import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repository.js';
-import { runAudit } from '../../src/pipeline/run-audit.js';
-import { LocalStorage } from '../../src/services/storage.js';
+import type { Env } from '../../src/env';
+import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repository';
+import { runAudit } from '../../src/pipeline/run-audit';
+import { LocalStorage } from '../../src/services/storage';
 
 /**
  * Full pipeline against the local fixture store with no network, no database (memory

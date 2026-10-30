@@ -1,7 +1,7 @@
 import type dns from 'node:dns';
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import { CRAWL_BUDGET } from '@storelens/shared';
-import { BlockedAddressError, isAllowedScheme, type DnsGuard } from './ssrf.js';
+import { BlockedAddressError, isAllowedScheme, type DnsGuard } from './ssrf';
 
 export interface SafeFetchOptions {
   method?: 'GET' | 'POST' | 'HEAD';

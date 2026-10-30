@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { FREE_SHIPPING_RE, FREE_SHIPPING_THRESHOLD_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { FREE_SHIPPING_RE, FREE_SHIPPING_THRESHOLD_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'aov.free_shipping_threshold',

@@ -1,5 +1,5 @@
 import robotsParser from 'robots-parser';
-import type { SafeHttpClient } from '../net/http.js';
+import type { SafeHttpClient } from '../net/http';
 
 export interface RobotsPolicy {
   /** Whether our crawler may fetch the URL (ADR-010 cart exception applied). */

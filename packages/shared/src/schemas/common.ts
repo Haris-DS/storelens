@@ -16,7 +16,7 @@ import {
   PROGRESS_STATES,
   STEP_STATUSES,
   USER_ROLES,
-} from '../constants.js';
+} from '../constants';
 
 export const AuditStatusSchema = z.enum(AUDIT_STATUSES);
 export const PageTypeSchema = z.enum(PAGE_TYPES);

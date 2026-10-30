@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { COMPARE_AT_CLASS_RE, looksLikePrice, parsePrice, SAVINGS_RE } from '../../lib/prices.js';
-import { primaryAddToCart, productTitle } from '../../lib/shopify.js';
+import { defineCheck, result } from '../../define-check';
+import { COMPARE_AT_CLASS_RE, looksLikePrice, parsePrice, SAVINGS_RE } from '../../lib/prices';
+import { primaryAddToCart, productTitle } from '../../lib/shopify';
 
 export default defineCheck({
   id: 'pdp.price_clarity',

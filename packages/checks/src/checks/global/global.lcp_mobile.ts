@@ -1,5 +1,5 @@
 import { CWV_THRESHOLDS } from '@storelens/shared';
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 /**
  * Mobile Largest Contentful Paint from PageSpeed Insights. Prefers CrUX field data (real

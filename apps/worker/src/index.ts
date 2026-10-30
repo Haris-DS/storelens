@@ -11,13 +11,13 @@ import {
   type MaintenanceJobData,
   type PdfJobData,
 } from '@storelens/shared';
-import { getEnv } from './env.js';
-import { startHealthServer, type HealthState } from './health.js';
-import { logger } from './logger.js';
-import { createQueues, createRedisConnection } from './queues.js';
-import { runAuditJob } from './pipeline/run-audit.js';
-import { runMaintenanceJob } from './jobs/maintenance.js';
-import { runPdfJob } from './jobs/pdf.js';
+import { getEnv } from './env';
+import { startHealthServer, type HealthState } from './health';
+import { logger } from './logger';
+import { createQueues, createRedisConnection } from './queues';
+import { runAuditJob } from './pipeline/run-audit';
+import { runMaintenanceJob } from './jobs/maintenance';
+import { runPdfJob } from './jobs/pdf';
 
 async function main(): Promise<void> {
   const env = getEnv();

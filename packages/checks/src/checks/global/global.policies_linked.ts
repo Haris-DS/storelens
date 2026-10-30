@@ -1,7 +1,7 @@
 import type { ElementSnapshot } from '@storelens/shared';
-import { defineCheck, result } from '../../define-check.js';
-import type { PageView } from '../../context.js';
-import { POLICY_PATHS, POLICY_TEXT } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import type { PageView } from '../../context';
+import { POLICY_PATHS, POLICY_TEXT } from '../../lib/text';
 
 type PolicyKey = keyof typeof POLICY_PATHS;
 const REQUIRED: PolicyKey[] = ['shipping', 'returns', 'privacy', 'contact'];

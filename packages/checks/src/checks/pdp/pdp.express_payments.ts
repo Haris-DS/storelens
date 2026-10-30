@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { EXPRESS_PAYMENT_SELECTOR, primaryAddToCart } from '../../lib/shopify.js';
+import { defineCheck, result } from '../../define-check';
+import { EXPRESS_PAYMENT_SELECTOR, primaryAddToCart } from '../../lib/shopify';
 
 const EXPRESS_TEXT_RE =
   /\b(buy (it )?now|buy with (shop ?pay|apple pay|google pay|paypal)|shop ?pay|apple pay|google pay|paypal|more payment options)\b/i;

@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { UPSELL_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { UPSELL_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'pdp.cross_sell',

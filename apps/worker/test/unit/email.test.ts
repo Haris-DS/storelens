@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Env } from '../../src/env.js';
+import type { Env } from '../../src/env';
 import {
   renderReportReadyEmail,
   sendReportReadyEmail,
   type EmailSender,
-} from '../../src/services/email.js';
+} from '../../src/services/email';
 
 const env = {
   NEXT_PUBLIC_APP_URL: 'https://storelens.test/',

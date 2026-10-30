@@ -1,4 +1,4 @@
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 const POST_PURCHASE_SCRIPT_RE =
   /reconvert|aftersell|zipify|carthook|post-?purchase|honeycomb|conversionbear|upsellplus|one-?click-?upsell/i;

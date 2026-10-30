@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findRatingWidgets } from '../../lib/shopify.js';
-import { REVIEWS_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { findRatingWidgets } from '../../lib/shopify';
+import { REVIEWS_RE } from '../../lib/text';
 
 const PRESS_RE =
   /(?:^|[^\w])(as seen (in|on)|featured (in|on)|in the press|press|trusted by|loved by|join \d|[\d,.]+\+? (happy )?(customers|reviews|orders|shoppers)|rated [\d.]+|[\d.]+\/5|★|⭐)(?=[^\w]|$)/i;

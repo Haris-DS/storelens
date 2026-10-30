@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { wordCount } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { wordCount } from '../../lib/text';
 
 /**
  * Hybrid: deterministic structure signals (headings, bullets, collapsible rows, length) decide

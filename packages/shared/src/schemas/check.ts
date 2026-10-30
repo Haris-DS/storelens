@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS } from '../constants.js';
+import { LIMITS } from '../constants';
 import {
   BoxSchema,
   CheckAppliesToSchema,
@@ -12,7 +12,7 @@ import {
   FindingStatusSchema,
   ImpactSchema,
   PageTypeSchema,
-} from './common.js';
+} from './common';
 
 /** Check ids are `<area>.<snake_name>`, e.g. `pdp.sticky_atc`. */
 export const CheckIdSchema = z

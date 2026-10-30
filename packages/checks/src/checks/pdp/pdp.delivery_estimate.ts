@@ -1,7 +1,7 @@
-import { defineCheck, result } from '../../define-check.js';
-import { primaryAddToCart } from '../../lib/shopify.js';
-import { DELIVERY_ESTIMATE_RE } from '../../lib/text.js';
-import { verticalGap } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { primaryAddToCart } from '../../lib/shopify';
+import { DELIVERY_ESTIMATE_RE } from '../../lib/text';
+import { verticalGap } from '../../lib/geometry';
 
 export default defineCheck({
   id: 'pdp.delivery_estimate',

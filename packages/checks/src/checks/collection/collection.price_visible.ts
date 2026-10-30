@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { COMPARE_AT_CLASS_RE, looksLikePrice } from '../../lib/prices.js';
+import { defineCheck, result } from '../../define-check';
+import { COMPARE_AT_CLASS_RE, looksLikePrice } from '../../lib/prices';
 
 export default defineCheck({
   id: 'collection.price_visible',

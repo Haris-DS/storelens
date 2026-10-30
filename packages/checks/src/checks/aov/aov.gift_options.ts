@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { GIFT_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { GIFT_RE } from '../../lib/text';
 
 const GIFTABLE_HINT_RE =
   /\b(gift|jewel|candle|perfume|fragrance|chocolate|flower|baby|wedding|anniversary|birthday|christmas|valentine|mother|father|skincare|beauty|watch|accessor|tea|coffee|book|toy|hamper|box)\b/i;

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PageCapture } from '@storelens/shared';
-import lcp from '../../src/checks/global/global.lcp_mobile.js';
-import cls from '../../src/checks/global/global.cls.js';
-import pageWeight from '../../src/checks/global/global.page_weight.js';
-import { buildContext, captureFixture, homePage, productPage } from '../../src/testing/index.js';
-import { evaluate, expectEvidence, psiBundle, psiResult } from '../helpers.js';
+import lcp from '../../src/checks/global/global.lcp_mobile';
+import cls from '../../src/checks/global/global.cls';
+import pageWeight from '../../src/checks/global/global.page_weight';
+import { buildContext, captureFixture, homePage, productPage } from '../../src/testing/index';
+import { evaluate, expectEvidence, psiBundle, psiResult } from '../helpers';
 
 describe('global.lcp_mobile', () => {
   it('is not_detectable without PSI data', async () => {

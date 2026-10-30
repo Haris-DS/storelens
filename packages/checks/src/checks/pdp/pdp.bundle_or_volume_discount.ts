@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { BUNDLE_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { BUNDLE_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'pdp.bundle_or_volume_discount',

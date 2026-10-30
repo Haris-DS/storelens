@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toProductSummary } from '../../src/browser/shopify-cart.js';
+import { toProductSummary } from '../../src/browser/shopify-cart';
 
 describe('toProductSummary', () => {
   it('normalizes Shopify product JSON and picks the first available variant', () => {

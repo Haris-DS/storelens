@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findRatingWidgets } from '../../lib/shopify.js';
+import { defineCheck, result } from '../../define-check';
+import { findRatingWidgets } from '../../lib/shopify';
 
 const REVIEW_SCRIPT_RE =
   /judge\.me|loox\.io|yotpo|stamped\.io|okendo|reviews\.io|trustpilot|fera\.ai|juniphq|alireviews|shopify_product_reviews|spr\.js|rivyo|opinew|lai-?reviews|ryviu/i;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHECK_CATEGORIES, PIPELINE_STEPS } from '../constants.js';
+import { CHECK_CATEGORIES, PIPELINE_STEPS } from '../constants';
 import {
   AuditErrorCodeSchema,
   AuditStatusSchema,
@@ -15,8 +15,8 @@ import {
   ProgressStateSchema,
   ScoreSchema,
   StepStatusSchema,
-} from './common.js';
-import { CheckIdSchema, EvidenceSchema, FixGuideSchema } from './check.js';
+} from './common';
+import { CheckIdSchema, EvidenceSchema, FixGuideSchema } from './check';
 
 const stepKeys = PIPELINE_STEPS.map((s) => s.key) as [
   (typeof PIPELINE_STEPS)[number]['key'],

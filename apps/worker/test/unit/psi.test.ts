@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePsi } from '../../src/services/psi.js';
+import { normalizePsi } from '../../src/services/psi';
 
 const RAW = {
   id: 'https://store.example/',

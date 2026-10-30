@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import valueProp from '../../src/checks/home/home.value_prop_above_fold.js';
-import primaryCta from '../../src/checks/home/home.primary_cta.js';
-import socialProof from '../../src/checks/home/home.social_proof.js';
-import bestsellers from '../../src/checks/home/home.bestsellers.js';
-import { contextFor, homePage } from '../../src/testing/index.js';
-import { evaluate, expectEvidence } from '../helpers.js';
+import valueProp from '../../src/checks/home/home.value_prop_above_fold';
+import primaryCta from '../../src/checks/home/home.primary_cta';
+import socialProof from '../../src/checks/home/home.social_proof';
+import bestsellers from '../../src/checks/home/home.bestsellers';
+import { contextFor, homePage } from '../../src/testing/index';
+import { evaluate, expectEvidence } from '../helpers';
 
 describe('home.value_prop_above_fold (llm)', () => {
   it('builds an input with above-the-fold text and both screenshots', async () => {

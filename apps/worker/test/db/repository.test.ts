@@ -3,10 +3,10 @@ import { ALL_CHECKS, CheckContext, runDeterministicChecks } from '@storelens/che
 import { captureFixture, homePage, SHOPIFY_PLATFORM } from '@storelens/checks/testing';
 import { createPrismaClient, syncCheckDefinitions, type PrismaClient } from '@storelens/db';
 import { computeCategoryScores } from '@storelens/shared';
-import { PrismaAuditRepository } from '../../src/pipeline/repository.js';
-import { runRetentionCleanup } from '../../src/jobs/maintenance.js';
-import type { Env } from '../../src/env.js';
-import { LocalStorage } from '../../src/services/storage.js';
+import { PrismaAuditRepository } from '../../src/pipeline/repository';
+import { runRetentionCleanup } from '../../src/jobs/maintenance';
+import type { Env } from '../../src/env';
+import { LocalStorage } from '../../src/services/storage';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

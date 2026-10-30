@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import cartType from '../../src/checks/cart/cart.type.js';
-import freeShippingBar from '../../src/checks/cart/cart.free_shipping_bar.js';
-import cartUpsell from '../../src/checks/cart/cart.upsell.js';
-import expressCheckout from '../../src/checks/cart/cart.express_checkout.js';
-import totalsClarity from '../../src/checks/cart/cart.totals_clarity.js';
-import discountField from '../../src/checks/cart/cart.discount_field_placement.js';
-import freeShippingThreshold from '../../src/checks/aov/aov.free_shipping_threshold.js';
-import postPurchase from '../../src/checks/aov/aov.post_purchase_upsell.js';
-import giftOptions from '../../src/checks/aov/aov.gift_options.js';
+import cartType from '../../src/checks/cart/cart.type';
+import freeShippingBar from '../../src/checks/cart/cart.free_shipping_bar';
+import cartUpsell from '../../src/checks/cart/cart.upsell';
+import expressCheckout from '../../src/checks/cart/cart.express_checkout';
+import totalsClarity from '../../src/checks/cart/cart.totals_clarity';
+import discountField from '../../src/checks/cart/cart.discount_field_placement';
+import freeShippingThreshold from '../../src/checks/aov/aov.free_shipping_threshold';
+import postPurchase from '../../src/checks/aov/aov.post_purchase_upsell';
+import giftOptions from '../../src/checks/aov/aov.gift_options';
 import {
   buildContext,
   captureFixture,
@@ -16,8 +16,8 @@ import {
   homePage,
   productPage,
   SHOPIFY_PLATFORM,
-} from '../../src/testing/index.js';
-import { evaluate, expectEvidence } from '../helpers.js';
+} from '../../src/testing/index';
+import { evaluate, expectEvidence } from '../helpers';
 
 const mobile = { devices: ['mobile'] as const };
 

@@ -1,0 +1,47 @@
+{
+  "name": "@storelens/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StoreLens web app: landing, audit progress, report, dashboard, admin",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf .turbo .next node_modules"
+  },
+  "dependencies": {
+    "@marsidev/react-turnstile": "^1.6.3",
+    "@sentry/nextjs": "^11.10.0",
+    "@storelens/checks": "workspace:*",
+    "@storelens/db": "workspace:*",
+    "@storelens/shared": "workspace:*",
+    "@storelens/ui": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.118.0",
+    "bullmq": "^6.5.1",
+    "ioredis": "^6.0.0",
+    "lucide-react": "^1.65.0",
+    "next": "^16.4.3",
+    "next-themes": "^0.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resend": "^6.35.0",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "eslint-config-next": "^16.4.3",
+    "postcss": "^8.5.32",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.0"
+  }
+}

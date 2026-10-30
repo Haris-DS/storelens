@@ -1,9 +1,9 @@
 import { ALL_CHECKS } from '@storelens/checks';
 import { syncCheckDefinitions, type PrismaClient } from '@storelens/db';
 import type { MaintenanceJobData } from '@storelens/shared';
-import type { Env } from '../env.js';
-import { logger } from '../logger.js';
-import { createStorage, type Storage } from '../services/storage.js';
+import type { Env } from '../env';
+import { logger } from '../logger';
+import { createStorage, type Storage } from '../services/storage';
 
 export interface RunMaintenanceJobInput {
   task: MaintenanceJobData['task'];

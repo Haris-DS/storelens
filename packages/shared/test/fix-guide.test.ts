@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderFixGuide, renderTemplate, templateVariables } from '../src/index.js';
+import { renderFixGuide, renderTemplate, templateVariables } from '../src/index';
 
 describe('renderTemplate', () => {
   it('substitutes known variables', () => {

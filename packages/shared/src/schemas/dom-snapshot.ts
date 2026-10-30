@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { LIMITS } from '../constants.js';
-import { BoxSchema } from './common.js';
+import { LIMITS } from '../constants';
+import { BoxSchema } from './common';
 
 /**
  * One element of interest extracted from a rendered page by the in-browser extractor

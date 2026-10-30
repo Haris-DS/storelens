@@ -5,7 +5,7 @@ import {
   DnsResolutionError,
   isBlockedIp,
   resolvePublicAddresses,
-} from '../../src/net/ssrf.js';
+} from '../../src/net/ssrf';
 
 describe('isBlockedIp', () => {
   it('blocks private, loopback, link-local, CGNAT, multicast and reserved IPv4', () => {

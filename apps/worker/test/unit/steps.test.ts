@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PIPELINE_STEPS } from '@storelens/shared';
-import { MemoryAuditRepository } from '../../src/pipeline/repository.js';
-import { StepTracker } from '../../src/pipeline/steps.js';
+import { MemoryAuditRepository } from '../../src/pipeline/repository';
+import { StepTracker } from '../../src/pipeline/steps';
 
 const record = {
   id: 'a1',

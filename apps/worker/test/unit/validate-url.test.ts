@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DnsGuard } from '../../src/net/ssrf.js';
-import { AuditError } from '../../src/pipeline/errors.js';
-import { validateUrl } from '../../src/pipeline/steps/validate-url.js';
+import { DnsGuard } from '../../src/net/ssrf';
+import { AuditError } from '../../src/pipeline/errors';
+import { validateUrl } from '../../src/pipeline/steps/validate-url';
 
 const publicGuard = new DnsGuard({ lookup: async () => ['23.227.38.65'] });
 

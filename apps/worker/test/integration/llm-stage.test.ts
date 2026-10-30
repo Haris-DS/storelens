@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { ALL_CHECKS, CheckContext, runDeterministicChecks } from '@storelens/checks';
 import { captureFixture, homePage, productPage, SHOPIFY_PLATFORM } from '@storelens/checks/testing';
 import sharp from 'sharp';
-import type { Env } from '../../src/env.js';
-import { MockProvider } from '../../src/llm/provider.js';
-import { runLlmStage } from '../../src/llm/stage.js';
-import { artifactKey } from '../../src/pipeline/steps/capture-all.js';
+import type { Env } from '../../src/env';
+import { MockProvider } from '../../src/llm/provider';
+import { runLlmStage } from '../../src/llm/stage';
+import { artifactKey } from '../../src/pipeline/steps/capture-all';
 
 const log = pino({ level: 'silent' });
 

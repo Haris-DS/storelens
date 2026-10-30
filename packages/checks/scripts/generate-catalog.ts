@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CHECK_CATEGORIES, CHECK_CATEGORY_LABELS, type CheckCategory } from '@storelens/shared';
-import { ALL_CHECKS } from '../src/registry.js';
+import { ALL_CHECKS } from '../src/registry';
 
 const out = path.resolve(import.meta.dirname, '../../../docs/checks-catalog.md');
 

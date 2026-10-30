@@ -8,8 +8,8 @@ import {
   type FixGuideVars,
   type Platform,
 } from '@storelens/shared';
-import type { CheckContext } from './context.js';
-import type { CheckDefinition } from './define-check.js';
+import type { CheckContext } from './context';
+import type { CheckDefinition } from './define-check';
 
 /** A check result enriched with everything the persistence layer needs. */
 export interface EvaluatedFinding {

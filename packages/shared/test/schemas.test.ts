@@ -5,8 +5,8 @@ import {
   LeadInputSchema,
   MagicLinkInputSchema,
   type Evidence,
-} from '../src/index.js';
-import { contentHash, hashIp, randomToken, safeEqual } from '../src/server.js';
+} from '../src/index';
+import { contentHash, hashIp, randomToken, safeEqual } from '../src/server';
 
 const evidence: Evidence = {
   kind: 'element',

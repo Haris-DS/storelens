@@ -1,0 +1,159 @@
+import 'server-only';
+import type { Prisma } from '@storelens/db';
+import {
+  ANON_RATE_LIMIT,
+  ANON_RETENTION_DAYS,
+  AUDIT_CACHE_TTL_MS,
+  AUDIT_ERROR_MESSAGES,
+  AuditStepsSchema,
+  InvalidStoreUrlError,
+  normalizeStoreUrl,
+  type AuditErrorCode,
+  type AuditStatusView,
+} from '@storelens/shared';
+import { randomToken } from '@storelens/shared/server';
+import { parseJsonColumnOr } from '@storelens/db';
+import { newClaimToken, setClaimCookie } from './claim';
+import { db } from './db';
+import { enqueueAudit } from './queue';
+import { ApiError } from './request';
+
+export interface CreateAuditParams {
+  url: string;
+  ipHash: string | null;
+  userId: string | null;
+  notifyEmail?: string;
+  force?: boolean;
+}
+
+export interface CreateAuditResult {
+  auditId: string;
+  cached: boolean;
+}
+
+/**
+ * Create (or reuse) an audit: normalize the URL, apply the anonymous rate limit (ADR-005),
+ * honour the 24h cache (PRD §2.3), persist Store + Audit, set the claim cookie, and enqueue.
+ */
+export async function createAudit(params: CreateAuditParams): Promise<CreateAuditResult> {
+  let normalized;
+  try {
+    normalized = normalizeStoreUrl(params.url);
+  } catch (error) {
+    if (error instanceof InvalidStoreUrlError)
+      throw new ApiError(400, 'INVALID_URL', error.message);
+    throw error;
+  }
+  const prisma = db();
+
+  if (!params.userId) {
+    if (!params.ipHash)
+      throw new ApiError(400, 'NO_CLIENT_IP', 'Could not determine your network address.');
+    const since = new Date(Date.now() - ANON_RATE_LIMIT.windowMs);
+    const recent = await prisma.audit.count({
+      where: { ipHash: params.ipHash, createdAt: { gte: since } },
+    });
+    if (recent >= ANON_RATE_LIMIT.max) {
+      throw new ApiError(
+        429,
+        'RATE_LIMITED',
+        `You can run ${ANON_RATE_LIMIT.max} free audits per day. Sign in to run more.`,
+      );
+    }
+  }
+
+  // 24h cache per store (logged-in users may force a re-run).
+  const allowForce = Boolean(params.userId && params.force);
+  if (!allowForce) {
+    const cached = await prisma.audit.findFirst({
+      where: {
+        store: { domain: normalized.domain },
+        status: { in: ['done', 'queued', 'crawling', 'analyzing', 'scoring'] },
+        createdAt: { gte: new Date(Date.now() - AUDIT_CACHE_TTL_MS) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, claimTokenHash: true, status: true },
+    });
+    if (cached) {
+      // Give this browser a claim on the cached audit too (so the email gate works), without
+      // replacing an existing owner's claim.
+      if (!cached.claimTokenHash && !params.userId) {
+        const claim = newClaimToken();
+        await prisma.audit.update({
+          where: { id: cached.id },
+          data: { claimTokenHash: claim.hash },
+        });
+        await setClaimCookie(cached.id, claim.token);
+      }
+      return { auditId: cached.id, cached: true };
+    }
+  }
+
+  const store = await prisma.store.upsert({
+    where: { domain: normalized.domain },
+    create: { url: normalized.url, domain: normalized.domain },
+    update: { url: normalized.url },
+  });
+
+  const claim = params.userId ? null : newClaimToken();
+  const data: Prisma.AuditUncheckedCreateInput = {
+    storeId: store.id,
+    userId: params.userId,
+    shareToken: randomToken(24),
+    claimTokenHash: claim?.hash ?? null,
+    ipHash: params.ipHash,
+    notifyEmail: params.notifyEmail ?? null,
+    expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
+    steps: [],
+  };
+  const audit = await prisma.audit.create({ data });
+
+  if (claim) await setClaimCookie(audit.id, claim.token);
+
+  try {
+    const jobId = await enqueueAudit(audit.id);
+    await prisma.audit.update({ where: { id: audit.id }, data: { jobId: jobId ?? null } });
+  } catch (error) {
+    await prisma.audit.update({
+      where: { id: audit.id },
+      data: {
+        status: 'failed',
+        errorCode: 'INTERNAL',
+        errorMessage: 'Could not queue the audit (queue unavailable).',
+      },
+    });
+    console.error('[audits] enqueue failed', error);
+    throw new ApiError(
+      503,
+      'QUEUE_UNAVAILABLE',
+      'Our audit service is busy right now. Please try again in a minute.',
+    );
+  }
+
+  return { auditId: audit.id, cached: false };
+}
+
+/** Status payload for the live progress screen (ADR-004). */
+export async function getAuditStatus(auditId: string): Promise<AuditStatusView | null> {
+  const audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
+  if (!audit) return null;
+  const code = (audit.errorCode as AuditErrorCode | null) ?? null;
+  return {
+    id: audit.id,
+    status: audit.status,
+    progress: audit.progress,
+    steps: parseJsonColumnOr(AuditStepsSchema, audit.steps, []),
+    errorCode: code,
+    errorMessage: code ? (AUDIT_ERROR_MESSAGES[code] ?? audit.errorMessage) : null,
+    isLimited: audit.isLimited,
+    store: {
+      url: audit.store.url,
+      domain: audit.store.domain,
+      platform: audit.store.platform,
+      themeName: audit.store.themeName,
+    },
+    createdAt: audit.createdAt.toISOString(),
+    finishedAt: audit.finishedAt?.toISOString() ?? null,
+    pdfStatus: audit.pdfStatus,
+  };
+}

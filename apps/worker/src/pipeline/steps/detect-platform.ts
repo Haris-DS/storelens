@@ -1,7 +1,7 @@
 import { detectApps } from '@storelens/checks';
 import { PlatformInfoSchema, type Platform, type PlatformInfo } from '@storelens/shared';
-import type { SafeFetchResult } from '../../net/http.js';
-import { AuditError } from '../errors.js';
+import type { SafeFetchResult } from '../../net/http';
+import { AuditError } from '../errors';
 
 export interface HomepageFetch {
   html: SafeFetchResult;

@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { ProductSummary } from '@storelens/shared';
-import atcAboveFold from '../../src/checks/pdp/pdp.atc_above_fold_mobile.js';
-import stickyAtc from '../../src/checks/pdp/pdp.sticky_atc.js';
-import imageCount from '../../src/checks/pdp/pdp.image_count.js';
-import reviewsNearTitle from '../../src/checks/pdp/pdp.reviews_near_title.js';
-import priceClarity from '../../src/checks/pdp/pdp.price_clarity.js';
-import shippingReturns from '../../src/checks/pdp/pdp.shipping_returns_near_atc.js';
-import deliveryEstimate from '../../src/checks/pdp/pdp.delivery_estimate.js';
-import expressPayments from '../../src/checks/pdp/pdp.express_payments.js';
-import trustBadges from '../../src/checks/pdp/pdp.trust_badges.js';
-import descriptionStructure from '../../src/checks/pdp/pdp.description_structure.js';
-import variantUx from '../../src/checks/pdp/pdp.variant_ux.js';
-import crossSell from '../../src/checks/pdp/pdp.cross_sell.js';
-import bundle from '../../src/checks/pdp/pdp.bundle_or_volume_discount.js';
-import urgency from '../../src/checks/pdp/pdp.urgency_honest.js';
-import { contextFor, productPage, SHOPIFY_PLATFORM } from '../../src/testing/index.js';
-import { evaluate, expectEvidence } from '../helpers.js';
+import atcAboveFold from '../../src/checks/pdp/pdp.atc_above_fold_mobile';
+import stickyAtc from '../../src/checks/pdp/pdp.sticky_atc';
+import imageCount from '../../src/checks/pdp/pdp.image_count';
+import reviewsNearTitle from '../../src/checks/pdp/pdp.reviews_near_title';
+import priceClarity from '../../src/checks/pdp/pdp.price_clarity';
+import shippingReturns from '../../src/checks/pdp/pdp.shipping_returns_near_atc';
+import deliveryEstimate from '../../src/checks/pdp/pdp.delivery_estimate';
+import expressPayments from '../../src/checks/pdp/pdp.express_payments';
+import trustBadges from '../../src/checks/pdp/pdp.trust_badges';
+import descriptionStructure from '../../src/checks/pdp/pdp.description_structure';
+import variantUx from '../../src/checks/pdp/pdp.variant_ux';
+import crossSell from '../../src/checks/pdp/pdp.cross_sell';
+import bundle from '../../src/checks/pdp/pdp.bundle_or_volume_discount';
+import urgency from '../../src/checks/pdp/pdp.urgency_honest';
+import { contextFor, productPage, SHOPIFY_PLATFORM } from '../../src/testing/index';
+import { evaluate, expectEvidence } from '../helpers';
 
 const product = (overrides: Partial<ProductSummary> = {}): ProductSummary => ({
   id: 1,

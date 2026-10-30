@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { EvaluatedFinding } from '@storelens/checks';
 import type { FixGuideVars } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { LlmClient } from './client.js';
-import { loadPrompt, PERSONALIZE_PROMPT_VERSION, SYSTEM_PROMPT_VERSION } from './prompts.js';
+import type { LlmClient } from './client';
+import { loadPrompt, PERSONALIZE_PROMPT_VERSION, SYSTEM_PROMPT_VERSION } from './prompts';
 
 export const PersonalizationSchema = z.object({
   items: z
