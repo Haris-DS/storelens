@@ -10,7 +10,7 @@ import {
   type PsiBundle,
 } from '@storelens/shared';
 import { launchAuditBrowser, type AuditBrowser } from '../browser/manager';
-import type { Env } from '../env';
+import { dnsOverrideLookup, type Env } from '../env';
 import { auditLogger } from '../logger';
 import { RequestThrottle, SafeHttpClient } from '../net/http';
 import { DnsGuard } from '../net/ssrf';
@@ -48,6 +48,7 @@ export async function runAuditJob(input: RunAuditJobInput): Promise<void> {
     env: input.env,
     repo,
     prisma: input.prisma,
+    dnsLookup: dnsOverrideLookup(input.env),
   });
 }
 

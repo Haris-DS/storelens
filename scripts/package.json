@@ -1,0 +1,29 @@
+{
+  "name": "@storelens/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seed and one-off operational scripts (PRD §2.2)",
+  "type": "module",
+  "scripts": {
+    "seed": "tsx seed/index.ts",
+    "run-audit": "tsx run-audit.ts",
+    "acceptance": "tsx acceptance.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf .turbo node_modules"
+  },
+  "dependencies": {
+    "@storelens/checks": "workspace:*",
+    "@storelens/db": "workspace:*",
+    "@storelens/shared": "workspace:*",
+    "bullmq": "^6.5.1",
+    "dotenv": "^17.2.0",
+    "ioredis": "^6.0.0",
+    "tsx": "^4.21.0",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3"
+  }
+}

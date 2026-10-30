@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const FIXTURE_HOST = process.env.E2E_FIXTURE_HOST ?? 'fixture-store.com';
+const FIXTURE_PORT = process.env.FIXTURE_PORT ?? '4010';
+const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
+
+/**
+ * PRD §10 E2E: submit URL → progress → report (teaser) → share link → print layout → gated PDF.
+ * The email-gate → full report → PDF download leg lives in email-gate.spec.ts (needs Supabase).
+ */
+test.describe('audit flow', () => {
+  test('submit a store URL, watch progress and open the report', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('why visitors leave');
+
+    await page.getByLabel('Your store URL').fill(STORE_URL);
+    await page.getByRole('button', { name: /audit my store/i }).click();
+
+    // Progress screen
+    await expect(page).toHaveURL(/\/audits\/[a-z0-9]+$/);
+    await expect(page.getByText(FIXTURE_HOST)).toBeVisible();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await expect(page.getByText('Checking the URL')).toBeVisible();
+
+    // The worker finishes within the 3-minute budget; the page redirects to the report.
+    await page.waitForURL(/\/audits\/[a-z0-9]+\/report$/, { timeout: 200_000 });
+
+    // Teaser: scores + top findings + email gate.
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(FIXTURE_HOST);
+    await expect(page.getByLabel(/overall score/i)).toBeVisible();
+    await expect(page.getByText(/Product Page/)).toBeVisible();
+    const findings = page.locator('article');
+    await expect(findings).toHaveCount(3);
+    await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
+
+    // Evidence and fix steps render on a finding card.
+    await findings
+      .first()
+      .getByRole('button', { name: /show me how to fix/i })
+      .click();
+    await expect(findings.first().getByText(/What to change:/)).toBeVisible();
+
+    // Gated users cannot export a PDF yet (toolbar hidden) — the API also refuses.
+    const auditId = page.url().match(/\/audits\/([a-z0-9]+)\/report/)?.[1];
+    expect(auditId).toBeTruthy();
+    const pdf = await page.request.post(`/api/audits/${auditId}/pdf`);
+    expect(pdf.status()).toBe(403);
+
+    // The lead form is present.
+    await expect(page.getByRole('heading', { name: /want this done for you/i })).toBeVisible();
+  });
+
+  test('cached audits are reused within 24h and the share/print pages render', async ({
+    page,
+    request,
+  }) => {
+    const res = await request.post('/api/audits', {
+      data: { url: STORE_URL, turnstileToken: 'dev-bypass' },
+    });
+    expect([200, 201]).toContain(res.status());
+    const { auditId, cached } = (await res.json()) as { auditId: string; cached: boolean };
+    expect(cached).toBe(true); // the previous test created it
+
+    const status = await request.get(`/api/audits/${auditId}`);
+    expect(status.ok()).toBe(true);
+    const body = (await status.json()) as { status: string; store: { platform: string } };
+    expect(body.status).toBe('done');
+    expect(body.store.platform).toBe('shopify');
+
+    // Share link = full read-only report with all findings.
+    const token = await shareTokenFor(page, auditId);
+    await page.goto(`/r/${token}`);
+    await expect(page.getByText(/shared read-only report/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /all findings by category/i })).toBeVisible();
+    expect(await page.locator('article').count()).toBeGreaterThan(3);
+
+    // Print layout: expanded fix steps, report-ready marker for the PDF job.
+    await page.goto(`/r/${token}/print`);
+    await expect(page.locator('[data-report-ready="true"]')).toBeVisible();
+    await expect(page.getByText(/How to fix it/).first()).toBeVisible();
+  });
+
+  test('rate limit: a 4th anonymous audit from the same IP is refused', async ({ request }) => {
+    const urls = [
+      'one.example-shop.com',
+      'two.example-shop.com',
+      'three.example-shop.com',
+      'four.example-shop.com',
+    ];
+    const results: number[] = [];
+    for (const url of urls) {
+      const res = await request.post('/api/audits', {
+        data: { url, turnstileToken: 'dev-bypass' },
+      });
+      results.push(res.status());
+    }
+    // The fixture audit above already counted once for this IP, so the limit trips earlier.
+    expect(results).toContain(429);
+  });
+});
+
+/** The share token is not exposed in the API; read it from the toolbar's copy link on an unlocked view or via the admin-less fallback: the progress JSON does not include it, so use the DOM of the report page when unlocked. For teaser viewers we fetch it through the print route guard by trying the dashboard… simplest: the e2e stack exposes it through the worker's local storage capture JSON. */
+async function shareTokenFor(page: Page, auditId: string): Promise<string> {
+  const res = await page.request.get(`/api/e2e/share-token/${auditId}`);
+  expect(res.ok(), 'E2E helper route must be enabled (E2E_HELPERS=true)').toBe(true);
+  const { shareToken } = (await res.json()) as { shareToken: string };
+  return shareToken;
+}

@@ -1,0 +1,73 @@
+/**
+ * Starts the local pieces the E2E suite needs besides the web and worker processes:
+ *   - the Shopify-like fixture store (from @storelens/checks/testing) on FIXTURE_PORT
+ *   - a static file server over the worker's local storage directory on STORAGE_PORT
+ *
+ * The worker audits `http://<E2E_FIXTURE_HOST>:<FIXTURE_PORT>`; production refuses IP
+ * literals and private addresses, so the worker runs with ALLOW_PRIVATE_TARGETS=true and
+ * E2E_DNS_OVERRIDE="<host>=127.0.0.1" (test-only settings). See e2e/README.md.
+ */
+import http from 'node:http';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { startFixtureStore } from '@storelens/checks/testing';
+
+const FIXTURE_PORT = Number(process.env.FIXTURE_PORT ?? 4010);
+const STORAGE_PORT = Number(process.env.STORAGE_PORT ?? 4011);
+const STORAGE_DIR = path.resolve(
+  process.env.STORAGE_LOCAL_DIR ?? path.join(import.meta.dirname, '../../../.storage'),
+);
+
+async function main() {
+  const store = await startFixtureStore({
+    port: FIXTURE_PORT,
+    cartDrawer: true,
+    home: { socialProof: true },
+    product: {
+      stickyAtc: true,
+      ratingNearTitle: true,
+      expressPayments: true,
+      shippingNote: 'Free shipping over $75',
+      returnsNote: 'Free 30-day returns',
+    },
+    cart: {
+      freeShippingBar: true,
+      expressCheckout: true,
+      totalsNote: 'Free shipping over $75 · Taxes calculated at checkout',
+    },
+    collection: { filters: true, sort: true, badges: true },
+  });
+
+  const types: Record<string, string> = {
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.json': 'application/json',
+    '.pdf': 'application/pdf',
+  };
+  const staticServer = http.createServer((req, res) => {
+    const file = path.join(
+      STORAGE_DIR,
+      decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname),
+    );
+    if (!file.startsWith(STORAGE_DIR) || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': types[path.extname(file)] ?? 'application/octet-stream',
+      'access-control-allow-origin': '*',
+    });
+    createReadStream(file).pipe(res);
+  });
+  await new Promise<void>((r) => staticServer.listen(STORAGE_PORT, '127.0.0.1', () => r()));
+
+  console.log(`[e2e-stack] fixture store  ${store.origin}`);
+  console.log(`[e2e-stack] storage server http://127.0.0.1:${STORAGE_PORT} -> ${STORAGE_DIR}`);
+  console.log('[e2e-stack] ready');
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

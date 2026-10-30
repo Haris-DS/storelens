@@ -1,25 +1,28 @@
 # StoreLens
 
-Evidence-based CRO and AOV audits for Shopify stores. A merchant enters a store URL; StoreLens crawls it, runs a catalog of deterministic and LLM-assisted checks, and returns a prioritized report with proof and step-by-step Shopify fix guides.
+Evidence-based CRO and AOV audits for Shopify stores. A merchant enters a store URL; StoreLens crawls it on mobile and desktop, runs 41 deterministic and AI-assisted checks, and returns a prioritized report with proof (selectors, screenshot crops, metrics) and step-by-step Shopify fix guides.
 
 ## Status
 
-Phase 1 (URL audit + report) — in progress. See:
+Phase 1 (URL audit + report) — implementation complete; awaiting services configuration and the acceptance run on real stores. See:
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (source of truth)
-- [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan (approved)
+- [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan
+- [`docs/adr/`](docs/adr/README.md) — architecture decisions
+- [`docs/checks-catalog.md`](docs/checks-catalog.md) — generated catalog of all checks and fix guides
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — deployment guide (Vercel + Railway + Supabase)
 
 ## Repository layout
 
 ```
-apps/web        Next.js app: landing, audit progress, report, dashboard, admin   (Vercel)
-apps/worker     Crawl + analysis pipeline: Playwright + BullMQ consumers         (Railway)
-packages/db     Prisma schema, migrations, client
-packages/checks CRO check library (deterministic rules + LLM check definitions)
-packages/shared zod schemas, types, constants, scoring
+apps/web        Next.js 16 app: landing, audit progress, report, dashboard, admin   (Vercel)
+apps/worker     Crawl + analysis pipeline: Playwright + BullMQ consumers            (Railway)
+packages/db     Prisma 7 schema, migrations, client
+packages/checks CRO check library (41 checks), in-browser DOM extractor, fixture store
+packages/shared zod schemas, types, constants, scoring, fix-guide templating
 packages/ui     Shared React components (score ring, category bars, finding cards)
-scripts         seed and one-off scripts
-docs            PRD, plans, ADRs, check catalog
+scripts         seed, run-audit CLI, acceptance runner
+docs            PRD, plan, ADRs, check catalog, deploy guide
 ```
 
 ## Prerequisites
@@ -27,7 +30,7 @@ docs            PRD, plans, ADRs, check catalog
 - Node.js 22+ (`.nvmrc`)
 - pnpm 10 (`npm i -g pnpm@10`; corepack is not bundled with Node 25+)
 - Docker (OrbStack or Docker Desktop) for local Postgres + Redis
-- Chromium for Playwright (check fixtures and the worker): `pnpm --filter @storelens/checks exec playwright install chromium`
+- Chromium for Playwright: `pnpm --filter @storelens/checks exec playwright install chromium`
 
 ## Getting started
 
@@ -35,7 +38,8 @@ docs            PRD, plans, ADRs, check catalog
 pnpm install
 cp .env.example .env          # fill in values; see comments per variable
 docker compose up -d          # Postgres :5432, Redis :6379
-pnpm dev                      # runs every workspace's dev task via Turborepo
+pnpm --filter @storelens/db db:deploy
+pnpm dev                      # web on :3000, worker with health on :8080
 ```
 
 Common tasks:
@@ -43,7 +47,7 @@ Common tasks:
 ```bash
 pnpm lint          # ESLint across workspaces
 pnpm typecheck     # tsc --noEmit across workspaces
-pnpm test          # Vitest across workspaces
+pnpm test          # Vitest across workspaces (unit + browser integration, no network)
 pnpm format        # Prettier write
 ```
 
@@ -63,9 +67,10 @@ Web app (`apps/web`, Next.js 16 App Router):
 ```bash
 pnpm --filter @storelens/web dev          # http://localhost:3000
 pnpm --filter @storelens/web build        # production build (needs DATABASE_URL + AUTH_SECRET set)
+pnpm --filter @storelens/web e2e          # Playwright E2E against a running stack — see apps/web/e2e/README.md
 ```
 
-Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses to start audits without it.
+Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses to start audits without it. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
 
 Worker (`apps/worker`):
 
@@ -78,25 +83,38 @@ docker build -f apps/worker/Dockerfile -t storelens-worker .              # prod
 
 The worker never needs an LLM key for tests: `LLM_PROVIDER=mock` makes AI checks `not_detectable` instead of guessing.
 
+Scripts (`scripts/`):
+
+```bash
+pnpm --filter @storelens/scripts seed                     # sync check definitions (no fake data)
+pnpm --filter @storelens/scripts run-audit https://store.com --wait
+pnpm --filter @storelens/scripts acceptance stores.txt    # Phase 1 acceptance: ≥ 90% success, < 180 s each
+pnpm --filter @storelens/checks catalog                   # regenerate docs/checks-catalog.md
+```
+
 ## Services and environment variables
 
 Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.
 
-| Service                                       | Used for                               | Variables                                                                                                               |
-| --------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Postgres (Supabase / docker-compose)          | primary database                       | `DATABASE_URL`, `DIRECT_URL`                                                                                            |
-| Redis (Railway / docker-compose)              | BullMQ job queue                       | `REDIS_URL`                                                                                                             |
-| Anthropic Claude                              | LLM checks + fix-guide personalization | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL`, `LLM_PROVIDER`, `LLM_MAX_COST_CENTS_PER_AUDIT`          |
-| Google PageSpeed Insights                     | Lighthouse + CrUX performance data     | `PAGESPEED_API_KEY`                                                                                                     |
-| S3-compatible storage (Supabase Storage / R2) | screenshots, evidence crops, PDFs      | `STORAGE_*`                                                                                                             |
-| Supabase Auth                                 | magic link + Google sign-in            | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS` |
-| Resend                                        | report-ready and lead emails           | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                    |
-| Cloudflare Turnstile                          | bot protection on the audit form       | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                |
-| Sentry                                        | error monitoring                       | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`                                                                                  |
+| Service                                       | Used for                                                | Variables                                                                                                                                                         |
+| --------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres (Supabase / docker-compose)          | primary database                                        | `DATABASE_URL`, `DIRECT_URL`, `DATABASE_POOL_MAX`                                                                                                                 |
+| Redis (Railway / docker-compose)              | BullMQ job queue                                        | `REDIS_URL`                                                                                                                                                       |
+| Anthropic Claude                              | LLM checks + fix-guide personalization                  | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL`, `LLM_PROVIDER`, `LLM_MAX_COST_CENTS_PER_AUDIT`                                                    |
+| Google PageSpeed Insights                     | Lighthouse + CrUX performance data                      | `PAGESPEED_API_KEY`                                                                                                                                               |
+| S3-compatible storage (Supabase Storage / R2) | screenshots, evidence crops, PDFs                       | `STORAGE_DRIVER`, `STORAGE_BUCKET_URL`, `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL`, `STORAGE_LOCAL_DIR` |
+| Supabase Auth                                 | magic link + Google sign-in                             | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS`                                           |
+| Resend                                        | report-ready and lead emails                            | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                                                              |
+| Cloudflare Turnstile                          | bot protection on the audit form                        | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                                                          |
+| Sentry                                        | error monitoring                                        | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                       |
+| Legal pages                                   | company details on /privacy and /terms                  | `NEXT_PUBLIC_LEGAL_COMPANY_NAME`, `NEXT_PUBLIC_LEGAL_COMPANY_ADDRESS`, `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`                        |
+| Crawler identity                              | user agent + disclosure page                            | `CRAWLER_USER_AGENT`, `WORKER_CONCURRENCY`, `PORT`                                                                                                                |
+| Test-only                                     | E2E against a local fixture store — never in production | `ALLOW_PRIVATE_TARGETS`, `E2E_DNS_OVERRIDE`, `E2E_HELPERS`                                                                                                        |
 
 ## Conventions
 
-- TypeScript strict mode everywhere; every external input is validated with zod.
-- Conventional commits; one feature per commit; feature branches merged into `main` with `--no-ff`.
-- No fake data in product code. Seed data lives only in `scripts/seed` and tests.
-- CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck and tests on every PR.
+- TypeScript strict mode everywhere; every external input (HTTP body, LLM output, crawler output, Shopify JSON) is validated with zod.
+- Conventional commits; one feature per commit; feature branches merged into `main` with `--no-ff` (ADR-011) until a GitHub remote is added.
+- No fake data in product code. Seed data lives only in `scripts/seed` and tests; the seed only syncs check definitions.
+- Checks are pure functions over serialized page captures (ADR-007); adding a check is one file plus fixtures, registered in `packages/checks/src/registry.ts`.
+- CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, unit/integration tests (with Postgres), catalog drift check, and the E2E suite.
