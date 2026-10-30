@@ -92,6 +92,21 @@ export function extractDomSnapshot(opts: ExtractOptions): DomSnapshot {
     return result;
   };
 
+  const inClosedDetails = (el: Element): boolean => {
+    let node: Element | null = el;
+    while (node) {
+      const details: Element | null = node.parentElement?.closest('details') ?? null;
+      if (!details) return false;
+      if (!(details as HTMLDetailsElement).open) {
+        // Content of a closed <details> is hidden unless it is (inside) the <summary>.
+        const summary = details.querySelector(':scope > summary');
+        if (!summary || !summary.contains(el)) return true;
+      }
+      node = details;
+    }
+    return false;
+  };
+
   const isVisible = (el: Element, rect: DOMRect): boolean => {
     if (rect.width <= 0 || rect.height <= 0) return false;
     const s = style(el);
@@ -101,6 +116,23 @@ export function extractDomSnapshot(opts: ExtractOptions): DomSnapshot {
     // Elements positioned far off-screen (common hiding technique).
     if (rect.right + scrollX < -50 || rect.bottom + scrollY < -50) return false;
     if (el.closest('[hidden]')) return false;
+    // Closed <details> content keeps a layout box (content-visibility: hidden) but is not shown.
+    if (inClosedDetails(el)) return false;
+    const cv = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility;
+    if (typeof cv === 'function') {
+      try {
+        if (
+          !cv.call(el, {
+            contentVisibilityAuto: true,
+            opacityProperty: true,
+            visibilityProperty: true,
+          })
+        )
+          return false;
+      } catch {
+        // older engines: ignore
+      }
+    }
     return true;
   };
 
