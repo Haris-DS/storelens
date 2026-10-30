@@ -18,6 +18,10 @@ export async function syncCheckDefinitions(
 ): Promise<SyncChecksResult> {
   const ids = new Set(definitions.map((d) => d.id));
 
+  // One round trip per upsert inside the transaction: with a remote database (e.g. a worker
+  // started far from the region) Prisma's defaults (maxWait 2 s, timeout 5 s) are too tight.
+  const transactionOptions = { maxWait: 20_000, timeout: 120_000 };
+
   await prisma.$transaction(
     definitions.map((d) =>
       prisma.checkDefinition.upsert({
@@ -55,6 +59,7 @@ export async function syncCheckDefinitions(
         },
       }),
     ),
+    transactionOptions,
   );
 
   const disabled = await prisma.checkDefinition.updateMany({
