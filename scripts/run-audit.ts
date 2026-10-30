@@ -25,7 +25,7 @@ try {
   const audit = await db.audit.create({
     data: { storeId: store.id, shareToken: randomToken(24), steps: [] },
   });
-  const job = await q.queue.add('audit', { auditId: audit.id }, { jobId: `audit:${audit.id}` });
+  const job = await q.queue.add('audit', { auditId: audit.id }, { jobId: `audit-${audit.id}` });
   await db.audit.update({ where: { id: audit.id }, data: { jobId: job.id ?? null } });
   console.log(`queued audit ${audit.id} for ${normalized.url} (job ${job.id})`);
 

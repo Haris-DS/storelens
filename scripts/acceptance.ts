@@ -36,7 +36,7 @@ try {
     const audit = await db.audit.create({
       data: { storeId: store.id, shareToken: randomToken(24), steps: [] },
     });
-    await q.queue.add('audit', { auditId: audit.id }, { jobId: `audit:${audit.id}` });
+    await q.queue.add('audit', { auditId: audit.id }, { jobId: `audit-${audit.id}` });
     ids.push({ url: n.url, id: audit.id });
     console.log(`queued ${n.url} → ${audit.id}`);
   }
