@@ -16,7 +16,8 @@
       "sharp",
       "playwright",
       "@sentry/cli",
-      "unrs-resolver"
+      "unrs-resolver",
+      "msgpackr-extract"
     ]
   },
   "scripts": {
