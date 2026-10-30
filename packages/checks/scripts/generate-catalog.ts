@@ -5,6 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CHECK_CATEGORIES, CHECK_CATEGORY_LABELS, type CheckCategory } from '@storelens/shared';
+import * as prettier from 'prettier';
 import { ALL_CHECKS } from '../src/registry';
 
 const out = path.resolve(import.meta.dirname, '../../../docs/checks-catalog.md');
@@ -59,5 +60,12 @@ for (const cat of CHECK_CATEGORIES as readonly CheckCategory[]) {
   }
 }
 
-writeFileSync(out, `${lines.join('\n')}\n`);
+// Format with the repository Prettier config so the committed file equals the generated one
+// (CI runs this script and fails on any diff).
+const prettierConfig = (await prettier.resolveConfig(out)) ?? {};
+const markdown = await prettier.format(`${lines.join('\n')}\n`, {
+  ...prettierConfig,
+  parser: 'markdown',
+});
+writeFileSync(out, markdown);
 console.log(`Wrote ${path.relative(process.cwd(), out)} (${ALL_CHECKS.length} checks)`);
