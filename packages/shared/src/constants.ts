@@ -192,6 +192,99 @@ export const CWV_THRESHOLDS = {
   inpPoorMs: 500,
 } as const;
 
+// ---------------------------------------------------------------------------
+// Phase 2 (docs/plans/phase-2.md)
+// ---------------------------------------------------------------------------
+
+/** `deep` audits crawl up to DEEP_AUDIT.maxProducts product pages (A3). */
+export const AUDIT_KINDS = ['standard', 'deep'] as const;
+export type AuditKind = (typeof AUDIT_KINDS)[number];
+
+export const DEEP_AUDIT = { maxProducts: 25, jobTimeoutMs: 8 * 60_000 } as const;
+
+/** Who typically implements a fix (B3 action plan). */
+export const OWNER_TYPES = ['merchant', 'developer'] as const;
+export type OwnerType = (typeof OWNER_TYPES)[number];
+
+/** Which store metric a check's uplift range applies to (B1 revenue estimator). */
+export const UPLIFT_METRICS = ['conversion_rate', 'aov'] as const;
+export type UpliftMetric = (typeof UPLIFT_METRICS)[number];
+
+/** Where merchant metrics came from; `shopify` arrives with the app (Release 2.1). */
+export const METRICS_SOURCES = ['manual', 'shopify'] as const;
+export type MetricsSource = (typeof METRICS_SOURCES)[number];
+
+/** Insight families produced by the worker (A1 design, A2 copy, A4 app bloat, A8 trust). */
+export const INSIGHT_KINDS = ['design', 'copy', 'app_bloat', 'trust'] as const;
+export type InsightKind = (typeof INSIGHT_KINDS)[number];
+
+export const INSIGHT_SEVERITIES = ['high', 'medium', 'low'] as const;
+export type InsightSeverity = (typeof INSIGHT_SEVERITIES)[number];
+
+export const DESIGN_PRINCIPLES = [
+  'hierarchy',
+  'cta',
+  'clarity',
+  'whitespace',
+  'typography',
+  'imagery',
+  'trust',
+] as const;
+export type DesignPrinciple = (typeof DESIGN_PRINCIPLES)[number];
+
+export const COPY_ELEMENTS = [
+  'headline',
+  'subheadline',
+  'cta',
+  'product_title',
+  'product_description',
+  'shipping_microcopy',
+  'returns_microcopy',
+  'announcement',
+] as const;
+export type CopyElement = (typeof COPY_ELEMENTS)[number];
+
+export const TRUST_TOPICS = ['shipping', 'returns', 'contact', 'about'] as const;
+export type TrustTopic = (typeof TRUST_TOPICS)[number];
+
+/** Experiment backlog (B2); `running`/`done` are driven by the split-testing engine (3.0). */
+export const EXPERIMENT_STATUSES = ['idea', 'planned', 'running', 'done', 'dropped'] as const;
+export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
+
+export const EXPERIMENT_METRICS = [
+  'conversion_rate',
+  'add_to_cart_rate',
+  'aov',
+  'revenue_per_visitor',
+] as const;
+export type ExperimentMetric = (typeof EXPERIMENT_METRICS)[number];
+
+export const EXPERIMENT_METRIC_LABELS: Record<ExperimentMetric, string> = {
+  conversion_rate: 'Conversion rate',
+  add_to_cart_rate: 'Add-to-cart rate',
+  aov: 'Average order value',
+  revenue_per_visitor: 'Revenue per visitor',
+};
+
+/** Scheduled re-audits (B5). */
+export const SCHEDULE_CADENCES = ['weekly', 'monthly'] as const;
+export type ScheduleCadence = (typeof SCHEDULE_CADENCES)[number];
+
+/** Store verticals detected from the catalogue (A5); `general` when no signal is strong. */
+export const STORE_VERTICALS = [
+  'fashion',
+  'beauty',
+  'supplements',
+  'electronics',
+  'home',
+  'food',
+  'general',
+] as const;
+export type StoreVertical = (typeof STORE_VERTICALS)[number];
+
+/** Default statistical parameters for experiment sizing (B2). */
+export const EXPERIMENT_DEFAULTS = { alpha: 0.05, power: 0.8, minDays: 14, maxDays: 56 } as const;
+
 /** Length limits applied to anything we store from external sources. */
 export const LIMITS = {
   htmlSnapshotBytes: 1_500_000,

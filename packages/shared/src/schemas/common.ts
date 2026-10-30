@@ -1,20 +1,33 @@
 import { z } from 'zod';
 import {
   AUDIT_ERROR_CODES,
+  AUDIT_KINDS,
   AUDIT_STATUSES,
   BUDGET_RANGES,
   CHECK_APPLIES_TO,
   CHECK_CATEGORIES,
   CHECK_METHODS,
   CHECK_TAGS,
+  COPY_ELEMENTS,
+  DESIGN_PRINCIPLES,
   DEVICES,
+  EXPERIMENT_METRICS,
+  EXPERIMENT_STATUSES,
   FINDING_STATUSES,
+  INSIGHT_KINDS,
+  INSIGHT_SEVERITIES,
   LEAD_STATUSES,
+  METRICS_SOURCES,
+  OWNER_TYPES,
   PAGE_TYPES,
   PDF_STATUSES,
   PLATFORMS,
   PROGRESS_STATES,
+  SCHEDULE_CADENCES,
   STEP_STATUSES,
+  STORE_VERTICALS,
+  TRUST_TOPICS,
+  UPLIFT_METRICS,
   USER_ROLES,
 } from '../constants';
 
@@ -34,6 +47,25 @@ export const UserRoleSchema = z.enum(USER_ROLES);
 export const PdfStatusSchema = z.enum(PDF_STATUSES);
 export const AuditErrorCodeSchema = z.enum(AUDIT_ERROR_CODES);
 export const StepStatusSchema = z.enum(STEP_STATUSES);
+
+// Phase 2
+export const AuditKindSchema = z.enum(AUDIT_KINDS);
+export const OwnerTypeSchema = z.enum(OWNER_TYPES);
+export const UpliftMetricSchema = z.enum(UPLIFT_METRICS);
+export const MetricsSourceSchema = z.enum(METRICS_SOURCES);
+export const InsightKindSchema = z.enum(INSIGHT_KINDS);
+export const InsightSeveritySchema = z.enum(INSIGHT_SEVERITIES);
+export const DesignPrincipleSchema = z.enum(DESIGN_PRINCIPLES);
+export const CopyElementSchema = z.enum(COPY_ELEMENTS);
+export const TrustTopicSchema = z.enum(TRUST_TOPICS);
+export const ExperimentStatusSchema = z.enum(EXPERIMENT_STATUSES);
+export const ExperimentMetricSchema = z.enum(EXPERIMENT_METRICS);
+export const ScheduleCadenceSchema = z.enum(SCHEDULE_CADENCES);
+export const StoreVerticalSchema = z.enum(STORE_VERTICALS);
+/** ISO 4217 currency code, upper-case. */
+export const CurrencyCodeSchema = z
+  .string()
+  .regex(/^[A-Z]{3}$/, 'currency must be a 3-letter ISO 4217 code');
 
 /** Impact and effort are 1–5 integers (PRD §4). */
 export const ImpactSchema = z.number().int().min(1).max(5);

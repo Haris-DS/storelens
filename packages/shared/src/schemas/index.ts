@@ -7,3 +7,8 @@ export * from './check';
 export * from './audit';
 export * from './jobs';
 export * from './api';
+// Phase 2 (docs/plans/phase-2.md)
+export * from './metrics';
+export * from './insight';
+export * from './experiment';
+export * from './schedule';

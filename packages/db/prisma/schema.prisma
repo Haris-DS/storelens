@@ -100,6 +100,71 @@ enum PdfStatus {
   failed
 }
 
+// Phase 2 (docs/plans/phase-2.md)
+
+enum AuditKind {
+  standard
+  deep
+}
+
+enum OwnerType {
+  merchant
+  developer
+}
+
+enum UpliftMetric {
+  conversion_rate
+  aov
+}
+
+enum MetricsSource {
+  manual
+  shopify
+}
+
+enum InsightKind {
+  design
+  copy
+  app_bloat
+  trust
+}
+
+enum InsightSeverity {
+  high
+  medium
+  low
+}
+
+enum ExperimentStatus {
+  idea
+  planned
+  running
+  done
+  dropped
+}
+
+enum ExperimentMetric {
+  conversion_rate
+  add_to_cart_rate
+  aov
+  revenue_per_visitor
+}
+
+enum ScheduleCadence {
+  weekly
+  monthly
+}
+
+enum StoreVertical {
+  fashion
+  beauty
+  supplements
+  electronics
+  home
+  food
+  general
+}
+
 // ---------------------------------------------------------------------------
 // Accounts
 // ---------------------------------------------------------------------------
@@ -117,6 +182,8 @@ model User {
   ownedOrganizations Organization[]    @relation("OrganizationOwner")
   audits             Audit[]
   findingProgress    FindingProgress[]
+  experiments        Experiment[]
+  schedules          AuditSchedule[]
 }
 
 /// Every user gets a personal organization on first login. Multi-member orgs are Phase 4.
@@ -154,13 +221,37 @@ model Store {
   /// DetectedApp[] (see @storelens/shared PlatformInfo)
   detectedApps      Json     @default("[]")
   currency          String?
+  /// Phase 2 (A5): detected from the catalogue; `verticalSignal` records why.
+  vertical          StoreVertical?
+  verticalSignal    Json?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  org    Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
-  audits Audit[]
+  org         Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  audits      Audit[]
+  metrics     StoreMetrics?
+  experiments Experiment[]
+  schedule    AuditSchedule?
 
   @@index([orgId])
+}
+
+/// Phase 2 (B1): the merchant's traffic & sales inputs for revenue estimates. One row per
+/// store; absent row = no estimates shown.
+model StoreMetrics {
+  storeId         String        @id
+  monthlySessions Int
+  /// Fraction, 0.021 = 2.1%.
+  conversionRate  Float
+  /// Major currency units.
+  aov             Float
+  currency        String
+  source          MetricsSource @default(manual)
+  updatedByUserId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }
 
 model Audit {
@@ -168,6 +259,9 @@ model Audit {
   storeId String
   /// User who claimed the audit through the email gate (or created it while logged in).
   userId  String?
+  /// Phase 2 (A3): `deep` audits crawl the product catalogue; spawned from a standard audit.
+  kind          AuditKind @default(standard)
+  parentAuditId String?
   status  AuditStatus @default(queued)
   /// 0–100
   progress Int        @default(0)
@@ -216,18 +310,24 @@ model Audit {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  pages    AuditPage[]
-  findings Finding[]
-  leads    Lead[]
-  llmCalls LlmCall[]
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent      Audit?       @relation("AuditParent", fields: [parentAuditId], references: [id], onDelete: SetNull)
+  children    Audit[]      @relation("AuditParent")
+  pages       AuditPage[]
+  findings    Finding[]
+  insights    Insight[]
+  experiments Experiment[]
+  productRows ProductAuditRow[]
+  leads       Lead[]
+  llmCalls    LlmCall[]
 
   @@index([storeId, createdAt])
   @@index([ipHash, createdAt])
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([expiresAt])
+  @@index([parentAuditId])
 }
 
 model AuditPage {
@@ -247,7 +347,8 @@ model AuditPage {
   metrics    Json
   createdAt  DateTime @default(now())
 
-  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  audit    Audit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  insights Insight[]
 
   @@unique([auditId, pageType, device])
 }
@@ -277,6 +378,13 @@ model CheckDefinition {
   fixGuideTemplate Json
   version          Int
   enabled          Boolean       @default(true)
+  /// Phase 2 (B1): sourced relative uplift range from code (UpliftRange JSON); null = no estimate.
+  uplift           Json?
+  /// Phase 2 (B1): admin override of `uplift` (same shape); wins over the code value and survives re-sync.
+  upliftOverride   Json?
+  /// Phase 2 (B3): who typically implements the fix and how long it takes.
+  ownerType        OwnerType     @default(merchant)
+  hoursEstimate    Float
   updatedAt        DateTime      @updatedAt
 
   findings Finding[]
@@ -304,7 +412,7 @@ model Finding {
   fixGuide     Json
   personalizedTitle String?
   personalizedWhy   String?
-  /// Phase 2: { lowMonthly, highMonthly, currency, assumptions[] }
+  /// Phase 2 (B1): RevenueEstimate JSON (see @storelens/shared), computed from StoreMetrics.
   estimatedRevenueImpact Json?
   isAov        Boolean       @default(false)
   createdAt    DateTime      @default(now())
@@ -328,6 +436,104 @@ model FindingProgress {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([findingId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: insights, experiments, schedules (docs/plans/phase-2.md §6.1)
+// ---------------------------------------------------------------------------
+
+/// Review outputs next to findings: design & UX (A1), copy variants (A2), app bloat (A4),
+/// trust & policy (A8). `body` is an InsightBody (zod, discriminated by kind); `evidence` is
+/// InsightEvidence[] and is never empty.
+model Insight {
+  id        String          @id @default(cuid())
+  auditId   String
+  pageId    String?
+  kind      InsightKind
+  severity  InsightSeverity
+  title     String
+  body      Json
+  evidence  Json
+  /// Related check when the insight elaborates on a finding.
+  checkId   String?
+  createdAt DateTime        @default(now())
+
+  audit Audit      @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  page  AuditPage? @relation(fields: [pageId], references: [id], onDelete: SetNull)
+
+  @@index([auditId, kind])
+}
+
+/// Split-test plan (B2). `plan` is an ExperimentPlan (zod). Results arrive with the
+/// split-testing engine in Release 3.0.
+model Experiment {
+  id           String           @id @default(cuid())
+  storeId      String
+  auditId      String?
+  userId       String?
+  title        String
+  status       ExperimentStatus @default(idea)
+  primaryMetric ExperimentMetric
+  /// ICE score = impact × confidence × ease (1–1000), denormalised for sorting.
+  iceScore     Int
+  plan         Json
+  externalTool String?
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  store Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  audit Audit? @relation(fields: [auditId], references: [id], onDelete: SetNull)
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, status])
+  @@index([auditId])
+}
+
+/// Deep audit (A3): one row per crawled product page. `checks` is a compact
+/// { checkId: FindingStatus } map for the product-page subset; `issues` are merchant-readable.
+model ProductAuditRow {
+  id               String   @id @default(cuid())
+  auditId          String
+  url              String
+  handle           String?
+  title            String?
+  price            String?
+  imageCount       Int?
+  descriptionChars Int?
+  hasReviews       Boolean?
+  hasVideo         Boolean?
+  missingAltCount  Int?
+  checks           Json
+  issues           String[]
+  captureKey       String?
+  screenshotUrl    String?
+  createdAt        DateTime @default(now())
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, url])
+}
+
+/// Scheduled re-audits (B5): one per store, owned by the user who enabled it.
+model AuditSchedule {
+  storeId           String          @id
+  userId            String
+  cadence           ScheduleCadence
+  enabled           Boolean         @default(true)
+  alertOnRegression Boolean         @default(true)
+  digest            Boolean         @default(true)
+  nextRunAt         DateTime
+  lastRunAt         DateTime?
+  lastAuditId       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
   @@index([userId])
 }
 
