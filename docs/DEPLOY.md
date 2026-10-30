@@ -1,5 +1,7 @@
 # Deployment guide (Phase 1)
 
+> Looking for the zero-cost setup? Jump to [Free-tier deployment](#free-tier-deployment-adr-013).
+
 Two deploy targets plus managed services (ADR-002, ADR-003):
 
 | Component                 | Where                         | Notes                                                                                                                                         |
@@ -33,9 +35,9 @@ Two deploy targets plus managed services (ADR-002, ADR-003):
 
 ## 3. Vercel
 
-1. Import the repo; framework Next.js; root directory `apps/web`; install command `pnpm install --frozen-lockfile` (run from the monorepo root — Vercel handles this automatically for pnpm workspaces); build command `pnpm --filter @storelens/web build`.
-2. Environment variables: `DATABASE_URL` (pooler), `REDIS_URL` (public TLS), `AUTH_SECRET` (`openssl rand -base64 32`), `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAILS`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`, `STORAGE_PUBLIC_URL`, `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, optionally `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` for source maps, and the `NEXT_PUBLIC_LEGAL_*` values for the privacy/terms pages.
-3. The Prisma client is generated during `pnpm install` via the `@storelens/db` build step; no extra build hook is needed.
+1. Import the repo; framework Next.js; root directory `apps/web`. `apps/web/vercel.json` sets the install command (`pnpm install --frozen-lockfile`, run at the workspace root) and the build command (`pnpm turbo run build --filter=@storelens/web...`, which generates the Prisma client in `@storelens/db` before `next build`).
+2. Environment variables: `DATABASE_URL` (pooler), `REDIS_URL` (public TLS), `AUTH_SECRET` (`openssl rand -base64 32`), `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAILS`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`, `STORAGE_PUBLIC_URL`, `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, optionally `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` for source maps, `WORKER_WAKE_URL` if the worker sleeps when idle (ADR-013), and the `NEXT_PUBLIC_LEGAL_*` values for the privacy/terms pages.
+3. From the CLI (monorepo root): `vercel project add storelens && vercel project update storelens --root-directory apps/web && vercel link --project storelens`, then `vercel env add <NAME> production` per variable and `vercel deploy --prod`.
 
 ## 4. Cloudflare Turnstile
 
@@ -55,3 +57,27 @@ Create a widget for your domain (Managed mode). Put the site key in `NEXT_PUBLIC
 ## Retention and data
 
 Anonymous audits expire after 30 days (`Audit.expiresAt`); the worker's daily `retention_cleanup` job deletes their storage objects and rows. Claimed audits persist until the owner deletes them.
+
+## Free-tier deployment (ADR-013)
+
+Zero-cost variant for the pre-launch period. Same code, different hosts; the worker is allowed to sleep and is woken by the web app.
+
+| Component                 | Service                          | Free limits that matter                                                                      |
+| ------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/web`                | Vercel Hobby                     | non-commercial use only                                                                      |
+| `apps/worker`             | Render Free web service (Docker) | 0.1 CPU / 512 MB, sleeps after 15 idle min (~1 min to wake), 750 instance-hours per month    |
+| Postgres + Auth + Storage | Supabase Free                    | 500 MB DB, 1 GB storage, project pauses after 7 days without activity (restore in dashboard) |
+| Redis                     | Upstash Free                     | 500K commands/month — fine while the worker sleeps between audits                            |
+| Captcha                   | Cloudflare Turnstile             | free                                                                                         |
+
+Keep every service in one region (we use US East: Vercel `iad1`, Supabase `us-east-1`, Upstash `us-east-1`, Render `virginia`).
+
+1. **Supabase**: follow §1. Use the **transaction pooler** URL (port 6543) for `DATABASE_URL` on both Vercel and Render, and the **session pooler** URL (port 5432) as `DIRECT_URL` for migrations — the direct `db.<ref>.supabase.co` host is IPv6-only on the free plan and unreachable from Render/Vercel. Create the public bucket `audit-assets` and an S3 access key pair (Storage → S3).
+2. **Upstash**: create a Redis database (region us-east-1, TLS on) and copy the `rediss://` URL.
+3. **Render**: connect the GitHub account once (Dashboard → Settings → Git providers), then either _New → Blueprint_ pointing at this repo (`render.yaml`) or
+   `render services create --type web_service --runtime docker --repo https://github.com/<owner>/storelens --branch main --dockerfile-path apps/worker/Dockerfile --health-check-path /healthz --plan free --region virginia --name storelens-worker --env-var KEY=VALUE ...`. Secrets to set: everything marked `sync: false` in `render.yaml`. Set `WORKER_CONCURRENCY=1` (512 MB). Note the service URL `https://storelens-worker.onrender.com`.
+4. **Vercel**: follow §3 and add `WORKER_WAKE_URL=https://storelens-worker.onrender.com/healthz`. Then set `NEXT_PUBLIC_APP_URL` on both hosts to the Vercel production URL and put it in `CRAWLER_USER_AGENT` (`+https://<app>/bot`) on Render.
+5. **Turnstile**: production refuses audits without `TURNSTILE_SECRET_KEY`. Create a Managed widget for the Vercel domain. Until then Cloudflare's documented always-pass test keys (`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`) make the flow work with the captcha effectively disabled — acceptable for a private preview only.
+6. Optional later: `ANTHROPIC_API_KEY` + `LLM_PROVIDER=anthropic` (AI checks are `not_detectable` with `mock`), `PAGESPEED_API_KEY`, Resend SMTP, Sentry.
+
+Cold path: visitor starts an audit → Vercel enqueues the job and pings the worker → Render boots the image (~1 min) → the worker drains the queue → the progress page shows the steps. If the worker never wakes, check that `WORKER_WAKE_URL` is set on Vercel and that Render shows the service as live rather than suspended (instance hours exhausted).

@@ -1,0 +1,68 @@
+# Render Blueprint for the StoreLens worker (free-tier deployment, docs/DEPLOY.md §Free tier).
+# The worker exposes GET /healthz, so it can run as a Render *web service* (the only service type
+# with a Free plan). Free instances sleep after 15 idle minutes; the web app wakes the worker
+# through WORKER_WAKE_URL whenever it enqueues a job (ADR-013).
+services:
+  - type: web
+    name: storelens-worker
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./apps/worker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: PORT
+        value: '8080'
+      # 512 MB RAM / 0.1 CPU on the Free plan: one audit at a time.
+      - key: WORKER_CONCURRENCY
+        value: '1'
+      - key: DATABASE_POOL_MAX
+        value: '3'
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: STORAGE_BUCKET
+        value: audit-assets
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-5-5
+      - key: ANTHROPIC_FAST_MODEL
+        value: claude-haiku-5-5
+      - key: LLM_MAX_COST_CENTS_PER_AUDIT
+        value: '10'
+      # Secrets and deployment-specific values are entered in the Render dashboard (sync: false).
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CRAWLER_USER_AGENT
+        sync: false
+      - key: LLM_PROVIDER # anthropic (needs ANTHROPIC_API_KEY) or mock
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PAGESPEED_API_KEY
+        sync: false
+      - key: STORAGE_BUCKET_URL
+        sync: false
+      - key: STORAGE_REGION
+        sync: false
+      - key: STORAGE_ACCESS_KEY
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false
+      - key: STORAGE_PUBLIC_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
