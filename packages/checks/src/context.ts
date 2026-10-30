@@ -23,6 +23,25 @@ export interface StoreInfo {
 /** Attribute the extractor writes on kept elements (mirrors DEFAULT_EXTRACT_OPTIONS.idxAttribute). */
 export const IDX_ATTR = 'data-sl-idx';
 
+/** Layout containers whose concatenated text should not be matched as a single message. */
+export const CONTAINER_TAGS: ReadonlySet<string> = new Set([
+  'html',
+  'body',
+  'main',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'nav',
+  'aside',
+  'form',
+  'table',
+  'tbody',
+  'ul',
+  'ol',
+  'dialog',
+]);
+
 /**
  * A captured page with lazy helpers. Wraps a `PageCapture` (ADR-007) and exposes a cheerio
  * root over the serialized HTML plus geometry-aware element queries.
@@ -94,6 +113,25 @@ export class PageView {
         (!visibleOnly || e.visible) &&
         (e.classes.some((c) => pattern.test(c)) || (e.id !== undefined && pattern.test(e.id))),
     );
+  }
+
+  /**
+   * Visible, compact text-bearing elements (not layout containers), most specific first.
+   * Use this when matching a sentence such as a shipping note, so that a wrapping `<main>`
+   * whose concatenated text also matches does not win.
+   */
+  textNodes({ maxChars = 240, maxHeight = 400, includeChrome = false } = {}): ElementSnapshot[] {
+    return this.elements
+      .filter(
+        (e) =>
+          e.visible &&
+          !CONTAINER_TAGS.has(e.tag) &&
+          e.text.length > 0 &&
+          e.text.length <= maxChars &&
+          e.box.h <= maxHeight &&
+          (includeChrome || !this.inChrome(e)),
+      )
+      .sort((a, b) => a.text.length - b.text.length);
   }
 
   /** Elements whose visible text matches the pattern. */
@@ -182,6 +220,27 @@ export class PageView {
       this.selectVisible('header, [role="banner"]')[0] ??
       this.byClassOrId(/^header$|^site-header$|header__|shopify-section-header/)[0]
     );
+  }
+
+  /**
+   * Whether an element belongs to site chrome (header, announcement bar, footer, nav) rather
+   * than the page's main content. Page-specific checks use this to ignore sitewide messaging.
+   */
+  inChrome(el: ElementSnapshot): boolean {
+    const chromeLike = (a: ElementSnapshot) =>
+      a.tag === 'footer' ||
+      a.tag === 'header' ||
+      a.tag === 'nav' ||
+      a.role === 'contentinfo' ||
+      a.role === 'banner' ||
+      a.role === 'navigation' ||
+      a.classes.some((c) =>
+        /^(site-)?(footer|header|announcement|announcement-bar|utility-bar|top-bar)\b|footer__|header__|announcement/i.test(
+          c,
+        ),
+      ) ||
+      (a.id !== undefined && /footer|header|announcement/i.test(a.id));
+    return chromeLike(el) || this.ancestorsOf(el).some(chromeLike);
   }
 
   /** Build an evidence item pointing at an element on this page. */

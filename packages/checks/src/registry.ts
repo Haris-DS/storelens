@@ -1,4 +1,13 @@
 import type { CheckDefinition } from './define-check.js';
+import aovFreeShippingThreshold from './checks/aov/aov.free_shipping_threshold.js';
+import aovGiftOptions from './checks/aov/aov.gift_options.js';
+import aovPostPurchaseUpsell from './checks/aov/aov.post_purchase_upsell.js';
+import cartDiscountFieldPlacement from './checks/cart/cart.discount_field_placement.js';
+import cartExpressCheckout from './checks/cart/cart.express_checkout.js';
+import cartFreeShippingBar from './checks/cart/cart.free_shipping_bar.js';
+import cartTotalsClarity from './checks/cart/cart.totals_clarity.js';
+import cartType from './checks/cart/cart.type.js';
+import cartUpsell from './checks/cart/cart.upsell.js';
 import collectionBadges from './checks/collection/collection.badges.js';
 import collectionFiltersSort from './checks/collection/collection.filters_sort.js';
 import collectionPriceVisible from './checks/collection/collection.price_visible.js';
@@ -73,6 +82,17 @@ export const ALL_CHECKS: readonly CheckDefinition[] = [
   pdpCrossSell,
   pdpBundleOrVolumeDiscount,
   pdpUrgencyHonest,
+  // Cart / checkout entry
+  cartType,
+  cartFreeShippingBar,
+  cartUpsell,
+  cartExpressCheckout,
+  cartTotalsClarity,
+  cartDiscountFieldPlacement,
+  // AOV levers (store-level)
+  aovFreeShippingThreshold,
+  aovPostPurchaseUpsell,
+  aovGiftOptions,
 ];
 
 export function getCheck(id: string): CheckDefinition | undefined {

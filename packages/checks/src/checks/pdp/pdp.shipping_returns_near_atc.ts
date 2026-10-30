@@ -44,16 +44,7 @@ export default defineCheck({
 
     // Site chrome (header, announcement bar, footer) does not count as "near the button" even
     // when a short page puts it geometrically close.
-    const inChrome = (e: (typeof page.elements)[number]) =>
-      [e, ...page.ancestorsOf(e)].some(
-        (a) =>
-          a.tag === 'footer' ||
-          a.tag === 'header' ||
-          a.role === 'contentinfo' ||
-          a.role === 'banner' ||
-          a.classes.some((c) => /footer|header|announcement/i.test(c)) ||
-          (a.id !== undefined && /footer|header|announcement/i.test(a.id)),
-      );
+    const inChrome = (e: (typeof page.elements)[number]) => page.inChrome(e);
     const textEls = page.elements.filter(
       (e) =>
         e.visible && e.text.length >= 6 && e.text.length <= 220 && !e.interactive && !inChrome(e),
