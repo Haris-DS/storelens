@@ -1,0 +1,248 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startFixtureStore, type FixtureStore } from '@storelens/checks/testing';
+import { ALL_CHECKS } from '@storelens/checks';
+import type { Env } from '../../src/env.js';
+import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repository.js';
+import { runAudit } from '../../src/pipeline/run-audit.js';
+import { LocalStorage } from '../../src/services/storage.js';
+
+/**
+ * Full pipeline against the local fixture store with no network, no database (memory
+ * repository), local storage and the mock LLM provider. PRD §10 "integration test for the
+ * pipeline using saved HTML snapshots (no live network in CI)".
+ */
+let dir: string;
+beforeAll(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'storelens-pipeline-'));
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+function envFor(appUrl = 'https://storelens.test'): Env {
+  return {
+    NODE_ENV: 'test',
+    LOG_LEVEL: 'error',
+    NEXT_PUBLIC_APP_URL: appUrl,
+    DATABASE_URL: 'postgresql://unused',
+    DATABASE_POOL_MAX: 1,
+    REDIS_URL: 'redis://unused',
+    WORKER_CONCURRENCY: 1,
+    PORT: 0,
+    LLM_PROVIDER: 'mock',
+    ANTHROPIC_API_KEY: undefined,
+    ANTHROPIC_MODEL: 'claude-sonnet-5-5',
+    ANTHROPIC_FAST_MODEL: 'claude-haiku-5-5',
+    LLM_MAX_COST_CENTS_PER_AUDIT: 10,
+    PAGESPEED_API_KEY: undefined,
+    STORAGE_DRIVER: 'local',
+    STORAGE_BUCKET_URL: undefined,
+    STORAGE_BUCKET: 'audit-assets',
+    STORAGE_REGION: 'us-east-1',
+    STORAGE_ACCESS_KEY: undefined,
+    STORAGE_SECRET_KEY: undefined,
+    STORAGE_PUBLIC_URL: 'https://assets.test',
+    STORAGE_LOCAL_DIR: dir,
+    RESEND_API_KEY: undefined,
+    EMAIL_FROM: 'StoreLens <reports@example.com>',
+    ADMIN_NOTIFY_EMAIL: undefined,
+    CRAWLER_USER_AGENT: 'Mozilla/5.0 (compatible; StoreLensBot/1.0; +https://storelens.test/bot)',
+    ALLOW_PRIVATE_TARGETS: true,
+    SENTRY_DSN: undefined,
+  };
+}
+
+/**
+ * Production rejects IP-literal store URLs, so the fixture is addressed by a hostname that the
+ * injected DNS lookup pins to 127.0.0.1 (the orchestrator passes the same pin to Chromium via
+ * --host-resolver-rules).
+ */
+const FIXTURE_HOST = 'fixture-store.com';
+function recordFor(store: FixtureStore, id = 'audit_1'): AuditRecord {
+  return {
+    id,
+    storeId: 'store_1',
+    storeUrl: `http://${FIXTURE_HOST}:${store.port}`,
+    storeDomain: FIXTURE_HOST,
+    status: 'queued',
+    userId: null,
+    notifyEmail: null,
+    shareToken: 'share_1',
+  };
+}
+
+const lookup = async () => ['127.0.0.1'];
+
+describe('runAudit (end-to-end against the fixture store)', () => {
+  let store: FixtureStore;
+  beforeAll(async () => {
+    store = await startFixtureStore({
+      cartDrawer: true,
+      home: { socialProof: true },
+      product: {
+        stickyAtc: true,
+        ratingNearTitle: true,
+        expressPayments: true,
+        shippingNote: 'Free shipping over $75',
+        returnsNote: 'Free 30-day returns',
+      },
+      cart: {
+        freeShippingBar: true,
+        expressCheckout: true,
+        totalsNote: 'Free shipping over $75 · Taxes calculated at checkout',
+      },
+      collection: { filters: true, sort: true, badges: true },
+    });
+  });
+  afterAll(async () => {
+    await store.close();
+  });
+
+  it('completes with scores, evidence-backed findings for every check, and live progress', async () => {
+    const repo = new MemoryAuditRepository(recordFor(store));
+    const storage = new LocalStorage(dir, 'https://assets.test');
+    const started = Date.now();
+    const outcome = await runAudit({
+      auditId: 'audit_1',
+      jobId: 'job_1',
+      env: envFor(),
+      repo,
+      storage,
+      dnsLookup: lookup,
+    });
+    const elapsed = Date.now() - started;
+
+    expect(outcome.status).toBe('done');
+    expect(repo.failure).toBeNull();
+    expect(repo.started).toBe(true);
+    expect(elapsed).toBeLessThan(170_000);
+
+    const persisted = repo.persisted;
+    expect(persisted).not.toBeNull();
+    if (!persisted) return;
+
+    // Every registered check produced exactly one finding.
+    expect(persisted.findings.map((f) => f.check.id).sort()).toEqual(
+      ALL_CHECKS.map((c) => c.id).sort(),
+    );
+    // No finding without evidence unless not_detectable (PRD acceptance criterion).
+    for (const f of persisted.findings) {
+      if (f.status !== 'not_detectable') expect(f.evidence.length, f.check.id).toBeGreaterThan(0);
+      expect(f.fixGuide.steps.length).toBeGreaterThan(0);
+      // Rendered templates contain no leftover placeholders.
+      expect(JSON.stringify(f.fixGuide)).not.toMatch(/\{\{/);
+    }
+    // LLM checks were deferred to the (mock) provider → not_detectable, never guessed.
+    expect(
+      persisted.findings.find((f) => f.check.id === 'home.value_prop_above_fold')?.status,
+    ).toBe('not_detectable');
+    // Speed checks without PSI are not_detectable, not failed.
+    expect(persisted.findings.find((f) => f.check.id === 'global.lcp_mobile')?.status).toBe(
+      'not_detectable',
+    );
+
+    // Fixture configuration is reflected in results.
+    const byId = new Map(persisted.findings.map((f) => [f.check.id, f]));
+    expect(byId.get('pdp.sticky_atc')?.status).toBe('pass');
+    expect(byId.get('pdp.reviews_near_title')?.status).toBe('pass');
+    expect(byId.get('pdp.express_payments')?.status).toBe('pass');
+    expect(byId.get('cart.type')?.status).toBe('pass');
+    expect(byId.get('cart.free_shipping_bar')?.status).toBe('pass');
+    expect(byId.get('collection.filters_sort')?.status).toBe('pass');
+    expect(byId.get('pdp.cross_sell')?.status).toBe('fail');
+    expect(byId.get('pdp.bundle_or_volume_discount')?.status).toBe('fail');
+
+    expect(persisted.overallScore).not.toBeNull();
+    expect(persisted.categoryScores.product_page.total).toBeGreaterThan(0);
+    expect(persisted.isLimited).toBe(false);
+    expect(persisted.platform.platform).toBe('shopify');
+    expect(persisted.captures.length).toBeGreaterThanOrEqual(8);
+    expect(persisted.captureKeys.filter(Boolean).length).toBe(persisted.captures.length);
+
+    // Evidence crops were rendered for element evidence with screenshots.
+    const withCrops = persisted.findings.flatMap((f) => f.evidence).filter((e) => e.screenshotUrl);
+    expect(withCrops.length).toBeGreaterThan(5);
+    expect(withCrops[0]?.screenshotUrl).toMatch(/^https:\/\/assets\.test\/audits\/audit_1\//);
+
+    // Live progress: steps went pending → running → done in order, progress reached 100.
+    const last = repo.progress.at(-1);
+    expect(last?.progress).toBe(100);
+    expect(last?.steps.every((s) => s.status === 'done' || s.status === 'skipped')).toBe(true);
+    expect(last?.steps.find((s) => s.key === 'performance')?.status).toBe('skipped');
+    expect(repo.progress.some((p) => p.status === 'analyzing')).toBe(true);
+
+    // Store-specific personalization of templates happened deterministically.
+    expect(byId.get('pdp.image_count')?.fixGuide.steps[0]).toContain('Everyday Blue Hoodie');
+    expect(byId.get('global.lcp_mobile')?.fixGuide.steps.join(' ')).toContain('Dawn');
+  }, 180_000);
+
+  it('fails cleanly with PASSWORD_PROTECTED for a password-protected store', async () => {
+    const locked = await startFixtureStore({ passwordProtected: true });
+    try {
+      const repo = new MemoryAuditRepository(recordFor(locked, 'audit_pw'));
+      const outcome = await runAudit({
+        auditId: 'audit_pw',
+        jobId: 'j',
+        env: envFor(),
+        repo,
+        storage: new LocalStorage(dir, 'https://assets.test'),
+        dnsLookup: lookup,
+      });
+      expect(outcome).toEqual({ status: 'failed', errorCode: 'PASSWORD_PROTECTED' });
+      expect(repo.failure?.code).toBe('PASSWORD_PROTECTED');
+      expect(repo.failure?.steps.find((s) => s.key === 'detect_platform')?.status).toBe('failed');
+    } finally {
+      await locked.close();
+    }
+  });
+
+  it('fails cleanly with BOT_PROTECTED and ROBOTS_DISALLOWED', async () => {
+    const bot = await startFixtureStore({ botProtected: true });
+    try {
+      const repo = new MemoryAuditRepository(recordFor(bot, 'audit_bot'));
+      const outcome = await runAudit({
+        auditId: 'audit_bot',
+        jobId: 'j',
+        env: envFor(),
+        repo,
+        storage: new LocalStorage(dir, 'https://assets.test'),
+        dnsLookup: lookup,
+      });
+      expect(outcome.errorCode).toBe('BOT_PROTECTED');
+    } finally {
+      await bot.close();
+    }
+    const blocked = await startFixtureStore({ robots: 'blockAll' });
+    try {
+      const repo = new MemoryAuditRepository(recordFor(blocked, 'audit_robots'));
+      const outcome = await runAudit({
+        auditId: 'audit_robots',
+        jobId: 'j',
+        env: envFor(),
+        repo,
+        storage: new LocalStorage(dir, 'https://assets.test'),
+        dnsLookup: lookup,
+      });
+      expect(outcome.errorCode).toBe('ROBOTS_DISALLOWED');
+    } finally {
+      await blocked.close();
+    }
+  });
+
+  it('refuses private targets unless explicitly allowed', async () => {
+    const repo = new MemoryAuditRepository(recordFor(store, 'audit_private'));
+    const env = { ...envFor(), ALLOW_PRIVATE_TARGETS: false };
+    const outcome = await runAudit({
+      auditId: 'audit_private',
+      jobId: 'j',
+      env,
+      repo,
+      storage: new LocalStorage(dir, 'https://assets.test'),
+      dnsLookup: lookup,
+    });
+    expect(outcome.errorCode).toBe('BLOCKED_IP');
+  });
+});
