@@ -41,3 +41,7 @@ Thumbs.db
 
 # next.js generated
 apps/web/next-env.d.ts
+
+# local dev services (scripts/dev-services.ts) and local storage driver
+.dev-services/
+.storage/

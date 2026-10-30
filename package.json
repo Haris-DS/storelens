@@ -17,7 +17,14 @@
       "playwright",
       "@sentry/cli",
       "unrs-resolver",
-      "msgpackr-extract"
+      "msgpackr-extract",
+      "@embedded-postgres/darwin-arm64",
+      "@embedded-postgres/darwin-x64",
+      "@embedded-postgres/linux-x64",
+      "@embedded-postgres/linux-arm64"
+    ],
+    "ignoredBuiltDependencies": [
+      "redis-memory-server"
     ]
   },
   "scripts": {
@@ -28,7 +35,8 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "clean": "turbo run clean && rm -rf node_modules",
+    "dev:services": "pnpm --filter @storelens/scripts dev-services"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
