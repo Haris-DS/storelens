@@ -1,0 +1,233 @@
+import type { Page } from 'playwright';
+import {
+  CartStateSchema,
+  ProductSummarySchema,
+  type CartState,
+  type ProductSummary,
+} from '@storelens/shared';
+import { z } from 'zod';
+
+const ShopifyProductJsonSchema = z.object({
+  id: z.number().optional(),
+  title: z.string(),
+  handle: z.string(),
+  vendor: z.string().optional(),
+  type: z.string().optional(),
+  description: z.string().optional(),
+  tags: z.union([z.array(z.string()), z.string()]).optional(),
+  price: z.number().optional(),
+  compare_at_price: z.number().nullable().optional(),
+  available: z.boolean().optional(),
+  images: z.array(z.string()).optional(),
+  media: z.array(z.object({ media_type: z.string().optional() })).optional(),
+  options: z
+    .array(
+      z.union([z.string(), z.object({ name: z.string(), values: z.array(z.string()).optional() })]),
+    )
+    .optional(),
+  variants: z
+    .array(
+      z.object({
+        id: z.number(),
+        available: z.boolean().optional(),
+        price: z.number().optional(),
+        compare_at_price: z.number().nullable().optional(),
+        title: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+export type ShopifyProductJson = z.infer<typeof ShopifyProductJsonSchema>;
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Normalize Shopify's `/products/<handle>.js` JSON into our ProductSummary. */
+export function toProductSummary(
+  raw: unknown,
+): { summary: ProductSummary; firstAvailableVariantId: number | null } | null {
+  const parsed = ShopifyProductJsonSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const p = parsed.data;
+  const variants = p.variants ?? [];
+  const available = variants.find((v) => v.available !== false) ?? variants[0];
+  const mediaTypes = (p.media ?? []).map((m) => m.media_type ?? 'image');
+  const options = (p.options ?? []).map((o) =>
+    typeof o === 'string'
+      ? { name: o, values: [] }
+      : { name: o.name, values: (o.values ?? []).slice(0, 100) },
+  );
+  const description = p.description ?? '';
+  const summary = ProductSummarySchema.parse({
+    id: p.id,
+    handle: p.handle,
+    title: p.title.slice(0, 300),
+    vendor: p.vendor,
+    productType: p.type,
+    price: available?.price ?? p.price ?? 0,
+    compareAtPrice: available?.compare_at_price ?? p.compare_at_price ?? null,
+    available: p.available ?? variants.some((v) => v.available !== false),
+    imageCount: (p.images ?? []).length,
+    mediaTypes: mediaTypes.slice(0, 100),
+    hasVideo: mediaTypes.some((t) => /video/i.test(t)),
+    options: options.slice(0, 3),
+    variantCount: variants.length,
+    unavailableVariantCount: variants.filter((v) => v.available === false).length,
+    descriptionHtmlLength: description.length,
+    descriptionText: stripHtml(description).slice(0, 5000),
+    tags: (Array.isArray(p.tags)
+      ? p.tags
+      : (p.tags ?? '')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+    ).slice(0, 100),
+  });
+  return { summary, firstAvailableVariantId: available?.id ?? null };
+}
+
+/** Inside the browser session: `GET /products/<handle>.js`. */
+export async function fetchProductJson(page: Page, handle: string): Promise<unknown | null> {
+  return page
+    .evaluate(async (h) => {
+      const res = await fetch(`/products/${h}.js`, { headers: { accept: 'application/json' } });
+      if (!res.ok) return null;
+      return (await res.json()) as unknown;
+    }, handle)
+    .catch(() => null);
+}
+
+/** Inside the browser session: `POST /cart/add.js` so cookies carry the cart to /cart. */
+export async function addToCart(page: Page, variantId: number): Promise<boolean> {
+  return page
+    .evaluate(async (id) => {
+      const res = await fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ items: [{ id, quantity: 1 }] }),
+      });
+      return res.ok;
+    }, variantId)
+    .catch(() => false);
+}
+
+/** Inside the browser session: `GET /cart.js` normalized to CartState. */
+export async function fetchCartState(page: Page): Promise<CartState | null> {
+  const raw = await page
+    .evaluate(async () => {
+      const res = await fetch('/cart.js', { headers: { accept: 'application/json' } });
+      if (!res.ok) return null;
+      return (await res.json()) as unknown;
+    })
+    .catch(() => null);
+  const schema = z.object({
+    item_count: z.number(),
+    total_price: z.number(),
+    currency: z.string(),
+    items: z
+      .array(
+        z.object({
+          title: z.string().optional(),
+          product_title: z.string().optional(),
+          price: z.number().optional(),
+          quantity: z.number().optional(),
+          product_id: z.number().optional(),
+          variant_id: z.number().optional(),
+          handle: z.string().optional(),
+        }),
+      )
+      .optional(),
+  });
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) return null;
+  const c = parsed.data;
+  return CartStateSchema.parse({
+    itemCount: c.item_count,
+    totalPrice: c.total_price,
+    currency: c.currency,
+    items: (c.items ?? []).slice(0, 50).map((i) => ({
+      title: (i.product_title ?? i.title ?? '').slice(0, 300),
+      price: i.price ?? 0,
+      quantity: i.quantity ?? 0,
+      productId: i.product_id,
+      variantId: i.variant_id,
+      handle: i.handle,
+    })),
+  });
+}
+
+/**
+ * Click the add-to-cart button on the PDP and detect whether a cart drawer / mini-cart opened.
+ * Returns the state without navigating away. Never throws.
+ */
+export async function clickAddToCartAndDetectDrawer(
+  page: Page,
+): Promise<{ clicked: boolean; drawerOpened: boolean; navigated: boolean }> {
+  const before = page.url();
+  const button = page
+    .locator(
+      'form[action*="/cart/add"] button[type="submit"], form[action*="/cart/add"] button[name="add"], button[name="add"], .product-form__submit, [data-add-to-cart]',
+    )
+    .filter({ hasNot: page.locator('[disabled]') })
+    .first();
+  if (!(await button.isVisible().catch(() => false)))
+    return { clicked: false, drawerOpened: false, navigated: false };
+
+  try {
+    await button.scrollIntoViewIfNeeded({ timeout: 3_000 });
+    await button.click({ timeout: 5_000 });
+  } catch {
+    return { clicked: false, drawerOpened: false, navigated: false };
+  }
+
+  // Give the theme time to open a drawer or navigate.
+  await page.waitForTimeout(2_500);
+  const navigated = page.url() !== before;
+  if (navigated) return { clicked: true, drawerOpened: false, navigated: true };
+
+  const drawerOpened = await page
+    .evaluate(() => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const candidates = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'cart-drawer, .cart-drawer, #CartDrawer, .drawer--cart, .mini-cart, #mini-cart, .minicart, [data-cart-drawer], .cart-popup, .ajaxcart, .side-cart, cart-notification, .cart-notification, [role="dialog"], .drawer, aside',
+        ),
+      );
+      return candidates.some((el) => {
+        const s = getComputedStyle(el);
+        if (s.display === 'none' || s.visibility === 'hidden' || Number.parseFloat(s.opacity) === 0)
+          return false;
+        const r = el.getBoundingClientRect();
+        const onScreen =
+          r.width > 120 &&
+          r.height > 120 &&
+          r.left < vw &&
+          r.right > 0 &&
+          r.top < vh &&
+          r.bottom > 0;
+        const text = (el.innerText || '').toLowerCase();
+        return (
+          onScreen &&
+          (s.position === 'fixed' ||
+            s.position === 'absolute' ||
+            el.tagName.toLowerCase() === 'cart-drawer') &&
+          /cart|bag|basket|checkout|subtotal/.test(text)
+        );
+      });
+    })
+    .catch(() => false);
+
+  return { clicked: true, drawerOpened, navigated: false };
+}

@@ -1,0 +1,242 @@
+import type { BrowserContext, Page } from 'playwright';
+import { detectApps } from '@storelens/checks';
+import {
+  CRAWL_BUDGET,
+  type Device,
+  type PageCapture,
+  type PageType,
+  type PlatformInfo,
+} from '@storelens/shared';
+import type { Logger } from 'pino';
+import { capturePage, type CaptureArtifacts } from '../../browser/capture.js';
+import type { AuditBrowser } from '../../browser/manager.js';
+import {
+  addToCart,
+  clickAddToCartAndDetectDrawer,
+  fetchCartState,
+  fetchProductJson,
+  toProductSummary,
+} from '../../browser/shopify-cart.js';
+import type { RequestThrottle } from '../../net/http.js';
+import type { RobotsPolicy } from '../../services/robots.js';
+import type { Storage } from '../../services/storage.js';
+import type { DiscoveredPages } from './discover-pages.js';
+
+export interface CaptureAllInput {
+  auditId: string;
+  browser: AuditBrowser;
+  pages: DiscoveredPages;
+  platform: PlatformInfo;
+  robots: RobotsPolicy;
+  storage: Storage;
+  throttle: RequestThrottle;
+  storeHostname: string;
+  log: Logger;
+  /** Crawl deadline (ms since epoch): PRD max 90s for the crawl step. */
+  deadline?: number;
+  onProgress?(message: string): void;
+}
+
+export interface CaptureAllResult {
+  captures: PageCapture[];
+  artifacts: Map<string, CaptureArtifacts>;
+  /** Platform info enriched with apps detected from runtime script URLs. */
+  platform: PlatformInfo;
+  skipped: string[];
+}
+
+export const artifactKey = (pageType: PageType, device: Device): string => `${pageType}:${device}`;
+
+/**
+ * Step 4 — Capture every discovered page on mobile and desktop, plus the Shopify cart flow
+ * (add to cart → drawer detection → /cart). Mobile first: it carries the most weight.
+ */
+export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResult> {
+  const deadline = input.deadline ?? Date.now() + CRAWL_BUDGET.maxDurationMs;
+  const captures: PageCapture[] = [];
+  const artifacts = new Map<string, CaptureArtifacts>();
+  const skipped: string[] = [];
+  const scriptUrls = new Set<string>();
+  let urlsVisited = 0;
+
+  const remaining = () => deadline - Date.now();
+  const canVisit = () => urlsVisited < CRAWL_BUDGET.maxPages * 2 && remaining() > 8_000;
+
+  const record = (capture: PageCapture, art: CaptureArtifacts) => {
+    captures.push(capture);
+    artifacts.set(artifactKey(capture.pageType, capture.device), art);
+    for (const s of capture.dom.scriptSrcs) scriptUrls.add(s);
+  };
+
+  const visit = async (
+    context: BrowserContext,
+    url: string,
+    pageType: PageType,
+    device: Device,
+  ): Promise<Page | null> => {
+    if (!canVisit()) {
+      skipped.push(`${pageType} (${device}): crawl budget exhausted`);
+      return null;
+    }
+    if (!input.robots.canFetch(url)) {
+      skipped.push(`${pageType} (${device}): disallowed by robots.txt`);
+      return null;
+    }
+    await input.throttle.wait();
+    urlsVisited += 1;
+    input.onProgress?.(`Capturing ${pageType} page on ${device}`);
+    try {
+      const result = await capturePage({
+        context,
+        url,
+        pageType,
+        device,
+        auditId: input.auditId,
+        storeHostname: input.storeHostname,
+        storage: input.storage,
+        log: input.log,
+        deadline,
+      });
+      record(result.capture, result.artifacts);
+      return result.page;
+    } catch (error) {
+      input.log.warn({ err: error, url, pageType, device }, 'page capture failed');
+      skipped.push(
+        `${pageType} (${device}): ${error instanceof Error ? error.message.split('\n')[0] : 'capture failed'}`,
+      );
+      return null;
+    }
+  };
+
+  for (const device of ['mobile', 'desktop'] as const) {
+    const context = await input.browser.newContext(device);
+    try {
+      const home = await visit(context, input.pages.home, 'home', device);
+      await home?.close().catch(() => undefined);
+
+      if (input.pages.collection) {
+        const col = await visit(context, input.pages.collection, 'collection', device);
+        await col?.close().catch(() => undefined);
+      }
+
+      if (input.pages.product) {
+        const pdp = await visit(context, input.pages.product, 'product', device);
+        if (pdp) {
+          if (input.platform.platform === 'shopify') {
+            await shopifyCartFlow(context, pdp, device);
+          } else if (input.pages.cart) {
+            await pdp.close().catch(() => undefined);
+            const cart = await visit(context, input.pages.cart, 'cart', device);
+            await cart?.close().catch(() => undefined);
+          } else {
+            await pdp.close().catch(() => undefined);
+          }
+        }
+      }
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+
+  async function shopifyCartFlow(
+    context: BrowserContext,
+    pdp: Page,
+    device: Device,
+  ): Promise<void> {
+    // Product JSON (exact media/variant data) — same session, counts toward the throttle.
+    const pdpCapture = captures.find((c) => c.pageType === 'product' && c.device === device);
+    let variantId: number | null = null;
+    if (input.pages.productHandle) {
+      await input.throttle.wait();
+      const raw = await fetchProductJson(pdp, input.pages.productHandle);
+      const normalized = raw ? toProductSummary(raw) : null;
+      if (normalized && pdpCapture) {
+        pdpCapture.product = normalized.summary;
+        variantId = normalized.firstAvailableVariantId;
+      }
+    }
+
+    // Drawer detection by clicking the real button.
+    let drawerOpened = false;
+    if (remaining() > 15_000) {
+      const click = await clickAddToCartAndDetectDrawer(pdp);
+      drawerOpened = click.drawerOpened;
+      if (click.clicked && click.drawerOpened) {
+        try {
+          input.onProgress?.(`Capturing cart drawer on ${device}`);
+          const drawer = await capturePage({
+            context,
+            url: pdp.url(),
+            pageType: 'cart_drawer',
+            device,
+            auditId: input.auditId,
+            storeHostname: input.storeHostname,
+            storage: input.storage,
+            log: input.log,
+            deadline,
+            existingPage: pdp,
+            skipNavigation: true,
+          });
+          drawer.capture.drawerOpened = true;
+          record(drawer.capture, drawer.artifacts);
+        } catch (error) {
+          input.log.warn({ err: error }, 'cart drawer capture failed');
+        }
+      } else if (click.clicked && !click.drawerOpened && !click.navigated) {
+        // Record the negative result so cart.type can fail with evidence.
+        const neg = captures.find((c) => c.pageType === 'product' && c.device === device);
+        if (neg) {
+          const marker: PageCapture = {
+            ...neg,
+            pageType: 'cart_drawer',
+            drawerOpened: false,
+            screenshots: { fullPage: null, aboveFold: null },
+          };
+          captures.push(marker);
+        }
+      }
+    }
+
+    // Make sure the cart has an item, then capture /cart.
+    const cartState = await fetchCartState(pdp);
+    if ((cartState?.itemCount ?? 0) === 0 && variantId !== null) {
+      await input.throttle.wait();
+      await addToCart(pdp, variantId);
+    }
+    await pdp.close().catch(() => undefined);
+
+    if (input.pages.cart) {
+      const cartPage = await visit(context, input.pages.cart, 'cart', device);
+      if (cartPage) {
+        const state = await fetchCartState(cartPage);
+        const cartCapture = captures.find((c) => c.pageType === 'cart' && c.device === device);
+        if (cartCapture && state) cartCapture.cart = state;
+        if (cartCapture) cartCapture.drawerOpened = drawerOpened;
+        await cartPage.close().catch(() => undefined);
+      }
+    }
+  }
+
+  // Merge runtime-detected apps into the platform info.
+  const apps = detectApps([...scriptUrls]);
+  const merged = new Map(input.platform.detectedApps.map((a) => [a.name, a]));
+  for (const a of apps) if (!merged.has(a.name)) merged.set(a.name, a);
+  const platform: PlatformInfo = {
+    ...input.platform,
+    detectedApps: [...merged.values()].slice(0, 100),
+  };
+
+  // Theme name from runtime globals if static parsing missed it.
+  const themeFromDom = captures.find((c) => c.dom.shopify?.theme?.name)?.dom.shopify?.theme;
+  if (platform.platform === 'shopify' && themeFromDom && !platform.shopify?.themeName) {
+    platform.shopify = {
+      ...platform.shopify,
+      themeName: themeFromDom.name,
+      themeSchemaName: themeFromDom.schemaName,
+      themeSchemaVersion: themeFromDom.schemaVersion,
+      themeId: themeFromDom.id,
+    };
+  }
+
+  return { captures, artifacts, platform, skipped };
+}
