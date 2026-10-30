@@ -1,8 +1,35 @@
 import type { Job } from 'bullmq';
+import type { Logger } from 'pino';
+import type { EvaluatedFinding } from '@storelens/checks';
 import type { PrismaClient } from '@storelens/db';
-import type { AuditJobData } from '@storelens/shared';
+import {
+  CRAWL_BUDGET,
+  type AuditJobData,
+  type PageCapture,
+  type PlatformInfo,
+  type PsiBundle,
+} from '@storelens/shared';
+import { launchAuditBrowser, type AuditBrowser } from '../browser/manager.js';
 import type { Env } from '../env.js';
+import { auditLogger } from '../logger.js';
+import { RequestThrottle, SafeHttpClient } from '../net/http.js';
+import { DnsGuard } from '../net/ssrf.js';
 import type { Queues } from '../queues.js';
+import { auditAssetKey, createStorage, type Storage } from '../services/storage.js';
+import { loadRobotsPolicy } from '../services/robots.js';
+import { fetchPsiBundle } from '../services/psi.js';
+import { AuditError, toAuditError } from './errors.js';
+import { PrismaAuditRepository, type AuditRecord, type AuditRepository } from './repository.js';
+import { StepTracker } from './steps.js';
+import { captureAll } from './steps/capture-all.js';
+import { detectPlatform, hasShopifyHints } from './steps/detect-platform.js';
+import { discoverPages } from './steps/discover-pages.js';
+import { renderEvidenceCrops } from './steps/evidence.js';
+import { runChecks } from './steps/run-checks.js';
+import { scoreFindings } from './steps/score.js';
+import { validateUrl } from './steps/validate-url.js';
+import { runLlmStage, type LlmStageResult } from '../llm/stage.js';
+import { sendReportReadyEmail } from '../services/email.js';
 
 export interface RunAuditJobInput {
   auditId: string;
@@ -12,10 +39,325 @@ export interface RunAuditJobInput {
   queues: Queues;
 }
 
+/** Entry point used by the BullMQ worker. */
+export async function runAuditJob(input: RunAuditJobInput): Promise<void> {
+  const repo = new PrismaAuditRepository(input.prisma);
+  await runAudit({
+    auditId: input.auditId,
+    jobId: input.job.id,
+    env: input.env,
+    repo,
+    prisma: input.prisma,
+  });
+}
+
+export interface RunAuditOptions {
+  auditId: string;
+  jobId: string | undefined;
+  env: Env;
+  repo: AuditRepository;
+  /** Needed by the LLM stage for call logging/caching; optional in tests (mock provider). */
+  prisma?: PrismaClient;
+  /** Test hooks. */
+  storage?: Storage;
+  dnsLookup?: (hostname: string) => Promise<string[]>;
+  now?: () => number;
+}
+
+export interface RunAuditOutcome {
+  status: 'done' | 'failed';
+  errorCode?: string;
+  findings?: EvaluatedFinding[];
+  overallScore?: number | null;
+}
+
 /**
- * Audit job entry point. The orchestrator (steps 1–10) is wired in the next commits; this
- * placeholder exists so the worker bootstrap typechecks and the queue contract is fixed.
+ * The audit pipeline (PRD §2.3). Each step reports progress through the StepTracker; any
+ * AuditError (or unexpected error, mapped to INTERNAL) marks the audit failed with a code.
+ * The whole job is bounded by CRAWL_BUDGET.jobTimeoutMs so an audit never exceeds 3 minutes.
  */
-export async function runAuditJob(_input: RunAuditJobInput): Promise<void> {
-  throw new Error('runAuditJob is not implemented yet');
+export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcome> {
+  const { auditId, env, repo } = options;
+  const log = auditLogger(auditId);
+  const audit = await repo.load(auditId);
+  if (!audit) {
+    log.error('audit not found');
+    return { status: 'failed', errorCode: 'INTERNAL' };
+  }
+  if (audit.status === 'done') {
+    log.info('audit already done; skipping');
+    return { status: 'done' };
+  }
+
+  const tracker = new StepTracker(auditId, repo, (error) =>
+    log.warn({ err: error }, 'progress write failed'),
+  );
+  const guard = new DnsGuard({
+    allowPrivate: env.ALLOW_PRIVATE_TARGETS === true,
+    lookup: options.dnsLookup,
+  });
+  const http = new SafeHttpClient(guard, env.CRAWLER_USER_AGENT);
+  const throttle = new RequestThrottle(CRAWL_BUDGET.minRequestIntervalMs);
+  const storage = options.storage ?? createStorage(env);
+  const botToken = `StoreLensBot/1.0 (+${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/bot)`;
+  let browser: AuditBrowser | undefined;
+  let llmCostCents = 0;
+
+  const timeout = new Promise<never>((_, reject) => {
+    setTimeout(
+      () =>
+        reject(new AuditError('TIMEOUT', `Audit exceeded ${CRAWL_BUDGET.jobTimeoutMs / 1000}s`)),
+      CRAWL_BUDGET.jobTimeoutMs,
+    ).unref();
+  });
+
+  try {
+    await repo.markStarted(auditId, options.jobId);
+    const outcome = await Promise.race([
+      (async (): Promise<RunAuditOutcome> => {
+        // 1. Validate URL --------------------------------------------------------------
+        await tracker.start('validate_url');
+        const validated = await validateUrl(audit.storeUrl, guard);
+        await tracker.done('validate_url', validated.hostname);
+
+        // 2. Detect platform -----------------------------------------------------------
+        await tracker.start('detect_platform');
+        await throttle.wait();
+        const home = await http
+          .fetch(`${validated.url}/`, { timeoutMs: 25_000 })
+          .catch((error: unknown) => {
+            throw new AuditError(
+              'UNREACHABLE',
+              error instanceof Error ? error.message : String(error),
+              { cause: error },
+            );
+          });
+        let productsJson = null;
+        let cartJs = null;
+        if (hasShopifyHints(home)) {
+          await throttle.wait();
+          productsJson = await http
+            .fetch(`${validated.url}/products.json?limit=1`, { timeoutMs: 10_000 })
+            .catch(() => null);
+          await throttle.wait();
+          cartJs = await http
+            .fetch(`${validated.url}/cart.js`, { timeoutMs: 10_000 })
+            .catch(() => null);
+        }
+        let platform: PlatformInfo = detectPlatform({ html: home, productsJson, cartJs });
+        const isLimited = platform.platform !== 'shopify';
+        await tracker.done(
+          'detect_platform',
+          platform.platform === 'shopify'
+            ? `Shopify${platform.shopify?.themeName ? ` · ${platform.shopify.themeName}` : ''}`
+            : `${platform.platform} (limited audit)`,
+        );
+
+        // 3. Discover pages ------------------------------------------------------------
+        await tracker.start('discover_pages');
+        await throttle.wait();
+        const robots = await loadRobotsPolicy(validated.url, http, env.CRAWLER_USER_AGENT);
+        if (robots.homepageDisallowed)
+          throw new AuditError(
+            'ROBOTS_DISALLOWED',
+            'robots.txt disallows StoreLensBot on the homepage',
+          );
+        const homeFinalOrigin = new URL(home.finalUrl).origin;
+        const origin = homeFinalOrigin.startsWith('http') ? homeFinalOrigin : validated.url;
+        if (new URL(origin).hostname !== validated.hostname)
+          await guard.resolve(new URL(origin).hostname);
+        const pages = await discoverPages({
+          origin,
+          homepageHtml: home.body,
+          platform,
+          robots,
+          http,
+          throttle: () => throttle.wait(),
+        });
+        await tracker.done(
+          'discover_pages',
+          [pages.collection && 'collection', pages.product && 'product', pages.cart && 'cart']
+            .filter(Boolean)
+            .join(', ') || 'homepage only',
+        );
+
+        // 5. Performance (starts now, awaited after capture) ---------------------------
+        await tracker.start('performance');
+        const psiPromise: Promise<PsiBundle | null> = env.PAGESPEED_API_KEY
+          ? fetchPsiBundle(pages.home, pages.product, {
+              http,
+              apiKey: env.PAGESPEED_API_KEY,
+              log,
+            }).catch(() => null)
+          : Promise.resolve(null);
+
+        // 4. Capture -------------------------------------------------------------------
+        await tracker.start('capture');
+        browser = await launchAuditBrowser({
+          guard,
+          botToken,
+          pinnedHosts: await guard.snapshot(),
+          log,
+        });
+        const crawlDeadline = Date.now() + CRAWL_BUDGET.maxDurationMs;
+        const captured = await captureAll({
+          auditId,
+          browser,
+          pages,
+          platform,
+          robots,
+          storage,
+          throttle,
+          storeHostname: new URL(origin).hostname,
+          log,
+          deadline: crawlDeadline,
+          onProgress: (m) => void tracker.note('capture', m),
+        });
+        platform = captured.platform;
+        if (captured.captures.length === 0)
+          throw new AuditError('UNREACHABLE', 'No page could be captured');
+        await tracker.done(
+          'capture',
+          `${captured.captures.length} page views${captured.skipped.length ? `, ${captured.skipped.length} skipped` : ''}`,
+        );
+
+        const psi = await psiPromise;
+        if (psi) await tracker.done('performance', 'PageSpeed Insights collected');
+        else
+          await tracker.skip(
+            'performance',
+            env.PAGESPEED_API_KEY
+              ? 'PageSpeed Insights unavailable'
+              : 'PageSpeed Insights not configured',
+          );
+
+        // 6. Deterministic checks -------------------------------------------------------
+        await tracker.start('run_checks');
+        const store = { url: origin, domain: validated.domain, hostname: new URL(origin).hostname };
+        const checks = runChecks({ store, platform, captures: captured.captures, psi, log });
+        await tracker.done('run_checks', `${checks.findings.length} checks evaluated`);
+
+        // 7. LLM checks + 9. personalization --------------------------------------------
+        await tracker.start('llm_checks');
+        const llm: LlmStageResult = await runLlmStage({
+          auditId,
+          env,
+          ctx: checks.ctx,
+          deferred: checks.deferred,
+          findings: checks.findings,
+          captures: captured.captures,
+          artifacts: captured.artifacts,
+          prisma: options.prisma,
+          log,
+        });
+        llmCostCents = llm.costCents;
+        const findings = [...checks.findings, ...llm.findings];
+        await tracker.done('llm_checks', llm.summary);
+
+        // 8. Score ----------------------------------------------------------------------
+        await tracker.start('score');
+        const scored = scoreFindings(findings);
+        await tracker.done(
+          'score',
+          scored.overallScore === null ? 'no scorable checks' : `overall ${scored.overallScore}`,
+        );
+
+        // 9. Fix guides (templates already rendered; crops + personalization) -----------
+        await tracker.start('fix_guides');
+        const crops = await renderEvidenceCrops({
+          auditId,
+          findings,
+          artifacts: captured.artifacts,
+          storage,
+          log,
+          deadline: Date.now() + 25_000,
+        });
+        await tracker.done('fix_guides', `${crops} evidence crops`);
+
+        // 10. Persist -------------------------------------------------------------------
+        await tracker.start('persist');
+        const captureKeys = await uploadCaptures(auditId, captured.captures, storage, log);
+        await repo.persistResults({
+          audit,
+          platform,
+          captures: captured.captures,
+          captureKeys,
+          findings,
+          categoryScores: scored.categoryScores,
+          overallScore: scored.overallScore,
+          psi,
+          isLimited,
+          llmCostCents,
+          apiCostCents: 0,
+          personalization: llm.personalization,
+        });
+        await notify(audit, env, log);
+        await tracker.done('persist');
+        log.info(
+          { overallScore: scored.overallScore, findings: findings.length, llmCostCents },
+          'audit complete',
+        );
+        return { status: 'done', findings, overallScore: scored.overallScore };
+      })(),
+      timeout,
+    ]);
+    return outcome;
+  } catch (error) {
+    const auditError = toAuditError(error);
+    tracker.failCurrent(auditError.merchantMessage);
+    log.error({ err: error, code: auditError.code }, 'audit failed');
+    await repo
+      .markFailed({
+        auditId,
+        code: auditError.code,
+        message: auditError.detail ?? auditError.merchantMessage,
+        steps: tracker.steps,
+        llmCostCents,
+      })
+      .catch((e: unknown) => log.error({ err: e }, 'failed to record failure'));
+    return { status: 'failed', errorCode: auditError.code };
+  } finally {
+    await browser?.close();
+    await http.close().catch(() => undefined);
+  }
+}
+
+/** Store each PageCapture as JSON so the row stays small; failures just leave captureKey null. */
+async function uploadCaptures(
+  auditId: string,
+  captures: PageCapture[],
+  storage: Storage,
+  log: Logger,
+): Promise<Array<string | null>> {
+  return Promise.all(
+    captures.map(async (c) => {
+      try {
+        const stored = await storage.put(
+          auditAssetKey(auditId, 'json', `capture-${c.pageType}-${c.device}`),
+          JSON.stringify(c),
+          'application/json',
+        );
+        return stored.key;
+      } catch (error) {
+        log.warn({ err: error, pageType: c.pageType, device: c.device }, 'capture upload failed');
+        return null;
+      }
+    }),
+  );
+}
+
+async function notify(audit: AuditRecord, env: Env, log: Logger): Promise<void> {
+  const to = audit.notifyEmail;
+  if (!to) return;
+  try {
+    await sendReportReadyEmail({
+      env,
+      to,
+      auditId: audit.id,
+      storeDomain: audit.storeDomain,
+      shareToken: audit.shareToken,
+    });
+  } catch (error) {
+    log.warn({ err: error }, 'report-ready email failed');
+  }
 }
