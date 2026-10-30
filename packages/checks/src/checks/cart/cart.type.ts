@@ -1,4 +1,4 @@
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 export default defineCheck({
   id: 'cart.type',

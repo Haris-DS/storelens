@@ -11,7 +11,7 @@ import {
   parsePrice,
   tapTargetOk,
   verticalGap,
-} from '../src/index.js';
+} from '../src/index';
 
 describe('text patterns', () => {
   it('matches add-to-cart variants', () => {

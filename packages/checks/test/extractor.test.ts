@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DomSnapshotSchema } from '@storelens/shared';
-import { captureFixture, productPage, storeChrome } from '../src/testing/index.js';
-import { IDX_ATTR, PageView } from '../src/context.js';
+import { captureFixture, productPage, storeChrome } from '../src/testing/index';
+import { IDX_ATTR, PageView } from '../src/context';
 
 describe('extractDomSnapshot', () => {
   it('produces a schema-valid snapshot with geometry, selectors and Shopify globals', async () => {

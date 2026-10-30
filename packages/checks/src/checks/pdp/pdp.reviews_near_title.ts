@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findRatingWidgets, productTitle } from '../../lib/shopify.js';
-import { verticalGap } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { findRatingWidgets, productTitle } from '../../lib/shopify';
+import { verticalGap } from '../../lib/geometry';
 
 const NEAR_PX = 220;
 

@@ -4,15 +4,15 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pino from 'pino';
 import { startFixtureStore, type FixtureStore } from '@storelens/checks/testing';
-import { launchAuditBrowser, type AuditBrowser } from '../../src/browser/manager.js';
-import { capturePage } from '../../src/browser/capture.js';
-import { RequestThrottle, SafeHttpClient } from '../../src/net/http.js';
-import { DnsGuard } from '../../src/net/ssrf.js';
-import { captureAll } from '../../src/pipeline/steps/capture-all.js';
-import { detectPlatform, hasShopifyHints } from '../../src/pipeline/steps/detect-platform.js';
-import { discoverPages } from '../../src/pipeline/steps/discover-pages.js';
-import { loadRobotsPolicy } from '../../src/services/robots.js';
-import { LocalStorage } from '../../src/services/storage.js';
+import { launchAuditBrowser, type AuditBrowser } from '../../src/browser/manager';
+import { capturePage } from '../../src/browser/capture';
+import { RequestThrottle, SafeHttpClient } from '../../src/net/http';
+import { DnsGuard } from '../../src/net/ssrf';
+import { captureAll } from '../../src/pipeline/steps/capture-all';
+import { detectPlatform, hasShopifyHints } from '../../src/pipeline/steps/detect-platform';
+import { discoverPages } from '../../src/pipeline/steps/discover-pages';
+import { loadRobotsPolicy } from '../../src/services/robots';
+import { LocalStorage } from '../../src/services/storage';
 
 const log = pino({ level: 'silent' });
 

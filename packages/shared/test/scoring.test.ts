@@ -10,7 +10,7 @@ import {
   selectAovOpportunities,
   selectQuickWins,
   type PrioritizableFinding,
-} from '../src/index.js';
+} from '../src/index';
 
 function f(partial: Partial<PrioritizableFinding> & Pick<PrioritizableFinding, 'status'>) {
   const impact = partial.impact ?? 3;

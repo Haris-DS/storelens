@@ -1,8 +1,8 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HttpError, RequestThrottle, SafeHttpClient } from '../../src/net/http.js';
-import { DnsGuard } from '../../src/net/ssrf.js';
+import { HttpError, RequestThrottle, SafeHttpClient } from '../../src/net/http';
+import { DnsGuard } from '../../src/net/ssrf';
 
 /**
  * A local HTTP server plays the "store". The DnsGuard is given a lookup that maps any

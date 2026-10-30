@@ -1,4 +1,4 @@
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 /** Noise we never count (extension/privacy-blocker artefacts, favicon 404s, CORS fonts). */
 const IGNORE_RE =

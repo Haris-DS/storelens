@@ -1,9 +1,9 @@
 import sharp from 'sharp';
 import type { LlmImageRef } from '@storelens/checks';
 import { VIEWPORTS, type PageCapture } from '@storelens/shared';
-import type { CaptureArtifacts } from '../browser/capture.js';
-import { artifactKey } from '../pipeline/steps/capture-all.js';
-import type { LlmImage } from './provider.js';
+import type { CaptureArtifacts } from '../browser/capture';
+import { artifactKey } from '../pipeline/steps/capture-all';
+import type { LlmImage } from './provider';
 
 /** Long edge kept under Anthropic's 1568px guidance; above-the-fold shots are ~1.5× smaller. */
 const MAX_LONG_EDGE = 1568;

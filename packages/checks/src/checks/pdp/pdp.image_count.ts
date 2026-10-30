@@ -1,4 +1,4 @@
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 const MIN_IMAGES = 4;
 

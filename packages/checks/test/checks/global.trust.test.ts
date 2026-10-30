@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PageCapture } from '@storelens/shared';
-import announcement from '../../src/checks/global/global.announcement_bar.js';
-import search from '../../src/checks/global/global.search_visible.js';
-import policies from '../../src/checks/global/global.policies_linked.js';
-import contact from '../../src/checks/global/global.contact_reachability.js';
-import reviews from '../../src/checks/global/global.reviews_app.js';
-import brokenConsole from '../../src/checks/global/global.broken_console.js';
-import tapTargets from '../../src/checks/global/global.tap_targets.js';
+import announcement from '../../src/checks/global/global.announcement_bar';
+import search from '../../src/checks/global/global.search_visible';
+import policies from '../../src/checks/global/global.policies_linked';
+import contact from '../../src/checks/global/global.contact_reachability';
+import reviews from '../../src/checks/global/global.reviews_app';
+import brokenConsole from '../../src/checks/global/global.broken_console';
+import tapTargets from '../../src/checks/global/global.tap_targets';
 import {
   buildContext,
   captureFixture,
@@ -15,8 +15,8 @@ import {
   homePage,
   productPage,
   SHOPIFY_PLATFORM,
-} from '../../src/testing/index.js';
-import { evaluate, expectEvidence } from '../helpers.js';
+} from '../../src/testing/index';
+import { evaluate, expectEvidence } from '../helpers';
 
 describe('global.announcement_bar', () => {
   it('passes with a free-shipping threshold and captures it as a template variable', async () => {

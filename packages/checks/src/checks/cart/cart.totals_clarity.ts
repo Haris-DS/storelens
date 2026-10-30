@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { CHECKOUT_RE } from '../../lib/text.js';
-import { verticalGap } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { CHECKOUT_RE } from '../../lib/text';
+import { verticalGap } from '../../lib/geometry';
 
 const TOTALS_NOTE_RE =
   /\b(tax(es)? (included|calculated|and shipping)|shipping (calculated|is calculated|and taxes|costs?|is free|free)|(including|incl\.?|excluding|excl\.?) (vat|tax)|duties|free (shipping|delivery)|calculated at checkout)\b/i;

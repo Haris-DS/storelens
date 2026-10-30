@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { INFRA_HOST_RE, PLATFORM_HOST_RE } from '../../lib/known-apps.js';
+import { defineCheck, result } from '../../define-check';
+import { INFRA_HOST_RE, PLATFORM_HOST_RE } from '../../lib/known-apps';
 
 /** Thresholds (mobile). Transfer bytes are compressed over-the-wire sizes. */
 const HEAVY_BYTES = 3 * 1024 * 1024; // 3 MB

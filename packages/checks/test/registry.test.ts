@@ -2,7 +2,7 @@ import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CheckDefinitionMetaSchema, templateVariables } from '@storelens/shared';
-import { ALL_CHECKS } from '../src/index.js';
+import { ALL_CHECKS } from '../src/index';
 
 function walk(dir: string): string[] {
   const out: string[] = [];

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PlatformSchema } from './common.js';
+import { PlatformSchema } from './common';
 
 /** Categories of third-party apps we recognize by script signature (no vendor endorsement). */
 export const APP_CATEGORIES = [

@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { CHAT_RE, EMAIL_RE, PHONE_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { CHAT_RE, EMAIL_RE, PHONE_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'global.contact_reachability',

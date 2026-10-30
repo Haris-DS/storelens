@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { SEARCH_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { SEARCH_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'global.search_visible',

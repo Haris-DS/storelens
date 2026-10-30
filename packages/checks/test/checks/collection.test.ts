@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import filtersSort from '../../src/checks/collection/collection.filters_sort.js';
-import priceVisible from '../../src/checks/collection/collection.price_visible.js';
-import quickAdd from '../../src/checks/collection/collection.quick_add.js';
-import badges from '../../src/checks/collection/collection.badges.js';
-import { collectionPage, contextFor } from '../../src/testing/index.js';
-import { evaluate, expectEvidence } from '../helpers.js';
+import filtersSort from '../../src/checks/collection/collection.filters_sort';
+import priceVisible from '../../src/checks/collection/collection.price_visible';
+import quickAdd from '../../src/checks/collection/collection.quick_add';
+import badges from '../../src/checks/collection/collection.badges';
+import { collectionPage, contextFor } from '../../src/testing/index';
+import { evaluate, expectEvidence } from '../helpers';
 
 describe('collection.filters_sort', () => {
   it('passes with filters and sort', async () => {

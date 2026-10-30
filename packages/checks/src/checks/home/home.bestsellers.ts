@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { looksLikePrice } from '../../lib/prices.js';
+import { defineCheck, result } from '../../define-check';
+import { looksLikePrice } from '../../lib/prices';
 
 export default defineCheck({
   id: 'home.bestsellers',

@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Request } from 'playwright';
 import { VIEWPORTS, type Device } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { DnsGuard } from '../net/ssrf.js';
+import type { DnsGuard } from '../net/ssrf';
 
 const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';

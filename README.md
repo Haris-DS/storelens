@@ -58,6 +58,15 @@ pnpm --filter @storelens/db db:studio     # browse data
 
 Migrations are plain SQL in `packages/db/prisma/migrations`. Prisma config lives in `packages/db/prisma.config.ts` and reads the root `.env`.
 
+Web app (`apps/web`, Next.js 16 App Router):
+
+```bash
+pnpm --filter @storelens/web dev          # http://localhost:3000
+pnpm --filter @storelens/web build        # production build (needs DATABASE_URL + AUTH_SECRET set)
+```
+
+Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses to start audits without it.
+
 Worker (`apps/worker`):
 
 ```bash

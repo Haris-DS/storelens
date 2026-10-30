@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { PlatformInfo } from '@storelens/shared';
-import type { SafeHttpClient } from '../../net/http.js';
-import type { RobotsPolicy } from '../../services/robots.js';
-import { AuditError } from '../errors.js';
+import type { SafeHttpClient } from '../../net/http';
+import type { RobotsPolicy } from '../../services/robots';
+import { AuditError } from '../errors';
 
 export interface DiscoveredPages {
   home: string;

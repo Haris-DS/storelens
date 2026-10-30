@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { byPosition } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { byPosition } from '../../lib/geometry';
 
 const CTA_TEXT_RE =
   /\b(shop|buy|get|start|explore|discover|browse|view|see|order|find|try|build|claim|grab)\b/i;

@@ -1,5 +1,5 @@
 import { CWV_THRESHOLDS } from '@storelens/shared';
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 export default defineCheck({
   id: 'global.cls',

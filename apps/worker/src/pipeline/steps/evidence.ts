@@ -2,9 +2,9 @@ import sharp from 'sharp';
 import type { EvaluatedFinding } from '@storelens/checks';
 import type { Box, Device, Evidence, PageType } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { CaptureArtifacts } from '../../browser/capture.js';
-import { artifactKey } from './capture-all.js';
-import { auditAssetKey, type Storage } from '../../services/storage.js';
+import type { CaptureArtifacts } from '../../browser/capture';
+import { artifactKey } from './capture-all';
+import { auditAssetKey, type Storage } from '../../services/storage';
 
 const MAX_CROP_W = 1200;
 const MAX_CROP_H = 900;

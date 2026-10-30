@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify.js';
-import { ADD_TO_CART_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify';
+import { ADD_TO_CART_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'pdp.sticky_atc',

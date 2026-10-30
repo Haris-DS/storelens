@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { DeviceSchema, PageTypeSchema } from './common.js';
-import { DomSnapshotSchema } from './dom-snapshot.js';
+import { DeviceSchema, PageTypeSchema } from './common';
+import { DomSnapshotSchema } from './dom-snapshot';
 
 export const StoredImageSchema = z.object({
   /** Object key in the storage bucket. */

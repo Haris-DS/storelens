@@ -7,7 +7,7 @@ import {
   type Device,
   type PageType,
 } from '@storelens/shared';
-import type { CheckContext } from './context.js';
+import type { CheckContext } from './context';
 
 /** Strict JSON the LLM must return for a vision/DOM judgment (PRD §7). */
 export const LlmCheckOutputSchema = z.object({

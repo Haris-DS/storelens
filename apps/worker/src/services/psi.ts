@@ -2,7 +2,7 @@ import pLimit from 'p-limit';
 import { z } from 'zod';
 import { PsiResultSchema, type PsiBundle, type PsiResult } from '@storelens/shared';
 import type { Logger } from 'pino';
-import type { SafeHttpClient } from '../net/http.js';
+import type { SafeHttpClient } from '../net/http';
 
 const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
 

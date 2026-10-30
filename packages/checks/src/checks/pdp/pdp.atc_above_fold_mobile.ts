@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify.js';
-import { isFullyAboveFold } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify';
+import { isFullyAboveFold } from '../../lib/geometry';
 
 export default defineCheck({
   id: 'pdp.atc_above_fold_mobile',

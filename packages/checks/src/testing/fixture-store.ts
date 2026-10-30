@@ -9,7 +9,7 @@ import {
   type CollectionPageOptions,
   type HomePageOptions,
   type ProductPageOptions,
-} from './store-builder.js';
+} from './store-builder';
 
 /**
  * A tiny Shopify-like store served over HTTP for worker integration tests and E2E runs.

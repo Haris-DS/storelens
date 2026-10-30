@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BudgetRangeSchema, ProgressStateSchema } from './common.js';
+import { BudgetRangeSchema, ProgressStateSchema } from './common';
 
 /** POST /api/audits */
 export const CreateAuditInputSchema = z.object({

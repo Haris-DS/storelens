@@ -1,4 +1,4 @@
-import type { FixGuide } from './schemas/check.js';
+import type { FixGuide } from './schemas/check';
 
 /**
  * Variables available to fix-guide templates. All optional; templates provide fallbacks

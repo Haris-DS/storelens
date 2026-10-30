@@ -10,9 +10,9 @@ import {
   type ProductSummary,
   type PsiBundle,
 } from '@storelens/shared';
-import { CheckContext, type CheckContextInput } from '../context.js';
-import { DEFAULT_EXTRACT_OPTIONS, extractDomSnapshot } from '../extractor/extract.js';
-import { getBrowser } from './browser.js';
+import { CheckContext, type CheckContextInput } from '../context';
+import { DEFAULT_EXTRACT_OPTIONS, extractDomSnapshot } from '../extractor/extract';
+import { getBrowser } from './browser';
 
 export interface CaptureFixtureOptions {
   pageType: PageType;

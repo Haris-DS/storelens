@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http.js';
-import { loadRobotsPolicy } from '../../src/services/robots.js';
+import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http';
+import { loadRobotsPolicy } from '../../src/services/robots';
 
 const SHOPIFY_ROBOTS = `# we use Shopify as our ecommerce platform
 User-agent: *

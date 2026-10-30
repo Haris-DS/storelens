@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { SALE_BADGE_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { SALE_BADGE_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'collection.badges',

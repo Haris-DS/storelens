@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { cropWithHighlight } from '../../src/pipeline/steps/evidence.js';
+import { cropWithHighlight } from '../../src/pipeline/steps/evidence';
 
 async function testPng(width: number, height: number): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: { r: 240, g: 240, b: 240 } } })

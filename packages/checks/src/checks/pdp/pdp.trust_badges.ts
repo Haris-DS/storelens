@@ -1,7 +1,7 @@
-import { defineCheck, result } from '../../define-check.js';
-import { primaryAddToCart } from '../../lib/shopify.js';
-import { GUARANTEE_RE, SECURE_PAYMENT_RE } from '../../lib/text.js';
-import { verticalGap } from '../../lib/geometry.js';
+import { defineCheck, result } from '../../define-check';
+import { primaryAddToCart } from '../../lib/shopify';
+import { GUARANTEE_RE, SECURE_PAYMENT_RE } from '../../lib/text';
+import { verticalGap } from '../../lib/geometry';
 
 const PAYMENT_ICON_RE =
   /visa|mastercard|amex|american-express|paypal|apple-?pay|google-?pay|shop-?pay|klarna|payment-icon|payment-icons|payment-methods/i;

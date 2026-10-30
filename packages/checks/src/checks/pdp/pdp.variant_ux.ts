@@ -1,6 +1,6 @@
-import { defineCheck, result } from '../../define-check.js';
-import { findVariantControls } from '../../lib/shopify.js';
-import { SOLD_OUT_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { findVariantControls } from '../../lib/shopify';
+import { SOLD_OUT_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'pdp.variant_ux',

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformInfo } from '@storelens/shared';
-import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http.js';
-import { type AuditError } from '../../src/pipeline/errors.js';
-import { discoverPages, extractLinks } from '../../src/pipeline/steps/discover-pages.js';
-import type { RobotsPolicy } from '../../src/services/robots.js';
+import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http';
+import { type AuditError } from '../../src/pipeline/errors';
+import { discoverPages, extractLinks } from '../../src/pipeline/steps/discover-pages';
+import type { RobotsPolicy } from '../../src/services/robots';
 
 const ORIGIN = 'https://store.example';
 

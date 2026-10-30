@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { QUICK_ADD_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { QUICK_ADD_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'collection.quick_add',

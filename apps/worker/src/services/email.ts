@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
-import type { Env } from '../env.js';
-import { logger } from '../logger.js';
+import type { Env } from '../env';
+import { logger } from '../logger';
 
 export interface ReportReadyEmail {
   env: Env;

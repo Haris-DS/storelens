@@ -16,7 +16,7 @@ import {
   type StoredImage,
 } from '@storelens/shared';
 import type { Logger } from 'pino';
-import { auditAssetKey, type Storage } from '../services/storage.js';
+import { auditAssetKey, type Storage } from '../services/storage';
 
 export interface CapturePageOptions {
   context: BrowserContext;

@@ -6,8 +6,8 @@ import {
   runDeterministicChecks,
   toFinding,
   type CheckSpec,
-} from '../src/index.js';
-import { buildContext, GENERIC_PLATFORM, SHOPIFY_PLATFORM } from '../src/testing/index.js';
+} from '../src/index';
+import { buildContext, GENERIC_PLATFORM, SHOPIFY_PLATFORM } from '../src/testing/index';
 
 const baseMeta = {
   category: 'product_page',

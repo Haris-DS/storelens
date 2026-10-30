@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { z } from 'zod';
-import type { Usage } from './pricing.js';
+import type { Usage } from './pricing';
 
 export interface LlmImage {
   data: Buffer;

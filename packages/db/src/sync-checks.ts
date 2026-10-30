@@ -1,6 +1,6 @@
 import type { CheckDefinitionMeta } from '@storelens/shared';
-import type { PrismaClient } from '../generated/prisma/client.js';
-import { toJsonValue } from './json.js';
+import type { PrismaClient } from '../generated/prisma/client';
+import { toJsonValue } from './json';
 
 export interface SyncChecksResult {
   upserted: number;

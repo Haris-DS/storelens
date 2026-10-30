@@ -1,6 +1,6 @@
-export { CheckContext, PageView, IDX_ATTR, padBox } from './context.js';
-export type { CheckContextInput, StoreInfo } from './context.js';
-export { defineCheck, result, LlmCheckOutputSchema } from './define-check.js';
+export { CheckContext, PageView, IDX_ATTR, padBox } from './context';
+export type { CheckContextInput, StoreInfo } from './context';
+export { defineCheck, result, LlmCheckOutputSchema } from './define-check';
 export type {
   CheckDefinition,
   CheckSpec,
@@ -8,8 +8,8 @@ export type {
   LlmCheckOutput,
   LlmCheckSpec,
   LlmImageRef,
-} from './define-check.js';
-export { runDeterministicChecks, toFinding, checkApplies } from './run.js';
-export type { EvaluatedFinding, RunOptions } from './run.js';
-export { ALL_CHECKS, getCheck, checksForCategory } from './registry.js';
-export * from './lib/index.js';
+} from './define-check';
+export { runDeterministicChecks, toFinding, checkApplies } from './run';
+export type { EvaluatedFinding, RunOptions } from './run';
+export { ALL_CHECKS, getCheck, checksForCategory } from './registry';
+export * from './lib/index';

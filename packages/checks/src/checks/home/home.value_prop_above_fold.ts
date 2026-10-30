@@ -1,4 +1,4 @@
-import { defineCheck, result } from '../../define-check.js';
+import { defineCheck, result } from '../../define-check';
 
 /**
  * LLM (vision) check: is it clear within the first screen what the store sells, for whom,

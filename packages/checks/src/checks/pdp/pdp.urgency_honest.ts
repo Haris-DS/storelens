@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { COUNTDOWN_RE, URGENCY_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { COUNTDOWN_RE, URGENCY_RE } from '../../lib/text';
 
 const EVERGREEN_HINTS_RE = /\b(resets?|every (day|visitor|session)|evergreen|fake|random)\b/i;
 

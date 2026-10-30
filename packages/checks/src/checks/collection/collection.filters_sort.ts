@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { FILTER_RE, SORT_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { FILTER_RE, SORT_RE } from '../../lib/text';
 
 export default defineCheck({
   id: 'collection.filters_sort',

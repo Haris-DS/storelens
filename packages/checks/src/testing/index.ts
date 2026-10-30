@@ -1,12 +1,12 @@
-export { getBrowser, closeBrowser } from './browser.js';
+export { getBrowser, closeBrowser } from './browser';
 export {
   captureFixture,
   buildContext,
   contextFor,
   SHOPIFY_PLATFORM,
   GENERIC_PLATFORM,
-} from './capture-fixture.js';
-export type { CaptureFixtureOptions } from './capture-fixture.js';
-export * from './store-builder.js';
-export { startFixtureStore } from './fixture-store.js';
-export type { FixtureStore, FixtureStoreOptions } from './fixture-store.js';
+} from './capture-fixture';
+export type { CaptureFixtureOptions } from './capture-fixture';
+export * from './store-builder';
+export { startFixtureStore } from './fixture-store';
+export type { FixtureStore, FixtureStoreOptions } from './fixture-store';

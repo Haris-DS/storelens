@@ -1,5 +1,5 @@
-import { defineCheck, result } from '../../define-check.js';
-import { CHECKOUT_RE } from '../../lib/text.js';
+import { defineCheck, result } from '../../define-check';
+import { CHECKOUT_RE } from '../../lib/text';
 
 const DISCOUNT_FIELD_RE = /\b(discount|promo|coupon|voucher|gift card) ?(code)?\b/i;
 

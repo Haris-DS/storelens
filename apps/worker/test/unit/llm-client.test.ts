@@ -1,10 +1,10 @@
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { LlmClient } from '../../src/llm/client.js';
-import { costCents } from '../../src/llm/pricing.js';
-import { MockProvider } from '../../src/llm/provider.js';
-import { loadPrompt } from '../../src/llm/prompts.js';
+import { LlmClient } from '../../src/llm/client';
+import { costCents } from '../../src/llm/pricing';
+import { MockProvider } from '../../src/llm/provider';
+import { loadPrompt } from '../../src/llm/prompts';
 
 const log = pino({ level: 'silent' });
 const schema = z.object({ status: z.enum(['pass', 'fail']), note: z.string() });

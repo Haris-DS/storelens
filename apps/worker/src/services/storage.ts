@@ -7,7 +7,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { randomToken } from '@storelens/shared/server';
-import type { Env } from '../env.js';
+import type { Env } from '../env';
 
 export interface StoredObject {
   key: string;

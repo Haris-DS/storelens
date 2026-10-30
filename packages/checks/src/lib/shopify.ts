@@ -1,7 +1,7 @@
 import type { ElementSnapshot } from '@storelens/shared';
-import type { PageView } from '../context.js';
-import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text.js';
-import { byPosition } from './geometry.js';
+import type { PageView } from '../context';
+import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text';
+import { byPosition } from './geometry';
 
 /** Selectors for Shopify's own dynamic checkout / express payment buttons. */
 export const EXPRESS_PAYMENT_SELECTOR =

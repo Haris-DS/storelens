@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { CheckResult, PsiBundle, PsiResult } from '@storelens/shared';
-import type { CheckContext, CheckDefinition } from '../src/index.js';
+import type { CheckContext, CheckDefinition } from '../src/index';
 
 /** Run a rule check's evaluate() and assert it produced a result (not deferred). */
 export function evaluate(check: CheckDefinition, ctx: CheckContext): CheckResult {

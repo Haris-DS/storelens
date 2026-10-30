@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SafeFetchResult } from '../../src/net/http.js';
-import { AuditError } from '../../src/pipeline/errors.js';
+import type { SafeFetchResult } from '../../src/net/http';
+import { AuditError } from '../../src/pipeline/errors';
 import {
   classifyOtherPlatform,
   detectPlatform,
@@ -9,7 +9,7 @@ import {
   looksBotProtected,
   looksPasswordProtected,
   parseShopifyGlobals,
-} from '../../src/pipeline/steps/detect-platform.js';
+} from '../../src/pipeline/steps/detect-platform';
 
 function res(overrides: Partial<SafeFetchResult> & { body: string }): SafeFetchResult {
   return {

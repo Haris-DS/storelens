@@ -3,8 +3,8 @@ import type { PrismaClient } from '@storelens/db';
 import { toJsonValue } from '@storelens/db';
 import { contentHash, sha256Hex } from '@storelens/shared/server';
 import type { Logger } from 'pino';
-import { costCents } from './pricing.js';
-import type { LlmImage, LlmProvider } from './provider.js';
+import { costCents } from './pricing';
+import type { LlmImage, LlmProvider } from './provider';
 
 export interface StructuredCall<T extends z.ZodObject> {
   promptName: string;

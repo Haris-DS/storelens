@@ -8,19 +8,19 @@ import {
   type PlatformInfo,
 } from '@storelens/shared';
 import type { Logger } from 'pino';
-import { capturePage, type CaptureArtifacts } from '../../browser/capture.js';
-import type { AuditBrowser } from '../../browser/manager.js';
+import { capturePage, type CaptureArtifacts } from '../../browser/capture';
+import type { AuditBrowser } from '../../browser/manager';
 import {
   addToCart,
   clickAddToCartAndDetectDrawer,
   fetchCartState,
   fetchProductJson,
   toProductSummary,
-} from '../../browser/shopify-cart.js';
-import type { RequestThrottle } from '../../net/http.js';
-import type { RobotsPolicy } from '../../services/robots.js';
-import type { Storage } from '../../services/storage.js';
-import type { DiscoveredPages } from './discover-pages.js';
+} from '../../browser/shopify-cart';
+import type { RequestThrottle } from '../../net/http';
+import type { RobotsPolicy } from '../../services/robots';
+import type { Storage } from '../../services/storage';
+import type { DiscoveredPages } from './discover-pages';
 
 export interface CaptureAllInput {
   auditId: string;
