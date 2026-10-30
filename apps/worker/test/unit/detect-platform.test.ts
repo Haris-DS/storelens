@@ -79,6 +79,17 @@ describe('extractScriptSrcs', () => {
 });
 
 describe('looksBotProtected / looksPasswordProtected', () => {
+  it('treats a bare 429/403 without storefront markup as bot protection (Shopify edge)', () => {
+    expect(
+      looksBotProtected(res({ body: '<html><body>Too many requests</body></html>', status: 429 })),
+    ).toBe(true);
+    expect(looksBotProtected(res({ body: '', status: 403 }))).toBe(true);
+    // A real storefront that happens to 403 a page still carries Shopify markup → not a challenge.
+    expect(looksBotProtected(res({ body: SHOPIFY_HOME, status: 403 }))).toBe(false);
+    expect(
+      codeOf(() => detectPlatform({ html: res({ body: 'Too many requests', status: 429 }) })),
+    ).toBe('BOT_PROTECTED');
+  });
   it('detects Cloudflare challenges by header, status+body, or title', () => {
     expect(
       looksBotProtected(res({ body: '', status: 403, headers: { 'cf-mitigated': 'challenge' } })),

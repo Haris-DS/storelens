@@ -94,6 +94,8 @@ export function looksBotProtected(res: SafeFetchResult): boolean {
   )
     return true;
   if (res.status === 200 && /<title>\s*just a moment/i.test(res.body.slice(0, 5_000))) return true;
+  // Shopify's edge answers automated clients with a bare 429/403 and no storefront markup.
+  if ((res.status === 429 || res.status === 403) && !hasShopifyHints(res)) return true;
   return false;
 }
 

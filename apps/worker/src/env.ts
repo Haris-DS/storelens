@@ -48,7 +48,9 @@ const EnvSchema = z
 
     CRAWLER_USER_AGENT: z
       .string()
-      .default('Mozilla/5.0 (compatible; StoreLensBot/1.0; +http://localhost:3000/bot)'),
+      .default(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 StoreLensBot/1.0 (+http://localhost:3000/bot)',
+      ),
     /** Allow auditing private/loopback hosts — ONLY for local E2E against a fixture store. */
     ALLOW_PRIVATE_TARGETS: booleanish,
     /**
