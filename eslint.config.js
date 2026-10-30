@@ -49,7 +49,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**'],
+    files: ['scripts/**', '**/scripts/**'],
     rules: { 'no-console': 'off' },
   },
   prettier,
