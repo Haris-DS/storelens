@@ -42,6 +42,10 @@ pnpm --filter @storelens/db db:deploy
 pnpm dev                      # web on :3000, worker with health on :8080
 ```
 
+No Docker? `pnpm dev:services` starts an embedded PostgreSQL 16 and a Redis 7 (compiled once with the system clang; ~1 min on first run) on the same ports, plus a static server on `:4011` for `STORAGE_DRIVER=local` screenshots. Data persists under `.dev-services/`. Set `STORAGE_DRIVER=local`, `STORAGE_LOCAL_DIR=<absolute path>/.storage` and `STORAGE_PUBLIC_URL=http://127.0.0.1:4011` in `.env`. Development only.
+
+The web app, worker, Prisma and scripts all read the single root `.env` (Next.js is pointed at it from `next.config.ts`).
+
 Common tasks:
 
 ```bash
@@ -82,6 +86,8 @@ docker build -f apps/worker/Dockerfile -t storelens-worker .              # prod
 ```
 
 The worker never needs an LLM key for tests: `LLM_PROVIDER=mock` makes AI checks `not_detectable` instead of guessing.
+
+Every request to the audited store is made by the audit browser, not a plain HTTP client — Shopify's edge returns 429 to non-browser clients (ADR-012).
 
 Scripts (`scripts/`):
 

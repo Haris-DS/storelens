@@ -2,7 +2,9 @@
 
 Status: **approved 2026-10-30; implementation steps 1–20 complete.** Remaining before Phase 1 sign-off: configure services (`docs/DEPLOY.md`), run the E2E suite against a real stack, and run `scripts/acceptance.ts` on 10 real Shopify stores.
 
-Deviations from the plan as written: the in-browser extractor lives in `packages/checks/src/extractor` (shared by the fixture harness and worker — ADR-007 updated); `Subscription` and payments are deferred to Phase 2 as noted; the fixture store used by worker integration tests and E2E lives in `packages/checks/src/testing`.
+Deviations from the plan as written: the in-browser extractor lives in `packages/checks/src/extractor` (shared by the fixture harness and worker — ADR-007 updated); `Subscription` and payments are deferred to Phase 2 as noted; the fixture store used by worker integration tests and E2E lives in `packages/checks/src/testing`; all store-facing HTTP (platform detection, discovery, robots.txt) goes through the audit browser rather than undici after the first real-store run showed Shopify returns 429 to non-browser clients (ADR-012).
+
+First real run (2026-10-30, `theme-dawn-demo.myshopify.com`, mock LLM, no PSI key): done in 38 s, 10 page views, 41 findings (12 fail / 6 warning / 19 pass / 4 not detectable), overall score 66.
 
 Scope is exactly PRD §6 "Phase 1". Payments (Paddle/Lemon Squeezy) are not in the Phase 1 scope list, so no billing code is built in this phase; the `Subscription` table is deferred to Phase 2 with it.
 

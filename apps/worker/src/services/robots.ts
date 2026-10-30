@@ -1,5 +1,5 @@
 import robotsParser from 'robots-parser';
-import type { SafeHttpClient } from '../net/http';
+import type { HttpFetcher } from '../net/http';
 
 export interface RobotsPolicy {
   /** Whether our crawler may fetch the URL (ADR-010 cart exception applied). */
@@ -16,7 +16,7 @@ const NEVER = [/^\/checkout/, /^\/admin/, /^\/account/];
 
 export async function loadRobotsPolicy(
   origin: string,
-  http: SafeHttpClient,
+  http: HttpFetcher,
   userAgent: string,
 ): Promise<RobotsPolicy> {
   const robotsUrl = new URL('/robots.txt', origin).toString();

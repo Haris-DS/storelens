@@ -15,6 +15,11 @@ export interface SafeFetchOptions {
   maxRedirects?: number;
 }
 
+/** Anything that can fetch a URL for the pipeline (undici client or the browser-backed client). */
+export interface HttpFetcher {
+  fetch(url: string, options?: SafeFetchOptions): Promise<SafeFetchResult>;
+}
+
 export interface SafeFetchResult {
   url: string;
   finalUrl: string;

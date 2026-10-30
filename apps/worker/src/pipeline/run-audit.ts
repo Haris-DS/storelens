@@ -1,5 +1,6 @@
 import type { Job } from 'bullmq';
 import type { Logger } from 'pino';
+import type { BrowserContext } from 'playwright';
 import type { EvaluatedFinding } from '@storelens/checks';
 import type { PrismaClient } from '@storelens/db';
 import {
@@ -9,6 +10,7 @@ import {
   type PlatformInfo,
   type PsiBundle,
 } from '@storelens/shared';
+import { BrowserHttpClient } from '../browser/browser-http';
 import { launchAuditBrowser, type AuditBrowser } from '../browser/manager';
 import { dnsOverrideLookup, type Env } from '../env';
 import { auditLogger } from '../logger';
@@ -102,6 +104,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   const storage = options.storage ?? createStorage(env);
   const botToken = `StoreLensBot/1.0 (+${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/bot)`;
   let browser: AuditBrowser | undefined;
+  let probeContext: BrowserContext | undefined;
   let llmCostCents = 0;
 
   const timeout = new Promise<never>((_, reject) => {
@@ -122,10 +125,21 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         await tracker.done('validate_url', validated.hostname);
 
         // 2. Detect platform -----------------------------------------------------------
+        // All store-facing requests go through the browser: Shopify's edge returns 429 to
+        // non-browser clients (see BrowserHttpClient). The browser is launched here so it
+        // is also available for capture later.
         await tracker.start('detect_platform');
+        browser = await launchAuditBrowser({
+          guard,
+          botToken,
+          pinnedHosts: await guard.snapshot(),
+          log,
+        });
+        probeContext = await browser.newContext('desktop');
+        const storeHttp = new BrowserHttpClient(probeContext, log);
         await throttle.wait();
-        const home = await http
-          .fetch(`${validated.url}/`, { timeoutMs: 25_000 })
+        const home = await storeHttp
+          .fetch(`${validated.url}/`, { timeoutMs: 30_000 })
           .catch((error: unknown) => {
             throw new AuditError(
               'UNREACHABLE',
@@ -137,11 +151,11 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         let cartJs = null;
         if (hasShopifyHints(home)) {
           await throttle.wait();
-          productsJson = await http
+          productsJson = await storeHttp
             .fetch(`${validated.url}/products.json?limit=1`, { timeoutMs: 10_000 })
             .catch(() => null);
           await throttle.wait();
-          cartJs = await http
+          cartJs = await storeHttp
             .fetch(`${validated.url}/cart.js`, { timeoutMs: 10_000 })
             .catch(() => null);
         }
@@ -157,7 +171,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         // 3. Discover pages ------------------------------------------------------------
         await tracker.start('discover_pages');
         await throttle.wait();
-        const robots = await loadRobotsPolicy(validated.url, http, env.CRAWLER_USER_AGENT);
+        const robots = await loadRobotsPolicy(validated.url, storeHttp, env.CRAWLER_USER_AGENT);
         if (robots.homepageDisallowed)
           throw new AuditError(
             'ROBOTS_DISALLOWED',
@@ -172,9 +186,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           homepageHtml: home.body,
           platform,
           robots,
-          http,
+          http: storeHttp,
           throttle: () => throttle.wait(),
         });
+        await storeHttp.close();
+        await probeContext.close().catch(() => undefined);
+        probeContext = undefined;
         await tracker.done(
           'discover_pages',
           [pages.collection && 'collection', pages.product && 'product', pages.cart && 'cart']
@@ -194,12 +211,6 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
 
         // 4. Capture -------------------------------------------------------------------
         await tracker.start('capture');
-        browser = await launchAuditBrowser({
-          guard,
-          botToken,
-          pinnedHosts: await guard.snapshot(),
-          log,
-        });
         const crawlDeadline = Date.now() + CRAWL_BUDGET.maxDurationMs;
         const captured = await captureAll({
           auditId,
@@ -318,6 +329,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
       .catch((e: unknown) => log.error({ err: e }, 'failed to record failure'));
     return { status: 'failed', errorCode: auditError.code };
   } finally {
+    await probeContext?.close().catch(() => undefined);
     await browser?.close();
     await http.close().catch(() => undefined);
   }

@@ -54,7 +54,7 @@ describe('runLlmStage', () => {
       [artifactKey('product', 'mobile'), { fullPagePng: png, scale: 2 }],
     ]);
 
-    const provider = new MockProvider();
+    const provider = new MockProvider(true);
     provider.respondWith(
       // home.value_prop_above_fold
       {

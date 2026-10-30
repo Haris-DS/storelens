@@ -47,11 +47,11 @@ export function queues(): QueueBundle {
 }
 
 export async function enqueueAudit(auditId: string): Promise<string | undefined> {
-  const job = await queues().audit.add('audit', { auditId }, { jobId: `audit:${auditId}` });
+  const job = await queues().audit.add('audit', { auditId }, { jobId: `audit-${auditId}` });
   return job.id;
 }
 
 export async function enqueuePdf(auditId: string): Promise<string | undefined> {
-  const job = await queues().pdf.add('pdf', { auditId }, { jobId: `pdf:${auditId}:${Date.now()}` });
+  const job = await queues().pdf.add('pdf', { auditId }, { jobId: `pdf-${auditId}-${Date.now()}` });
   return job.id;
 }

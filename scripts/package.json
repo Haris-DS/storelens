@@ -10,7 +10,8 @@
     "acceptance": "tsx acceptance.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf .turbo node_modules"
+    "clean": "rm -rf .turbo node_modules",
+    "dev-services": "tsx dev-services.ts"
   },
   "dependencies": {
     "@storelens/checks": "workspace:*",
@@ -24,6 +25,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "embedded-postgres": "16.14.0-beta.17",
+    "redis-memory-server": "^0.17.1"
   }
 }

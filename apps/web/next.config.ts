@@ -1,5 +1,20 @@
+import path from 'node:path';
+import { config as loadEnv } from 'dotenv';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
+
+// The monorepo keeps one .env at the repository root (worker and Prisma read it too). Next only
+// loads env files from the app directory, so fill in from the root with Next's precedence order.
+// `override: false` keeps anything already set (app-local files, Vercel dashboard variables).
+const rootDir = path.resolve(import.meta.dirname, '../..');
+const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development';
+loadEnv({
+  path: [`.env.${mode}.local`, '.env.local', `.env.${mode}`, '.env'].map((f) =>
+    path.join(rootDir, f),
+  ),
+  override: false,
+  quiet: true,
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

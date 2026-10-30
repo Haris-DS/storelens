@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PlatformInfo } from '@storelens/shared';
-import type { SafeHttpClient } from '../../net/http';
+import type { HttpFetcher } from '../../net/http';
 import type { RobotsPolicy } from '../../services/robots';
 import { AuditError } from '../errors';
 
@@ -19,7 +19,7 @@ export interface DiscoverInput {
   homepageHtml: string;
   platform: PlatformInfo;
   robots: RobotsPolicy;
-  http: SafeHttpClient;
+  http: HttpFetcher;
   /** Called before each extra HTTP request (1 req/s throttle). */
   throttle(): Promise<void>;
 }

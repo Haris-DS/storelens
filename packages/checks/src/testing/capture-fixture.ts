@@ -11,7 +11,8 @@ import {
   type PsiBundle,
 } from '@storelens/shared';
 import { CheckContext, type CheckContextInput } from '../context';
-import { DEFAULT_EXTRACT_OPTIONS, extractDomSnapshot } from '../extractor/extract';
+import { DEFAULT_EXTRACT_OPTIONS } from '../extractor/extract';
+import { runDomExtractor } from '../extractor/index';
 import { getBrowser } from './browser';
 
 export interface CaptureFixtureOptions {
@@ -68,7 +69,7 @@ export async function captureFixture(
         }
       }, options.scriptUrls);
     }
-    const raw = await page.evaluate(extractDomSnapshot, DEFAULT_EXTRACT_OPTIONS);
+    const raw = await runDomExtractor(page, DEFAULT_EXTRACT_OPTIONS);
     const dom = DomSnapshotSchema.parse(raw);
     const capture: PageCapture = {
       pageType: options.pageType,

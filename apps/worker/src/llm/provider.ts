@@ -97,6 +97,12 @@ export class MockProvider implements LlmProvider {
   readonly calls: Array<CompletionRequest<z.ZodObject>> = [];
   private readonly queue: unknown[] = [];
 
+  /**
+   * @param simulateUsage report synthetic token usage (1000 input + 1000 per image, 200 output)
+   *   so cost accounting can be tested. Off by default: LLM_PROVIDER=mock must never book cost.
+   */
+  constructor(private readonly simulateUsage = false) {}
+
   /** Queue raw outputs (validated against the request schema when consumed). */
   respondWith(...outputs: unknown[]): void {
     this.queue.push(...outputs);
@@ -111,7 +117,9 @@ export class MockProvider implements LlmProvider {
     return {
       output: parsed?.success ? parsed.data : null,
       rawText: parsed && !parsed.success ? JSON.stringify(next) : null,
-      usage: { inputTokens: 1000 + req.images.length * 1000, outputTokens: 200 },
+      usage: this.simulateUsage
+        ? { inputTokens: 1000 + req.images.length * 1000, outputTokens: 200 }
+        : { inputTokens: 0, outputTokens: 0 },
       model: req.model,
       latencyMs: 1,
     };
