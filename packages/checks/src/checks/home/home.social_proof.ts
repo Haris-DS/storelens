@@ -3,7 +3,7 @@ import { findRatingWidgets } from '../../lib/shopify.js';
 import { REVIEWS_RE } from '../../lib/text.js';
 
 const PRESS_RE =
-  /\b(as seen (in|on)|featured (in|on)|in the press|press|trusted by|loved by|join \d|[\d,.]+\+? (happy )?(customers|reviews|orders|shoppers)|rated [\d.]+|[\d.]+\/5|★|⭐)\b/i;
+  /(?:^|[^\w])(as seen (in|on)|featured (in|on)|in the press|press|trusted by|loved by|join \d|[\d,.]+\+? (happy )?(customers|reviews|orders|shoppers)|rated [\d.]+|[\d.]+\/5|★|⭐)(?=[^\w]|$)/i;
 const UGC_RE =
   /\b(instagram|#\w+|tag us|@\w{3,}|customer photos|community|our customers|real customers|testimonials?|what (our )?customers say)\b/i;
 

@@ -42,5 +42,10 @@ export function countPrices(text: string): number {
 export const COMPARE_AT_CLASS_RE =
   /compare|was-price|old-price|regular-price|price--on-sale|price__sale|original|strike|rrp|msrp/i;
 
-/** Class names that usually mark a sale/discount amount or badge. */
-export const SAVINGS_RE = /\b(save\s*[$€£]?\d|save\s*\d+%|-\s?\d+%|\d+%\s*off|you save)\b/i;
+/**
+ * Text that states a saving: "Save 20%", "Save $10", "-20%", "20% off", "You save …".
+ * Note: `%` is a non-word character, so a trailing `\b` would never match at end of string;
+ * use an explicit non-word/end lookahead instead.
+ */
+export const SAVINGS_RE =
+  /(?:^|[^\w])(save\s*[$€£]?\d+(?:[.,]\d+)?\s*%?|-\s?\d+\s*%|\d+\s*%\s*off|you save)(?=[^\w]|$)/i;

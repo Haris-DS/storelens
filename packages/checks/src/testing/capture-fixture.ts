@@ -141,7 +141,7 @@ export async function contextFor(
   html: string,
   pageType: PageType,
   options: Omit<CaptureFixtureOptions, 'pageType' | 'device'> & {
-    devices?: Device[];
+    devices?: readonly Device[];
     platform?: PlatformInfo;
     psi?: PsiBundle | null;
   } = {},
