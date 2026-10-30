@@ -1,0 +1,26 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { LeadStatusSchema } from '@storelens/shared';
+import { currentUser } from '@/lib/auth';
+import { db } from '@/lib/db';
+import { apiError, handle, parseBody } from '@/lib/request';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const Body = z.object({ status: LeadStatusSchema });
+
+/** PATCH /api/admin/leads/:id — update lead status (admin only). */
+export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  return handle(async () => {
+    const user = await currentUser();
+    if (!user || user.role !== 'admin') return apiError(404, 'NOT_FOUND', 'Not found.');
+    const { id } = await ctx.params;
+    const { status } = await parseBody(req, Body);
+    const lead = await db()
+      .lead.update({ where: { id }, data: { status } })
+      .catch(() => null);
+    if (!lead) return apiError(404, 'NOT_FOUND', 'Lead not found.');
+    return NextResponse.json({ ok: true, status: lead.status });
+  });
+}
