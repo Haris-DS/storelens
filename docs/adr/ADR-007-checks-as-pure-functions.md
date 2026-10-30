@@ -8,7 +8,7 @@ Checks need DOM structure and layout (above the fold, sticky elements, tap targe
 
 ## Decision
 
-- A single in-browser extractor script (`apps/worker/src/extractor`) runs via Playwright on each captured page and produces a `DomSnapshot`: serialized HTML, viewport, interesting elements with bounding boxes / visibility / sticky-ness / text / attributes / generated selectors, script hostnames, JSON-LD, meta tags, Shopify globals.
+- A single in-browser extractor script (`packages/checks/src/extractor`, owned by the checks package so the fixture harness and the worker run the identical code) runs via Playwright on each captured page and produces a `DomSnapshot`: serialized HTML, viewport, interesting elements with bounding boxes / visibility / sticky-ness / text / attributes / generated selectors, script hostnames, JSON-LD, meta tags, Shopify globals. It tags kept elements with `data-sl-idx` so cheerio queries over the HTML can be joined back to element geometry.
 - `PageCapture` = `DomSnapshot` + screenshots refs + console errors + resource weight. `CheckContext` = all page captures + platform info + PSI results.
 - Every check in `packages/checks` is `evaluate(ctx) => CheckResult` with no I/O. Checks never see Playwright.
 - Fixture tests run the real extractor in headless Chromium over `page.setContent(html)` so geometry-based checks are tested truthfully without network.

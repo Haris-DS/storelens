@@ -15,6 +15,7 @@ export const APP_CATEGORIES = [
   'countdown_urgency',
   'trust_badges',
   'gift_options',
+  'payments_bnpl',
   'analytics',
   'page_builder',
   'other',
