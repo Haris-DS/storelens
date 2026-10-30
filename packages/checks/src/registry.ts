@@ -1,4 +1,8 @@
 import type { CheckDefinition } from './define-check.js';
+import collectionBadges from './checks/collection/collection.badges.js';
+import collectionFiltersSort from './checks/collection/collection.filters_sort.js';
+import collectionPriceVisible from './checks/collection/collection.price_visible.js';
+import collectionQuickAdd from './checks/collection/collection.quick_add.js';
 import globalAnnouncementBar from './checks/global/global.announcement_bar.js';
 import globalBrokenConsole from './checks/global/global.broken_console.js';
 import globalCls from './checks/global/global.cls.js';
@@ -9,6 +13,10 @@ import globalPoliciesLinked from './checks/global/global.policies_linked.js';
 import globalReviewsApp from './checks/global/global.reviews_app.js';
 import globalSearchVisible from './checks/global/global.search_visible.js';
 import globalTapTargets from './checks/global/global.tap_targets.js';
+import homeBestsellers from './checks/home/home.bestsellers.js';
+import homePrimaryCta from './checks/home/home.primary_cta.js';
+import homeSocialProof from './checks/home/home.social_proof.js';
+import homeValuePropAboveFold from './checks/home/home.value_prop_above_fold.js';
 
 /**
  * Every check must be listed here (test/registry.test.ts asserts that every file under
@@ -26,6 +34,16 @@ export const ALL_CHECKS: readonly CheckDefinition[] = [
   globalReviewsApp,
   globalBrokenConsole,
   globalTapTargets,
+  // Homepage
+  homeValuePropAboveFold,
+  homePrimaryCta,
+  homeSocialProof,
+  homeBestsellers,
+  // Collection
+  collectionFiltersSort,
+  collectionPriceVisible,
+  collectionQuickAdd,
+  collectionBadges,
 ];
 
 export function getCheck(id: string): CheckDefinition | undefined {
