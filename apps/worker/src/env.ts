@@ -1,0 +1,104 @@
+import path from 'node:path';
+import { config as loadEnv } from 'dotenv';
+import { z } from 'zod';
+
+// Single .env at the repository root (also fine when absent: production uses real env vars).
+loadEnv({ path: path.resolve(import.meta.dirname, '../../../.env'), quiet: true });
+
+const booleanish = z
+  .enum(['true', 'false', '1', '0'])
+  .transform((v) => v === 'true' || v === '1')
+  .optional();
+
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
+    NEXT_PUBLIC_APP_URL: z.url().default('http://localhost:3000'),
+
+    DATABASE_URL: z.string().min(1),
+    DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+    REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+    /** Health endpoint port (Railway/Fly health checks). */
+    PORT: z.coerce.number().int().positive().default(8080),
+
+    LLM_PROVIDER: z.enum(['anthropic', 'mock']).default('anthropic'),
+    ANTHROPIC_API_KEY: z.string().optional(),
+    ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
+    ANTHROPIC_FAST_MODEL: z.string().default('claude-haiku-5-5'),
+    LLM_MAX_COST_CENTS_PER_AUDIT: z.coerce.number().min(0).default(10),
+
+    PAGESPEED_API_KEY: z.string().optional(),
+
+    STORAGE_DRIVER: z.enum(['s3', 'local']).default('s3'),
+    STORAGE_BUCKET_URL: z.string().optional(),
+    STORAGE_BUCKET: z.string().default('audit-assets'),
+    STORAGE_REGION: z.string().default('us-east-1'),
+    STORAGE_ACCESS_KEY: z.string().optional(),
+    STORAGE_SECRET_KEY: z.string().optional(),
+    STORAGE_PUBLIC_URL: z.string().optional(),
+    /** For STORAGE_DRIVER=local: directory to write files to. */
+    STORAGE_LOCAL_DIR: z.string().default('.storage'),
+
+    RESEND_API_KEY: z.string().optional(),
+    EMAIL_FROM: z.string().default('StoreLens <reports@example.com>'),
+    ADMIN_NOTIFY_EMAIL: z.string().optional(),
+
+    CRAWLER_USER_AGENT: z
+      .string()
+      .default('Mozilla/5.0 (compatible; StoreLensBot/1.0; +http://localhost:3000/bot)'),
+    /** Allow auditing private/loopback hosts — ONLY for local E2E against a fixture store. */
+    ALLOW_PRIVATE_TARGETS: booleanish,
+
+    SENTRY_DSN: z.string().optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.LLM_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ANTHROPIC_API_KEY'],
+        message: 'required when LLM_PROVIDER=anthropic',
+      });
+    }
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const key of [
+        'STORAGE_BUCKET_URL',
+        'STORAGE_ACCESS_KEY',
+        'STORAGE_SECRET_KEY',
+        'STORAGE_PUBLIC_URL',
+      ] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'required when STORAGE_DRIVER=s3' });
+      }
+    }
+    if (env.NODE_ENV === 'production' && env.ALLOW_PRIVATE_TARGETS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ALLOW_PRIVATE_TARGETS'],
+        message: 'must not be enabled in production',
+      });
+    }
+  });
+
+export type Env = z.infer<typeof EnvSchema>;
+
+let cached: Env | undefined;
+
+/** Validated environment. Throws a readable error listing every missing/invalid variable. */
+export function getEnv(): Env {
+  if (cached) return cached;
+  const parsed = EnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid worker environment:\n${lines.join('\n')}`);
+  }
+  cached = parsed.data;
+  return cached;
+}
+
+/** Test helper: reset the cache after mutating process.env. */
+export function resetEnvCache(): void {
+  cached = undefined;
+}
