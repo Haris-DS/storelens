@@ -14,14 +14,17 @@ export function POST(req: Request): Promise<Response> {
     const input = await parseBody(req, CreateAuditInputSchema);
     const user = await currentUser();
 
-    const captcha = await verifyTurnstile(input.turnstileToken, clientIp(req));
-    if (!captcha.ok)
-      throw new ApiError(
-        400,
-        'CAPTCHA_FAILED',
-        'Please complete the verification and try again.',
-        captcha.reason,
-      );
+    // Signed-in users are accountable by account; anonymous requests must pass Turnstile.
+    if (!user) {
+      const captcha = await verifyTurnstile(input.turnstileToken, clientIp(req));
+      if (!captcha.ok)
+        throw new ApiError(
+          400,
+          'CAPTCHA_FAILED',
+          'Please complete the verification and try again.',
+          captcha.reason,
+        );
+    }
 
     const result = await createAudit({
       url: input.url,
