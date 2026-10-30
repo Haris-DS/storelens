@@ -1,6 +1,6 @@
 # Phase 2 Plan & Product Roadmap — From diagnosis to measurable sales growth
 
-Status: **proposed 2026-10-31 — awaiting owner approval.** Per PRD §0 nothing below is built until you approve the plan (and say "start Phase 2"). Decisions I need from you are collected in §9.
+Status: **approved 2026-10-31 (owner decisions recorded in §9); Release 2.0 in progress.** Approved order: Release 2.0 (URL-only advanced features) first, Shopify app after. Approved 2.0 scope: the §5 list **plus A5 vertical check packs and A6 competitor benchmark**. Pricing: stay free, monetise through agency leads — no billing code in Phase 2. Visitor sign-in (Google/Resend): deferred; the owner signs in through the admin link for now, so B5 ships schedules, history and the in-app "what changed" diff first and the email digest/alerts turn on when an email provider exists.
 
 ---
 
@@ -130,12 +130,12 @@ Low scores for C and D do not mean low value — they are the moat — but they 
 
 ## 5. Recommended release plan
 
-| Release                         | Content                                                    | Calendar (1 engineer) | External gates                                                    |
-| ------------------------------- | ---------------------------------------------------------- | --------------------- | ----------------------------------------------------------------- |
-| **2.0 Advanced URL audit**      | B1 B3 B4 A2 A1 A4 B2 B5 A3 B7                              | ~5 weeks              | Email provider or Google sign-in (B5, accounts); always-on worker |
-| **2.1 Shopify app + real data** | C1 C2 C3 C5 C6 (+ C4 decision), A5 A6 A7 A8 B6 in parallel | ~7 weeks              | Partner account, scopes/protected data approval, App Store review |
-| **3.0 Fix & test**              | D1 D2 D3                                                   | ~9 weeks              | App Store review of the extension; pixel privacy settings         |
-| **4.0 Agency**                  | E1–E5                                                      | ~5 weeks              | Payment provider for agency plans                                 |
+| Release                         | Content                                               | Calendar (1 engineer) | External gates                                                    |
+| ------------------------------- | ----------------------------------------------------- | --------------------- | ----------------------------------------------------------------- |
+| **2.0 Advanced URL audit**      | B1 B3 B4 A2 A1 A4 B2 B5 A3 B7 + A5 A6 (owner request) | ~6 weeks              | Email provider or Google sign-in (B5 digests); always-on worker   |
+| **2.1 Shopify app + real data** | C1 C2 C3 C5 C6 (+ C4 decision), A7 A8 B6 in parallel  | ~7 weeks              | Partner account, scopes/protected data approval, App Store review |
+| **3.0 Fix & test**              | D1 D2 D3                                              | ~9 weeks              | App Store review of the extension; pixel privacy settings         |
+| **4.0 Agency**                  | E1–E5                                                 | ~5 weeks              | Payment provider for agency plans                                 |
 
 Each release ends deployable; features ship behind flags as they land (`FEATURE_*` env) so the live site is never blocked on a whole release.
 
@@ -194,10 +194,14 @@ Each release ends deployable; features ship behind flags as they land (`FEATURE_
 | 5   | `feat/design-review`         | A1 vision step + crops + report cards                                                 | 5 d  |
 | 6   | `feat/app-bloat`             | A4 step + card                                                                        | 3 d  |
 | 7   | `feat/experiment-backlog`    | B2 stats + planner + tab + CSV                                                        | 4 d  |
-| 8   | `feat/schedules-history`     | B5 schedule job, diff, history chart, digest/alert emails                             | 5 d  |
+| 8   | `feat/schedules-history`     | B5 schedule job, diff, history chart; digest/alert emails behind the email flag       | 5 d  |
 | 9   | `feat/deep-audit`            | A3 queue + job + UI                                                                   | 4 d  |
-| 10  | `feat/admin-kpis`            | B7                                                                                    | 2 d  |
-| 11  | `docs/phase2-wrap`           | README, DEPLOY, ADRs (-014 insights model, -015 revenue estimation policy), catalog   | 1 d  |
+| 10  | `feat/vertical-packs`        | A5 vertical detection + check packs with fixtures                                     | 4 d  |
+| 11  | `feat/competitor-benchmark`  | A6 competitor audits + comparison view                                                | 3 d  |
+| 12  | `feat/admin-kpis`            | B7                                                                                    | 2 d  |
+| 13  | `docs/phase2-wrap`           | README, DEPLOY, ADRs (-014 insights model, -015 revenue estimation policy), catalog   | 1 d  |
+
+Branch names carry the repository's configured `cursor/` prefix (e.g. `cursor/feat-phase2-schema`); each lands through a GitHub PR (ADR-011).
 
 ### 6.7 Environment additions
 
@@ -222,14 +226,16 @@ Each release ends deployable; features ship behind flags as they land (`FEATURE_
 | Shopify review (2.1, 3.0): scopes, protected data, performance budget of blocks  | Minimal scopes, aggregate-only storage, Lighthouse budget per block, privacy policy updated before submission     |
 | Free-tier limits (Supabase pause after 7 idle days, Upstash 500k commands/month) | Schedules keep the project active; move to paid tiers when revenue justifies it (ADR-013)                         |
 
-## 9. Decisions I need from you
+## 9. Owner decisions
 
-1. **Approve the release order** (2.0 URL-only features first, then the Shopify app) — or start the Shopify app first.
-2. **Approve the 2.0 scope** as listed in §5 (any feature to add/remove?).
-3. **Sign-in for visitors**: Google OAuth now (you create the Google Cloud OAuth client; I configure Supabase) and/or Resend SMTP (needs a domain you own).
-4. **Pricing model**: free teaser + Pro subscription on the public site, app-only billing, or stay free and monetise via agency leads only. This decides whether billing lands in 2.0 or 2.1.
-5. **Shopify Partner account**: who owns it, and consent to request `read_orders` + protected customer data (+ `read_all_orders` for 90 days) when 2.1 starts.
-6. **Always-on worker**: GitHub Actions option (card-free) or a small paid container plan.
+| #   | Decision                | Outcome (2026-10-31)                                                                                                                    |
+| --- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Release order           | **Release 2.0 (URL-only) first**, Shopify app after.                                                                                    |
+| 2   | Release 2.0 scope       | **Approved as listed plus A5 vertical check packs and A6 competitor benchmark.**                                                        |
+| 3   | Visitor sign-in         | **Deferred.** Owner uses the admin sign-in link; Google OAuth / Resend SMTP when needed (B5 emails stay behind a flag until then).      |
+| 4   | Pricing                 | **Free; monetise through agency leads.** No billing code in Phase 2.                                                                    |
+| 5   | Shopify Partner account | Open — needed before Release 2.1 (owner, scopes `read_orders` + protected customer data, `read_all_orders` for 90 days).                |
+| 6   | Always-on worker        | Open — the worker runs on the owner's Mac; GitHub Actions runner or a small paid container plan before schedules (B5) can be relied on. |
 
 ## 10. Acceptance criteria — Release 2.0
 
