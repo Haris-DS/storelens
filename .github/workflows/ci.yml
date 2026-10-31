@@ -140,8 +140,8 @@ jobs:
         run: pnpm --filter @storelens/web exec playwright install --with-deps chromium
       - name: Migrate
         run: pnpm --filter @storelens/db db:deploy
-      - name: Build web
-        run: pnpm --filter @storelens/web build
+      - name: Build web (generates the Prisma client first via turbo)
+        run: pnpm turbo run build --filter=@storelens/web...
       - name: Start fixture store + storage server
         run: nohup pnpm --filter @storelens/web exec tsx e2e/stack.ts > e2e-stack.log 2>&1 &
       - name: Start worker

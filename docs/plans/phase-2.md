@@ -201,6 +201,8 @@ Each release ends deployable; features ship behind flags as they land (`FEATURE_
 | 12  | `feat/admin-kpis`            | B7                                                                                    | 2 d  |
 | 13  | `docs/phase2-wrap`           | README, DEPLOY, ADRs (-014 insights model, -015 revenue estimation policy), catalog   | 1 d  |
 
+Deviations so far: `Finding.estimatedRevenueImpact` (already in the Phase 1 schema) is kept for the Shopify-data phase; Release 2.0 computes estimates at report time from the current metrics instead of persisting them, so changing the inputs never requires a re-run. Estimates are visible to the owner and admins only (ADR-015 §6); a share-link/PDF opt-in is a follow-up. Deep-audit product rows live in a dedicated `ProductAuditRow` table rather than `AuditPage` (whose unique key is one page per type and device).
+
 Branch names carry the repository's configured `cursor/` prefix (e.g. `cursor/feat-phase2-schema`); each lands through a GitHub PR (ADR-011).
 
 ### 6.7 Environment additions

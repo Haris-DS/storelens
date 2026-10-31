@@ -1,12 +1,18 @@
 import { AlertTriangle, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { CHECK_CATEGORY_LABELS, type CheckCategory, type FindingView } from '@storelens/shared';
+import {
+  CHECK_CATEGORY_LABELS,
+  formatMoneyRange,
+  type CheckCategory,
+  type FindingView,
+} from '@storelens/shared';
 import { Badge, Card, CardContent, CategoryBars, FindingCard, ScoreRing } from '@storelens/ui';
 import type { ReportData } from '@/lib/report';
 import { EmailGate } from './email-gate';
 import { FindingActions } from './finding-actions';
 import { LeadForm } from './lead-form';
 import { ReportToolbar } from './report-toolbar';
+import { StoreMetricsForm } from './store-metrics-form';
 
 interface Props {
   data: ReportData;
@@ -118,6 +124,8 @@ export function ReportView({ data, print = false }: Props) {
         </>
       ) : (
         <>
+          <RevenueSection data={data} print={print} canEdit={canTrack} />
+
           {data.quickWins.length > 0 ? (
             <Section title="Top quick wins" subtitle="High impact, low effort — start here.">
               {data.quickWins.map((f) => card(f, data.quickWins.length <= 2))}
@@ -219,6 +227,120 @@ export function ReportView({ data, print = false }: Props) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Phase 2 (B1): "Where the money is". With store metrics: total addressable range, the top
+ * findings by estimated value and the metrics form to adjust inputs. Without metrics: the form
+ * only — no numbers are shown until the merchant provides them.
+ */
+function RevenueSection({
+  data,
+  print,
+  canEdit,
+}: {
+  data: ReportData;
+  print: boolean;
+  canEdit: boolean;
+}) {
+  const { metrics, revenue, store } = data;
+  if (!metrics || !revenue) {
+    if (!canEdit) return null;
+    return (
+      <Section
+        title="What are these problems costing you?"
+        subtitle="Add three numbers from Shopify Analytics and every finding gets an estimated monthly revenue range, with the study it is based on."
+      >
+        <Card>
+          <CardContent className="p-5">
+            <StoreMetricsForm storeId={store.id} initial={null} />
+          </CardContent>
+        </Card>
+      </Section>
+    );
+  }
+  const total = formatMoneyRange(
+    revenue.total.lowMonthly,
+    revenue.total.highMonthly,
+    revenue.currency,
+  );
+  return (
+    <Section
+      title="Where the money is"
+      subtitle={`Estimated monthly revenue at stake across ${revenue.estimatedCount} finding${revenue.estimatedCount === 1 ? '' : 's'} with a published uplift range${revenue.unestimatedCount ? ` (${revenue.unestimatedCount} more have no estimate yet)` : ''}.`}
+    >
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Total addressable, per month
+              </div>
+              <div className="mt-1 text-3xl font-semibold tabular-nums" data-testid="revenue-total">
+                ≈ {total}
+              </div>
+              <p className="mt-1 max-w-xl text-xs text-muted-foreground">
+                A ceiling, not a forecast: fixes overlap and the ranges come from published studies,
+                not from your store. Baseline {metrics.monthlySessions.toLocaleString('en-US')}{' '}
+                sessions × {(metrics.conversionRate * 100).toFixed(2)}% × {metrics.currency}{' '}
+                {metrics.aov}.
+              </p>
+            </div>
+            {canEdit && !print ? (
+              <details className="w-full">
+                <summary className="cursor-pointer text-sm font-medium underline underline-offset-2">
+                  Edit your numbers
+                </summary>
+                <div className="mt-3">
+                  <StoreMetricsForm
+                    storeId={store.id}
+                    initial={{
+                      monthlySessions: metrics.monthlySessions,
+                      conversionRate: metrics.conversionRate,
+                      aov: metrics.aov,
+                      currency: metrics.currency,
+                    }}
+                  />
+                </div>
+              </details>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+      {revenue.top.length > 0 ? (
+        <ol className="space-y-2">
+          {revenue.top.map((f, i) => (
+            <li key={f.id}>
+              <a
+                href={`#f-${f.checkId.replace('.', '-')}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm hover:bg-muted"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{i + 1}.</span>
+                  <span className="truncate font-medium">{f.personalizedTitle ?? f.title}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  ≈{' '}
+                  {f.revenue
+                    ? formatMoneyRange(
+                        f.revenue.lowMonthly,
+                        f.revenue.highMonthly,
+                        f.revenue.currency,
+                      )
+                    : '—'}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          None of the open findings has a published uplift range yet, so no revenue estimate is
+          shown.
+        </p>
+      )}
+    </Section>
   );
 }
 

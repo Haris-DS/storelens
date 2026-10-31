@@ -24,6 +24,7 @@ export {
   EvidenceList,
   FindingCard,
   FixSteps,
+  RevenueEstimateBadge,
   StatusBadge,
 } from './finding-card';
 export type { FindingCardProps } from './finding-card';

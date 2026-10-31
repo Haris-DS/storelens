@@ -1,4 +1,5 @@
 import type { CheckDefinition } from './define-check';
+import { withUplift } from './lib/uplift';
 import aovFreeShippingThreshold from './checks/aov/aov.free_shipping_threshold';
 import aovGiftOptions from './checks/aov/aov.gift_options';
 import aovPostPurchaseUpsell from './checks/aov/aov.post_purchase_upsell';
@@ -45,7 +46,7 @@ import pdpVariantUx from './checks/pdp/pdp.variant_ux';
  * Every check must be listed here (test/registry.test.ts asserts that every file under
  * src/checks is registered). Order determines report order within a category.
  */
-export const ALL_CHECKS: readonly CheckDefinition[] = [
+const REGISTERED: readonly CheckDefinition[] = [
   // Global / Speed / Trust
   globalLcpMobile,
   globalCls,
@@ -94,6 +95,9 @@ export const ALL_CHECKS: readonly CheckDefinition[] = [
   aovPostPurchaseUpsell,
   aovGiftOptions,
 ];
+
+/** Registered checks with their sourced uplift ranges attached (Phase 2, B1 — see lib/uplift.ts). */
+export const ALL_CHECKS: readonly CheckDefinition[] = REGISTERED.map(withUplift);
 
 export function getCheck(id: string): CheckDefinition | undefined {
   return ALL_CHECKS.find((c) => c.id === id);

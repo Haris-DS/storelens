@@ -4,12 +4,17 @@ import {
   CHECK_CATEGORIES,
   EvidenceSchema,
   FixGuideSchema,
+  UpliftRangeSchema,
+  estimateFindingRevenue,
   selectAovOpportunities,
   selectQuickWins,
+  totalRevenueRange,
   type CategoryScores,
   type CheckCategory,
   type FindingView,
+  type MetricsSource,
   type Platform,
+  type RevenueEstimate,
 } from '@storelens/shared';
 import { z } from 'zod';
 
@@ -31,7 +36,13 @@ export interface ReportData {
     pdfUrl: string | null;
     userId: string | null;
   };
-  store: { url: string; domain: string; platform: Platform; themeName: string | null };
+  store: {
+    id: string;
+    url: string;
+    domain: string;
+    platform: Platform;
+    themeName: string | null;
+  };
   categoryScores: CategoryScores | null;
   findings: FindingView[];
   quickWins: FindingView[];
@@ -42,6 +53,30 @@ export interface ReportData {
   /** Teaser mode: scores + top findings free; the rest behind the email gate. */
   gated: boolean;
   hiddenCount: number;
+  /** Phase 2 (B1): the store's traffic & sales inputs, when the merchant has entered them. */
+  metrics: StoreMetricsView | null;
+  /** Phase 2 (B1): revenue summary; null until metrics exist. */
+  revenue: RevenueSummary | null;
+}
+
+export interface StoreMetricsView {
+  monthlySessions: number;
+  conversionRate: number;
+  aov: number;
+  currency: string;
+  source: MetricsSource;
+  updatedAt: Date;
+}
+
+export interface RevenueSummary {
+  currency: string;
+  /** Actionable findings that have an estimate. */
+  estimatedCount: number;
+  /** Actionable findings without a sourced uplift range (shown as "no estimate"). */
+  unestimatedCount: number;
+  total: { lowMonthly: number; highMonthly: number };
+  /** Top findings by estimated value (high end), for the "where the money is" section. */
+  top: FindingView[];
 }
 
 /** The subset of the Prisma Audit (+store, +findings) rows the assembler needs. */
@@ -57,7 +92,14 @@ export interface AuditRowLike {
   pdfUrl: string | null;
   userId: string | null;
   categoryScores: unknown;
-  store: { url: string; domain: string; platform: Platform; themeName: string | null };
+  store: {
+    id: string;
+    url: string;
+    domain: string;
+    platform: Platform;
+    themeName: string | null;
+    metrics?: StoreMetricsView | null;
+  };
   findings: FindingRowLike[];
 }
 
@@ -81,6 +123,8 @@ export interface FindingRowLike {
   fixGuide: unknown;
   isAov: boolean;
   progress?: Array<{ state: FindingView['progress'] }>;
+  /** Uplift range from the check registry and the admin override (Phase 2, B1). */
+  check?: { uplift: unknown; upliftOverride: unknown } | null;
 }
 
 const EvidenceArraySchema = z.array(EvidenceSchema);
@@ -93,7 +137,24 @@ const FALLBACK_GUIDE = {
   measure: '',
 };
 
-export function toFindingView(row: FindingRowLike): FindingView {
+/**
+ * Revenue estimate for one finding: admin override wins over the code range; nothing without
+ * metrics or a sourced range; pass/not_detectable findings never carry a number.
+ */
+export function revenueForFinding(
+  row: Pick<FindingRowLike, 'status' | 'check'>,
+  metrics: StoreMetricsView | null | undefined,
+): RevenueEstimate | null {
+  if (!metrics || !row.check) return null;
+  if (row.status !== 'fail' && row.status !== 'warning') return null;
+  const range =
+    UpliftRangeSchema.safeParse(row.check.upliftOverride).data ??
+    UpliftRangeSchema.safeParse(row.check.uplift).data;
+  if (!range) return null;
+  return estimateFindingRevenue({ metrics, uplift: range });
+}
+
+export function toFindingView(row: FindingRowLike, metrics?: StoreMetricsView | null): FindingView {
   return {
     id: row.id,
     checkId: row.checkId,
@@ -114,6 +175,25 @@ export function toFindingView(row: FindingRowLike): FindingView {
     fixGuide: parseJsonColumnOr(FixGuideSchema, row.fixGuide, FALLBACK_GUIDE),
     isAov: row.isAov,
     progress: row.progress?.[0]?.state ?? null,
+    revenue: revenueForFinding(row, metrics),
+  };
+}
+
+function summarizeRevenue(
+  findings: FindingView[],
+  metrics: StoreMetricsView | null | undefined,
+): RevenueSummary | null {
+  if (!metrics) return null;
+  const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
+  const estimated = actionable.filter(
+    (f): f is FindingView & { revenue: RevenueEstimate } => f.revenue != null,
+  );
+  return {
+    currency: metrics.currency,
+    estimatedCount: estimated.length,
+    unestimatedCount: actionable.length - estimated.length,
+    total: totalRevenueRange(estimated.map((f) => f.revenue)),
+    top: [...estimated].sort((a, b) => b.revenue.highMonthly - a.revenue.highMonthly).slice(0, 5),
   };
 }
 
@@ -122,8 +202,12 @@ export function buildReportData(
   audit: AuditRowLike,
   viewer: Exclude<ViewerRole, 'none'>,
 ): ReportData {
+  // Store metrics (sessions, conversion rate, AOV) are business data the merchant entered:
+  // only the owner and admins see them and the estimates derived from them. Share links and
+  // the PDF render without revenue numbers until an explicit opt-in exists (phase-2.md §6.4).
+  const metrics = viewer === 'owner' || viewer === 'admin' ? (audit.store.metrics ?? null) : null;
   const findings = audit.findings
-    .map(toFindingView)
+    .map((row) => toFindingView(row, metrics))
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
   const gated = viewer === 'creator';
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
@@ -152,7 +236,13 @@ export function buildReportData(
       pdfUrl: audit.pdfUrl,
       userId: audit.userId,
     },
-    store: audit.store,
+    store: {
+      id: audit.store.id,
+      url: audit.store.url,
+      domain: audit.store.domain,
+      platform: audit.store.platform,
+      themeName: audit.store.themeName,
+    },
     categoryScores: parseJsonColumnOr(CategoryScoresSchema, audit.categoryScores, null),
     findings: visible,
     quickWins: gated ? [] : selectQuickWins(findings, 5),
@@ -162,5 +252,7 @@ export function buildReportData(
     viewer,
     gated,
     hiddenCount: gated ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
+    metrics,
+    revenue: summarizeRevenue(findings, metrics),
   };
 }
