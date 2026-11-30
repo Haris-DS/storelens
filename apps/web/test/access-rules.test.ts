@@ -8,7 +8,7 @@ vi.mock('@/lib/queue', () => ({ enqueueAudit: async () => null }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const { decideStoreOwnership } = await import('@/lib/access');
-const { decideCacheReuse } = await import('@/lib/audits');
+const { decideCacheReuse, pickCachedAudit } = await import('@/lib/audits');
 
 const facts = (over: Partial<Parameters<typeof decideStoreOwnership>[0]> = {}) => ({
   storeExists: true,
@@ -74,5 +74,24 @@ describe('decideCacheReuse (never hand out an audit the requester cannot open)',
     expect(
       decideCacheReuse({ userId: null, claimTokenHash: null }, { userId: 'u1', holdsClaim: false }),
     ).toBe('assign');
+  });
+});
+
+describe('pickCachedAudit (the newest audit may belong to someone else)', () => {
+  const mine = { id: 'mine', userId: null, claimTokenHash: 'h1', holdsClaim: true };
+  const theirs = { id: 'theirs', userId: null, claimTokenHash: 'h2', holdsClaim: false };
+  const free = { id: 'free', userId: null, claimTokenHash: null, holdsClaim: false };
+
+  it('prefers an audit the requester can already open over a newer foreign one', () => {
+    const pick = pickCachedAudit([theirs, mine], null);
+    expect(pick?.audit.id).toBe('mine');
+    expect(pick?.decision).toBe('reuse');
+  });
+
+  it('falls back to the newest claimable audit, else nothing', () => {
+    expect(pickCachedAudit([theirs, free], null)?.audit.id).toBe('free');
+    expect(pickCachedAudit([theirs, free], null)?.decision).toBe('claim');
+    expect(pickCachedAudit([theirs], null)).toBeNull();
+    expect(pickCachedAudit([], 'u1')).toBeNull();
   });
 });

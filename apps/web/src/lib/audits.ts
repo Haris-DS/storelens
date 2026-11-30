@@ -59,12 +59,33 @@ export function decideCacheReuse(
   return requester.userId ? 'assign' : 'claim';
 }
 
+type CachedAudit = { id: string; userId: string | null; claimTokenHash: string | null };
+
+/**
+ * Pick the cached audit to hand out from the recent candidates (newest first): one the
+ * requester can already open wins over a newer one belonging to someone else; otherwise the
+ * newest unowned, unclaimed one. Pure (exported for tests).
+ */
+export function pickCachedAudit<T extends CachedAudit>(
+  candidates: Array<T & { holdsClaim: boolean }>,
+  userId: string | null,
+): { audit: T; decision: CacheReuse } | null {
+  const decided = candidates.map((c) => ({
+    audit: c as T,
+    decision: decideCacheReuse(c, { userId, holdsClaim: c.holdsClaim }),
+  }));
+  return (
+    decided.find((d) => d.decision === 'reuse') ??
+    decided.find((d) => d.decision === 'claim' || d.decision === 'assign') ??
+    null
+  );
+}
+
 async function tryReuseCachedAudit(
-  cached: { id: string; userId: string | null; claimTokenHash: string | null },
+  cached: CachedAudit,
+  decision: CacheReuse,
   userId: string | null,
 ): Promise<boolean> {
-  const holdsClaim = await hasValidClaim(cached.id, cached.claimTokenHash);
-  const decision = decideCacheReuse(cached, { userId, holdsClaim });
   if (decision === 'reuse') return true;
   if (decision === 'skip') return false;
   // Conditional updates: if another request claimed it in between, fall through to a new audit.
@@ -105,7 +126,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
     const now = Date.now();
-    const cached = await prisma.audit.findFirst({
+    const recent = await prisma.audit.findMany({
       where: {
         store: { domain: normalized.domain },
         createdAt: { gte: new Date(now - AUDIT_CACHE_TTL_MS) },
@@ -118,10 +139,16 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
         ],
       },
       orderBy: { createdAt: 'desc' },
+      // A popular store may be audited by several visitors a day; look past the newest one.
+      take: 10,
       select: { id: true, claimTokenHash: true, userId: true },
     });
-    if (cached && (await tryReuseCachedAudit(cached, params.userId))) {
-      return { auditId: cached.id, cached: true };
+    const withClaims = await Promise.all(
+      recent.map(async (a) => ({ ...a, holdsClaim: await hasValidClaim(a.id, a.claimTokenHash) })),
+    );
+    const pick = pickCachedAudit(withClaims, params.userId);
+    if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
+      return { auditId: pick.audit.id, cached: true };
     }
   }
 
