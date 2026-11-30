@@ -71,6 +71,18 @@ export function ReportToolbar({ data }: { data: ReportData }) {
           {copied ? 'Link copied' : 'Copy share link'}
         </Button>
       ) : null}
+      {unlocked && token ? (
+        // Instant PDF: opens the print layout and the browser's "Save as PDF" dialog. Works
+        // even when the background worker (which renders hosted PDFs) is offline.
+        <a
+          href={`/r/${token}/print?download=1`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          <FileDown className="h-4 w-4" /> Download PDF report
+        </a>
+      ) : null}
       {unlocked && pdfState === 'ready' && pdfUrl ? (
         <a
           href={pdfUrl}
@@ -78,7 +90,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
           rel="noopener"
           className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted"
         >
-          <FileDown className="h-4 w-4" /> Download PDF
+          <FileDown className="h-4 w-4" /> Hosted PDF
         </a>
       ) : canManage ? (
         // Only owners/admins may request a render (the API enforces the same rule); share-link
@@ -93,7 +105,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
             ? 'Preparing PDF…'
             : pdfState === 'failed'
               ? 'PDF failed — retry'
-              : 'Export PDF'}
+              : 'Create hosted PDF'}
         </Button>
       ) : null}
       {canManage ? (

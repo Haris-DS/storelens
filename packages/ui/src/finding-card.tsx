@@ -100,7 +100,8 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
           {notes.map((e, i) => (
             <li key={i} className="flex gap-2">
               <span aria-hidden="true">•</span>
-              <span>
+              {/* Evidence often quotes long URLs/console messages: let them wrap anywhere. */}
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {e.note}
                 {e.metric ? (
                   <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
