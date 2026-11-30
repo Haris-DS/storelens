@@ -111,6 +111,8 @@ export type PlanUpdate = z.infer<typeof PlanUpdateSchema>;
 /** Admin input when changing a user's account/subscription. */
 export const AdminUserUpdateSchema = z.object({
   status: z.enum(USER_STATUSES).optional(),
+  /** Super admins only: appoint or remove staff admins (super admins are set by env). */
+  role: z.enum(['user', 'admin']).optional(),
   subscription: z
     .object({
       planId: z.enum(PLAN_IDS),

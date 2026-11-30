@@ -9,6 +9,7 @@ import {
   ShoppingCart,
   XCircle,
   Zap,
+  Lock,
 } from 'lucide-react';
 import { scoreVerdict, type Lens, type SignalCheck, type SiteSignals } from '@storelens/analytics';
 import { Badge, ScoreBar, ScoreDial, cn, scoreColor } from '@storelens/ui';
@@ -97,10 +98,13 @@ export function ReportHero({
   print,
   toolbar,
   banner,
+  compact = false,
 }: {
   domain: string;
   meta: ReactNode;
   score: number | null;
+  /** Free report: only the overall score and lens cards (no issue counters). */
+  compact?: boolean;
   strategy: CroStrategy;
   lenses: Lens[];
   summary: ReportSummary;
@@ -109,7 +113,7 @@ export function ReportHero({
   banner?: ReactNode;
 }) {
   const verdict = scoreVerdict(strategy.verdict === 'unknown' ? null : score);
-  const scored = lenses.filter((l) => l.score != null);
+  const scored = lenses.filter((l) => l.score != null && !l.locked);
   const weakest = [...scored].sort((a, b) => (a.score ?? 0) - (b.score ?? 0))[0];
   return (
     <section id="overview" className="scroll-mt-24 space-y-4" aria-label="Audit overview">
@@ -167,33 +171,53 @@ export function ReportHero({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Counter label="Issues found" value={summary.totalIssues} />
-        <Counter
-          label="Critical"
-          value={summary.critical}
-          tone={summary.critical ? 'bad' : 'good'}
-        />
-        <Counter label="High priority" value={summary.high} tone={summary.high ? 'warn' : 'good'} />
-        <Counter label="Medium" value={summary.medium} />
-        <Counter
-          label="Quick wins"
-          value={summary.quickWins}
-          tone="accent"
-          hint="High impact, low effort"
-        />
-        <Counter
-          label="Conversion opportunities"
-          value={summary.conversionOpportunities}
-          tone="accent"
-          hint="Critical/high on the purchase path"
-        />
-      </div>
+      {compact ? null : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <Counter label="Issues found" value={summary.totalIssues} />
+          <Counter
+            label="Critical"
+            value={summary.critical}
+            tone={summary.critical ? 'bad' : 'good'}
+          />
+          <Counter
+            label="High priority"
+            value={summary.high}
+            tone={summary.high ? 'warn' : 'good'}
+          />
+          <Counter label="Medium" value={summary.medium} />
+          <Counter
+            label="Quick wins"
+            value={summary.quickWins}
+            tone="accent"
+            hint="High impact, low effort"
+          />
+          <Counter
+            label="Conversion opportunities"
+            value={summary.conversionOpportunities}
+            tone="accent"
+            hint="Critical/high on the purchase path"
+          />
+        </div>
+      )}
     </section>
   );
 }
 
 function LensCard({ lens }: { lens: Lens }) {
+  if (lens.locked)
+    return (
+      <Panel className="flex flex-col justify-between border-dashed p-4">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          {lens.short}
+        </span>
+        <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+          <Lock className="h-4 w-4 text-primary" aria-hidden /> Paid plans
+        </div>
+        <a href="/pricing" className="mt-2 text-xs font-medium text-primary hover:underline">
+          Unlock score →
+        </a>
+      </Panel>
+    );
   const v = scoreVerdict(lens.score);
   return (
     <Panel className="p-4 transition-colors hover:border-foreground/20">

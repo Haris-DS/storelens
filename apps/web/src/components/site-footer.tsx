@@ -10,6 +10,7 @@ const COLUMNS = [
       ['/demo', 'Live demo'],
       ['/#lenses', 'Features'],
       ['/pricing', 'Pricing'],
+      ['/tools/shopify-theme-detector', 'Shopify theme detector'],
       ['/#services', 'Roadmap'],
     ],
   },

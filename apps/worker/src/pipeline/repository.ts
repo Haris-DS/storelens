@@ -121,7 +121,13 @@ export class PrismaAuditRepository implements AuditRepository {
         data: {
           platform: platform.platform,
           shopifyShopDomain: platform.shopify?.shopDomain ?? null,
-          themeName: platform.shopify?.themeName ?? null,
+          // The real theme (schema name + version, e.g. "Dawn 15.0.0"), not the merchant's
+          // label ("Copy of Dawn – live"); fall back to the label for pre-2.0 themes.
+          themeName: platform.shopify?.themeSchemaName
+            ? [platform.shopify.themeSchemaName, platform.shopify.themeSchemaVersion]
+                .filter(Boolean)
+                .join(' ')
+            : (platform.shopify?.themeName ?? null),
           detectedApps: toJsonValue(platform.detectedApps),
           currency,
         },

@@ -8,12 +8,12 @@ const NAV = [
   { href: '/demo', label: 'Live demo' },
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/#lenses', label: 'Features' },
-  { href: '/#trust', label: 'Why trust us' },
+  { href: '/tools/shopify-theme-detector', label: 'Theme detector' },
   { href: '/pricing', label: 'Pricing' },
 ];
 
 const navLink =
-  'rounded-full px-3.5 py-2 text-[15px] font-semibold tracking-wide text-muted-foreground transition-colors hover:text-foreground font-heading';
+  'whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground';
 
 /**
  * Static header shell. The account area (Sign in / Sign up vs the signed-in menu) is resolved
@@ -25,7 +25,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-6">
           <Brand />
-          <nav className="hidden items-center lg:flex" aria-label="Main">
+          <nav className="hidden items-center xl:flex" aria-label="Main">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className={navLink}>
                 {n.label}
@@ -42,7 +42,7 @@ export function SiteHeader() {
           >
             Run free audit
           </Link>
-          <details className="group relative lg:hidden">
+          <details className="group relative xl:hidden">
             <summary
               className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
               aria-label="Menu"

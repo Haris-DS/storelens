@@ -1,7 +1,8 @@
 import 'server-only';
+import { isStaff } from '@storelens/shared';
 import { isStoreOwner } from './access';
 import { currentUser } from './auth';
-import { featuresForOwner } from './billing';
+import { ownerAccess } from './billing';
 import { hasValidClaim } from './claim';
 import { db } from './db';
 import { buildReportData, type ReportData, type ViewerRole } from './report-data';
@@ -13,7 +14,7 @@ async function resolveViewer(
   viaShareToken: boolean,
 ): Promise<ViewerRole> {
   const user = await currentUser();
-  if (user?.role === 'admin') return 'admin';
+  if (isStaff(user?.role)) return 'admin';
   if (user && audit.userId === user.id) return 'owner';
   if (viaShareToken) return 'share';
   if (!audit.userId && (await hasValidClaim(audit.id, audit.claimTokenHash))) return 'creator';
@@ -49,6 +50,6 @@ export async function loadReport(
   const viewer = await resolveViewer(audit, 'shareToken' in params);
   if (viewer === 'none') return null;
   const storeOwner = viewer === 'owner' ? await isStoreOwner(audit.storeId) : false;
-  const features = await featuresForOwner(audit.userId);
-  return buildReportData(audit, viewer, { storeOwner, features });
+  const { features, paid } = await ownerAccess(audit.userId);
+  return buildReportData(audit, viewer, { storeOwner, features, paid });
 }

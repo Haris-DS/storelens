@@ -1,3 +1,4 @@
+import { isStaff } from '@storelens/shared';
 import type { Metadata } from 'next';
 import { AppShell } from '@/components/app-shell';
 import { PasswordForm } from '@/components/account/password-form';
@@ -15,7 +16,7 @@ export default async function AccountPasswordPage() {
       name={ws.profile.name}
       email={ws.user.email}
       planLabel={ws.planLabel}
-      isAdmin={ws.user.role === 'admin'}
+      isAdmin={isStaff(ws.user.role)}
       title="Security"
       description="Set a new password. Passwords are stored hashed by our auth provider, never by StoreLens."
     >

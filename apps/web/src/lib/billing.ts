@@ -14,6 +14,7 @@ import {
   type PlanFeatures,
   type PlanLimits,
   type SignupSetting,
+  isStaff,
 } from '@storelens/shared';
 import { db } from './db';
 
@@ -119,7 +120,7 @@ export const entitlementsFor = cache(
   async (user: { id: string; role: string } | null): Promise<Entitlements | null> => {
     if (!user) return null;
     const now = new Date();
-    if (user.role === 'admin')
+    if (isStaff(user.role))
       return resolveEntitlements({
         isAdmin: true,
         subscription: null,
@@ -154,6 +155,31 @@ export async function usageSince(
 }
 
 /** Feature switches of an audit owner (free features for anonymous audits). */
+/** Report access for an audit's owner: plan features, and whether they are on a paid plan. */
+export async function ownerAccess(
+  userId: string | null,
+): Promise<{ features: PlanFeatures; paid: boolean }> {
+  if (!userId)
+    return {
+      features: { pdfExport: false, demographics: false, markets: false, revenueEstimates: false },
+      paid: false,
+    };
+  const owner = await db().user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true },
+  });
+  const ent = await entitlementsFor(owner);
+  return {
+    features: ent?.features ?? {
+      pdfExport: false,
+      demographics: false,
+      markets: false,
+      revenueEstimates: false,
+    },
+    paid: Boolean(ent && ent.source !== 'free'),
+  };
+}
+
 export async function featuresForOwner(userId: string | null): Promise<PlanFeatures> {
   if (!userId)
     return { pdfExport: false, demographics: false, markets: false, revenueEstimates: false };

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { FreeTierSchema, SignupSettingSchema } from '@storelens/shared';
-import { adminOrNull } from '@/lib/admin-billing';
+import { superAdminOrNull } from '@/lib/admin-billing';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
 
@@ -13,7 +13,7 @@ const Body = z.object({ signup: SignupSettingSchema, freeTier: FreeTierSchema })
 /** PUT /api/admin/settings — trial for new accounts and free-tier limits. */
 export function PUT(req: Request): Promise<Response> {
   return handle(async () => {
-    if (!(await adminOrNull())) return apiError(404, 'NOT_FOUND', 'Not found.');
+    if (!(await superAdminOrNull())) return apiError(404, 'NOT_FOUND', 'Not found.');
     const input = await parseBody(req, Body);
     const prisma = db();
     await prisma.$transaction([

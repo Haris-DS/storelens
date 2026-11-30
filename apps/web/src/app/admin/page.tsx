@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
 export default async function AdminOverviewPage() {
   // Defence in depth: the layout also checks, but layouts are not re-run on every
   // client navigation / RSC request, so each admin page guards itself.
-  await requireAdmin();
+  const me = await requireAdmin();
+  const owner = me.role === 'superadmin';
   const [s, b, pay] = await Promise.all([
     loadOverviewStats(),
     loadBusinessStats(),
@@ -54,6 +55,13 @@ export default async function AdminOverviewPage() {
       sub: 'all accounts and visitors',
     },
     {
+      label: 'Subscribers',
+      value: String(b.byPlan.reduce((n, p) => n + p.active, 0)),
+      sub: `${b.byPlan.reduce((n, p) => n + p.trialing, 0)} more in free trial`,
+      href: owner ? '/admin/subscribers' : undefined,
+    },
+    {
+      owner: true,
       label: 'Collected this month',
       value: pay.collectedThisMonth.length
         ? pay.collectedThisMonth.map((m) => formatPrice(m.cents, m.currency)).join(' + ')
@@ -62,6 +70,7 @@ export default async function AdminOverviewPage() {
       href: '/admin/payments',
     },
     {
+      owner: true,
       label: 'Recurring revenue (MRR)',
       value: b.mrrByCurrency.length
         ? b.mrrByCurrency.map((m) => formatPrice(m.cents, m.currency)).join(' + ')
@@ -75,23 +84,25 @@ export default async function AdminOverviewPage() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold">Business</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          {business.map((st) => (
-            <Card key={st.label}>
-              <CardContent className="p-4">
-                <div className="text-xs text-muted-foreground">{st.label}</div>
-                <div className={`mt-1 text-2xl font-semibold tabular-nums ${st.tone ?? ''}`}>
-                  {st.href ? (
-                    <Link href={st.href} className="hover:underline">
-                      {st.value}
-                    </Link>
-                  ) : (
-                    st.value
-                  )}
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">{st.sub}</div>
-              </CardContent>
-            </Card>
-          ))}
+          {business
+            .filter((st) => owner || !('owner' in st))
+            .map((st) => (
+              <Card key={st.label}>
+                <CardContent className="p-4">
+                  <div className="text-xs text-muted-foreground">{st.label}</div>
+                  <div className={`mt-1 text-2xl font-semibold tabular-nums ${st.tone ?? ''}`}>
+                    {st.href ? (
+                      <Link href={st.href} className="hover:underline">
+                        {st.value}
+                      </Link>
+                    ) : (
+                      st.value
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">{st.sub}</div>
+                </CardContent>
+              </Card>
+            ))}
         </div>
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">

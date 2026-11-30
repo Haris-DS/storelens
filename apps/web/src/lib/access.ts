@@ -1,4 +1,5 @@
 import 'server-only';
+import { isStaff } from '@storelens/shared';
 import { currentUser } from './auth';
 import { hasValidClaim } from './claim';
 import { db } from './db';
@@ -19,7 +20,7 @@ export async function canManageAudit(auditId: string): Promise<AccessDecision> {
   if (!audit)
     return { allowed: false, status: 404, code: 'NOT_FOUND', message: 'Audit not found.' };
   const user = await currentUser();
-  if (user?.role === 'admin') return { allowed: true, role: 'admin' };
+  if (isStaff(user?.role)) return { allowed: true, role: 'admin' };
   if (user && audit.userId === user.id) return { allowed: true, role: 'owner' };
   if (!audit.userId && (await hasValidClaim(auditId, audit.claimTokenHash)))
     return { allowed: true, role: 'creator' };
@@ -93,7 +94,7 @@ export function decideStoreOwnership(
 export async function isStoreOwner(storeId: string): Promise<boolean> {
   const user = await currentUser();
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (isStaff(user.role)) return true;
   const decision = decideStoreOwnership(await storeOwnershipFacts(storeId, user.id), user.id);
   return decision !== 'denied';
 }
@@ -107,7 +108,7 @@ export async function canManageStore(storeId: string): Promise<StoreAccessDecisi
   const user = await currentUser();
   if (!user)
     return { allowed: false, status: 401, code: 'SIGN_IN_REQUIRED', message: 'Sign in first.' };
-  if (user.role === 'admin') return { allowed: true, role: 'admin', userId: user.id };
+  if (isStaff(user.role)) return { allowed: true, role: 'admin', userId: user.id };
   const facts = await storeOwnershipFacts(storeId, user.id);
   const decision = decideStoreOwnership(facts, user.id);
   if (decision === 'owner') return { allowed: true, role: 'owner', userId: user.id };

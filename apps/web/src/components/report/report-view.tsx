@@ -18,6 +18,7 @@ import { DemographicsSection, MarketsSection } from './audience-markets';
 import { EmailGate } from './email-gate';
 import { IssuesExplorer } from './issues-explorer';
 import { PlanLocked } from './plan-locked';
+import { UpgradeWall } from './upgrade-wall';
 import { LeadForm } from './lead-form';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
@@ -55,9 +56,13 @@ export function ReportView({ data, insights = null, print = false, demo = false 
   });
   const items = sortIssues(buildIssueItems(data.findings));
   const summary = summarize(items);
+  // Free reports (anonymous teaser or free plan) show 3 lens scores; the rest are locked.
+  const restricted = data.gated || data.limited;
   const lenses = buildLenses(
     data.categoryScores as unknown as CategoryScoreMap | null,
     insights?.signals ?? null,
+  ).map((l) =>
+    restricted && (l.key === 'analytics' || l.key === 'seo') ? { ...l, locked: true } : l,
   );
   const date = (audit.finishedAt ?? audit.createdAt).toLocaleDateString('en-US', {
     year: 'numeric',
@@ -65,14 +70,11 @@ export function ReportView({ data, insights = null, print = false, demo = false 
     day: 'numeric',
   });
 
-  const sections: SidebarSection[] = data.gated
+  const sections: SidebarSection[] = restricted
     ? [
         { id: 'overview', label: 'Overview' },
         { id: 'issues', label: 'Top issues', badge: summary.critical || undefined },
-        { id: 'analytics', label: 'Analytics' },
-        { id: 'seo', label: 'SEO' },
-        { id: 'audience', label: 'Demographics' },
-        { id: 'markets', label: 'Markets' },
+        { id: data.limited ? 'upgrade' : 'unlock', label: 'Full report' },
       ]
     : [
         { id: 'overview', label: 'Overview' },
@@ -129,6 +131,7 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           lenses={lenses}
           summary={summary}
           print={print}
+          compact={restricted}
           banner={
             <>
               {audit.isLimited ? (
@@ -154,7 +157,7 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           icon={<ListChecks className="h-4 w-4" aria-hidden />}
           eyebrow="Issues & recommendations"
           title={
-            data.gated ? `Your top ${data.findings.length} issues` : 'Every issue, prioritized'
+            restricted ? `Your top ${data.findings.length} issues` : 'Every issue, prioritized'
           }
           subtitle="Severity combines business impact, how confidently the issue was detected and the effort to fix it. Open an issue for the evidence, why it matters and the exact fix."
         >
@@ -165,23 +168,29 @@ export function ReportView({ data, insights = null, print = false, demo = false 
             defaultOpenFirst={!print}
           />
           {data.gated && !print ? (
-            <div className="mt-6 space-y-4">
+            <div id="unlock" className="mt-6 scroll-mt-24 space-y-4">
               <EmailGate auditId={audit.id} hiddenCount={data.hiddenCount} />
               <LockedStrategy />
             </div>
           ) : null}
         </DashboardSection>
 
-        {!data.gated ? <CroIntelligence items={items} strategy={strategy} /> : null}
-        <AnalyticsIntelligence signals={insights?.signals ?? null} />
-        {!data.gated ? (
-          <PerformanceIntelligence
-            items={items}
-            lens={lenses.find((l) => l.key === 'performance')}
-          />
+        {data.limited ? (
+          <UpgradeWall hiddenCount={data.hiddenCount} isOwner={data.viewer === 'owner'} />
         ) : null}
-        <SeoIntelligence signals={insights?.signals ?? null} />
-        {data.features.demographics ? (
+
+        {!restricted ? (
+          <>
+            <CroIntelligence items={items} strategy={strategy} />
+            <AnalyticsIntelligence signals={insights?.signals ?? null} />
+            <PerformanceIntelligence
+              items={items}
+              lens={lenses.find((l) => l.key === 'performance')}
+            />
+            <SeoIntelligence signals={insights?.signals ?? null} />
+          </>
+        ) : null}
+        {restricted ? null : data.features.demographics ? (
           <DemographicsSection profile={insights?.audience ?? null} />
         ) : (
           <PlanLocked
@@ -191,7 +200,7 @@ export function ReportView({ data, insights = null, print = false, demo = false 
             description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Included in Premium and Ultra."
           />
         )}
-        {data.features.markets ? (
+        {restricted ? null : data.features.markets ? (
           <MarketsSection markets={insights?.markets ?? null} />
         ) : (
           <PlanLocked
@@ -202,7 +211,7 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           />
         )}
 
-        {!data.gated ? (
+        {!restricted ? (
           <>
             {canTrack && data.features.revenueEstimates ? (
               <div id="revenue" className="scroll-mt-24">

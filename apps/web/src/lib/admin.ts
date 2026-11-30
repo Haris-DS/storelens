@@ -1,4 +1,5 @@
 import 'server-only';
+import { isStaff, isSuperAdmin } from '@storelens/shared';
 import { redirect } from 'next/navigation';
 import { currentUser, type CurrentUser } from './auth';
 import { db } from './db';
@@ -7,7 +8,14 @@ import { db } from './db';
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await currentUser();
   if (!user) redirect('/login?next=/admin');
-  if (user.role !== 'admin') redirect('/dashboard');
+  if (!isStaff(user.role)) redirect('/dashboard');
+  return user;
+}
+
+/** Owner-only pages (payments, pricing, settings, subscribers, staff roles). */
+export async function requireSuperAdmin(): Promise<CurrentUser> {
+  const user = await requireAdmin();
+  if (!isSuperAdmin(user.role)) redirect('/admin');
   return user;
 }
 

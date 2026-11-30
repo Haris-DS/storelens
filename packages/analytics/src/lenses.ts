@@ -10,6 +10,8 @@ export type LensKey = 'cro' | 'ux' | 'analytics' | 'performance' | 'seo';
 
 export interface Lens {
   key: LensKey;
+  /** Hidden on free-tier reports (shown as an upgrade prompt instead of a score). */
+  locked?: boolean;
   label: string;
   short: string;
   score: number | null;

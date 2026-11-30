@@ -14,6 +14,7 @@ import {
   ShoppingCart,
   Users,
   Wallet,
+  Lock,
 } from 'lucide-react';
 import { cn } from '@storelens/ui';
 
@@ -29,10 +30,14 @@ export type ReportSectionId =
   | 'revenue'
   | 'roadmap'
   | 'tests'
-  | 'measurement';
+  | 'measurement'
+  | 'upgrade'
+  | 'unlock';
 
 const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   overview: LayoutDashboard,
+  upgrade: Lock,
+  unlock: Lock,
   issues: ListChecks,
   cro: ShoppingCart,
   analytics: BarChart3,

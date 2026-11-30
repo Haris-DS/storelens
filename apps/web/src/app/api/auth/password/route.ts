@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { PasswordLoginInputSchema } from '@storelens/shared';
+import { isStaff, PasswordLoginInputSchema } from '@storelens/shared';
 import { syncUser } from '@/lib/auth';
 import { claimAuditsForUser } from '@/lib/claim-audits';
 import { ApiError, handle, parseBody } from '@/lib/request';
@@ -38,7 +38,7 @@ export function POST(req: Request): Promise<Response> {
     await claimAuditsForUser(synced.id);
     return NextResponse.json({
       ok: true,
-      next: input.next ?? (synced.role === 'admin' ? '/admin' : '/dashboard'),
+      next: input.next ?? (isStaff(synced.role) ? '/admin' : '/dashboard'),
     });
   });
 }

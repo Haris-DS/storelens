@@ -3,7 +3,7 @@ import { cache } from 'react';
 import type { UserRole, UserStatus } from '@storelens/shared';
 import { startSignupTrial } from './billing';
 import { db } from './db';
-import { adminEmails } from './env';
+import { bootstrapRole } from './env';
 import { createServerSupabase } from './supabase';
 
 /** Authenticated user as seen by route handlers and server components. */
@@ -55,7 +55,8 @@ export function profileFromMetadata(meta: unknown): {
 export async function syncUser(id: string, email: string, meta: unknown): Promise<CurrentUser> {
   const prisma = db();
   const lower = email.toLowerCase();
-  const shouldBeAdmin = adminEmails().has(lower);
+  const envRole = bootstrapRole(lower);
+  const shouldBeAdmin = envRole !== null;
   const profile = profileFromMetadata(meta);
   const existing = await prisma.user.findUnique({ where: { id } });
   const user =
@@ -65,7 +66,7 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
         id,
         email: lower,
         ...profile,
-        role: shouldBeAdmin ? 'admin' : 'user',
+        role: envRole ?? 'user',
         ownedOrganizations: {
           create: {
             name: profile.name ? `${profile.name}’s workspace` : 'Personal workspace',
@@ -80,7 +81,9 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
   // missing (e.g. accounts created before sign-up collected them).
   const patch: Record<string, string> = {};
   if (existing) {
-    if (shouldBeAdmin && existing.role !== 'admin') patch.role = 'admin';
+    // Env-granted roles only ever promote (super admin > admin > user), never demote.
+    const rank = { user: 0, admin: 1, superadmin: 2 } as const;
+    if (envRole && rank[envRole] > rank[existing.role]) patch.role = envRole;
     if (existing.email !== lower) patch.email = lower;
     for (const k of ['name', 'firstName', 'lastName', 'phone', 'storeUrl'] as const) {
       const v = profile[k];

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { LeadStatusSchema } from '@storelens/shared';
+import { LeadStatusSchema, isStaff } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
@@ -14,7 +14,7 @@ const Body = z.object({ status: LeadStatusSchema });
 export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   return handle(async () => {
     const user = await currentUser();
-    if (!user || user.role !== 'admin') return apiError(404, 'NOT_FOUND', 'Not found.');
+    if (!user || !isStaff(user.role)) return apiError(404, 'NOT_FOUND', 'Not found.');
     const { id } = await ctx.params;
     const { status } = await parseBody(req, Body);
     const lead = await db()

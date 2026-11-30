@@ -81,12 +81,19 @@ test.describe('audit flow', () => {
     expect(again.status()).toBe(200);
     expect(await again.json()).toEqual({ auditId, cached: true });
 
-    // Share link = full read-only report with all findings.
+    // Share link of an audit without a paid owner = free-plan report: top issues + upgrade wall.
     const token = await shareTokenFor(page, auditId);
     await page.goto(`/r/${token}`);
     await expect(page.getByRole('main').getByText(/shared read-only report/i)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /every issue, prioritized/i })).toBeVisible();
-    expect(await page.getByRole('main').locator('#issues article').count()).toBeGreaterThan(3);
+    await expect(page.getByRole('heading', { name: /your top \d+ issues/i })).toBeVisible();
+    const shown = await page.getByRole('main').locator('#issues article').count();
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThanOrEqual(3);
+    await expect(
+      page.getByRole('heading', {
+        name: /more issues? and the full analysis|unlock the full analysis/i,
+      }),
+    ).toBeVisible();
 
     // Print layout: expanded fix steps, report-ready marker for the PDF job.
     await page.goto(`/r/${token}/print`);

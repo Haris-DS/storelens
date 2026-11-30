@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { CreateAuditInputSchema } from '@storelens/shared';
+import { CreateAuditInputSchema, isStaff } from '@storelens/shared';
 import { createAudit } from '@/lib/audits';
 import { currentUser } from '@/lib/auth';
 import { ApiError, clientIp, handle, ipHashFor, parseBody } from '@/lib/request';
@@ -41,7 +41,7 @@ export function POST(req: Request): Promise<Response> {
       url: input.url,
       ipHash: ipHashFor(req),
       userId: user?.id ?? null,
-      isAdmin: user?.role === 'admin',
+      isAdmin: isStaff(user?.role),
       notifyEmail: input.notifyEmail,
       force: input.force,
     });

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { RefundButton } from '@/components/admin/forms';
-import { requireAdmin } from '@/lib/admin';
+import { requireSuperAdmin } from '@/lib/admin';
 import { loadPaymentStats } from '@/lib/admin-billing';
 import { formatPrice } from '@/lib/billing';
 import { db } from '@/lib/db';
@@ -24,7 +24,7 @@ export default async function AdminPaymentsPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const { status } = await searchParams;
   const filter =
     status === 'succeeded' || status === 'failed' || status === 'refunded' ? status : undefined;

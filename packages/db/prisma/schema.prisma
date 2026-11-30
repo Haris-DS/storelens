@@ -19,6 +19,7 @@ datasource db {
 enum UserRole {
   user
   admin
+  superadmin
 }
 
 /// Account state managed by admins. Suspended accounts cannot run audits or use the app.
@@ -216,9 +217,10 @@ model User {
   updatedAt        DateTime   @updatedAt
 
   payments           Payment[]
+  shopifyConnections ShopifyConnection[]
   subscription       Subscription?
   planRequests       PlanRequest[]
-  ownedOrganizations Organization[]    @relation("OrganizationOwner")
+  ownedOrganizations Organization[]      @relation("OrganizationOwner")
   audits             Audit[]
   findingProgress    FindingProgress[]
   experiments        Experiment[]
@@ -763,4 +765,39 @@ model StripeEvent {
   id        String   @id
   type      String
   createdAt DateTime @default(now())
+}
+
+enum ShopifyConnectionStatus {
+  active
+  uninstalled
+  error
+}
+
+/// A Shopify store connected through OAuth (read-only scopes). The access token is encrypted
+/// at rest (AES-256-GCM); it never leaves the server.
+model ShopifyConnection {
+  id             String                  @id @default(cuid())
+  userId         String
+  /// e.g. acme.myshopify.com
+  shopDomain     String
+  accessTokenEnc String
+  scopes         String
+  status         ShopifyConnectionStatus @default(active)
+  shopName       String?
+  primaryDomain  String?
+  currency       String?
+  planName       String?
+  /// Live theme name from the Admin API.
+  themeName      String?
+  /// Last computed performance snapshot (see apps/web/src/lib/shopify.ts StoreSnapshot).
+  snapshot       Json?
+  lastSyncedAt   DateTime?
+  lastError      String?
+  installedAt    DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, shopDomain])
+  @@index([shopDomain])
 }

@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { PasswordInput } from '../password-input';
 
 /** Set a new password (signed in, or after following a reset link). */
 export function PasswordForm({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -38,16 +39,15 @@ export function PasswordForm({ autoFocus = false }: { autoFocus?: boolean }) {
   }
 
   const input =
-    'h-11 w-full rounded-xl border border-input bg-card px-3.5 text-base outline-none focus:border-primary/60';
+    'h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-base outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <div>
         <label htmlFor="new-password" className="mb-1.5 block text-sm font-medium">
           New password
         </label>
-        <input
+        <PasswordInput
           id="new-password"
-          type="password"
           autoComplete="new-password"
           autoFocus={autoFocus}
           value={password}
@@ -62,9 +62,8 @@ export function PasswordForm({ autoFocus = false }: { autoFocus?: boolean }) {
         <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium">
           Confirm new password
         </label>
-        <input
+        <PasswordInput
           id="confirm-password"
-          type="password"
           autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
@@ -84,7 +83,7 @@ export function PasswordForm({ autoFocus = false }: { autoFocus?: boolean }) {
       <button
         type="submit"
         disabled={state === 'saving' || !password || !confirm}
-        className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+        className="btn-glow inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold disabled:opacity-60"
       >
         {state === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
         Update password

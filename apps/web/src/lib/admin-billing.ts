@@ -1,12 +1,18 @@
 import 'server-only';
-import { monthStart, monthlyRevenueCents } from '@storelens/shared';
+import { monthStart, monthlyRevenueCents, isStaff, isSuperAdmin } from '@storelens/shared';
 import { currentUser } from './auth';
 import { db } from './db';
 
 /** Route-handler guard: the current user if admin, else null (callers answer 404). */
 export async function adminOrNull() {
   const user = await currentUser();
-  return user?.role === 'admin' ? user : null;
+  return isStaff(user?.role) ? user : null;
+}
+
+/** Owner-only API guard: the current user if super admin, else null (callers answer 404). */
+export async function superAdminOrNull() {
+  const user = await currentUser();
+  return isSuperAdmin(user?.role) ? user : null;
 }
 
 export interface BusinessStats {

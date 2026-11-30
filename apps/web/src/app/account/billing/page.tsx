@@ -1,3 +1,4 @@
+import { isStaff } from '@storelens/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckCircle2, Receipt } from 'lucide-react';
@@ -44,7 +45,7 @@ export default async function BillingPage({
       name={ws.profile.name}
       email={ws.user.email}
       planLabel={ws.planLabel}
-      isAdmin={ws.user.role === 'admin'}
+      isAdmin={isStaff(ws.user.role)}
       title="Plan & billing"
       description="Your plan, remaining audits, payment method and invoices."
       actions={

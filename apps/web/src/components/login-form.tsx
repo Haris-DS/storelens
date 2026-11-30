@@ -4,6 +4,7 @@ import { CheckCircle2, KeyRound, Loader2, Mail, MailCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { cn } from '@storelens/ui';
+import { PasswordInput } from './password-input';
 
 const ERRORS: Record<string, string> = {
   link_invalid:
@@ -315,9 +316,8 @@ export function LoginForm({
               ) : null
             }
           >
-            <input
+            <PasswordInput
               {...inputProps('password')}
-              type="password"
               required
               autoComplete={isSignup ? 'new-password' : 'current-password'}
             />

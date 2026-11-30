@@ -20,6 +20,8 @@ const ServerEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
+  /** Platform owners. Unset = everyone in ADMIN_EMAILS is a super admin. */
+  SUPER_ADMIN_EMAILS: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('StoreLens <reports@example.com>'),
   ADMIN_NOTIFY_EMAIL: z.string().optional(),
@@ -28,6 +30,14 @@ const ServerEnvSchema = z.object({
   /** Stripe (card payments). Unset = plans are requested and activated by an admin instead. */
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** Shopify app (Partner dashboard → App → Client credentials). Unset = connection disabled. */
+  SHOPIFY_API_KEY: z.string().optional(),
+  SHOPIFY_API_SECRET: z.string().optional(),
+  /** Read-only scopes requested at install. */
+  SHOPIFY_SCOPES: z.string().default('read_orders,read_products,read_themes'),
+  SHOPIFY_API_VERSION: z.string().default('2025-10'),
+  /** Encryption key for stored access tokens (defaults to AUTH_SECRET). */
+  SHOPIFY_TOKEN_KEY: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof ServerEnvSchema>;
@@ -46,13 +56,33 @@ export function env(): ServerEnv {
   return cached;
 }
 
-export function adminEmails(): Set<string> {
-  return new Set(
-    (env().ADMIN_EMAILS ?? '')
+const emailSet = (v: string | undefined) =>
+  new Set(
+    (v ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
   );
+
+export function adminEmails(): Set<string> {
+  return emailSet(env().ADMIN_EMAILS);
+}
+
+/**
+ * Super admins (platform owners). When SUPER_ADMIN_EMAILS is not set, the ADMIN_EMAILS
+ * bootstrap list are the owners; other staff admins are then appointed in the admin console.
+ */
+export function superAdminEmails(): Set<string> {
+  const e = env();
+  return emailSet(e.SUPER_ADMIN_EMAILS?.trim() ? e.SUPER_ADMIN_EMAILS : e.ADMIN_EMAILS);
+}
+
+/** Role an email is bootstrapped to from the environment (null = no env-granted role). */
+export function bootstrapRole(email: string): 'superadmin' | 'admin' | null {
+  const lower = email.toLowerCase();
+  if (superAdminEmails().has(lower)) return 'superadmin';
+  if (adminEmails().has(lower)) return 'admin';
+  return null;
 }
 
 export function isProduction(): boolean {
