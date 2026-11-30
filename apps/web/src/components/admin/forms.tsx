@@ -16,7 +16,11 @@ async function send(url: string, method: string, body: unknown): Promise<string 
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (res.ok) return null;
+  if (res.ok) {
+    const ok = (await res.json().catch(() => ({}))) as { stripe?: string };
+    // Saved, but publishing prices to Stripe failed: surface it.
+    return ok.stripe && ok.stripe !== 'synced' && ok.stripe !== 'off' ? ok.stripe : null;
+  }
   const d = (await res.json().catch(() => ({}))) as {
     error?: { message?: string; details?: { fieldErrors?: Record<string, string[]> } };
   };
@@ -528,5 +532,48 @@ export function SettingsForm({
       </fieldset>
       <SaveRow state={state} error={error} label="Save settings" />
     </form>
+  );
+}
+
+/** Admin: full refund of a card payment (confirms first; Stripe processes it). */
+export function RefundButton({ id, label }: { id: string; label: string }) {
+  const { state, error, run } = useSubmit();
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={state === 'saving'}
+        onClick={() => {
+          if (
+            window.confirm(
+              `Refund ${label} in full? This sends the money back to the customer’s card and cannot be undone.`,
+            )
+          )
+            void run(() => send(`/api/admin/payments/${id}/refund`, 'POST', {}));
+        }}
+        className="rounded-lg border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-60"
+      >
+        {state === 'saving' ? 'Refunding…' : 'Refund'}
+      </button>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
+    </span>
+  );
+}
+
+/** Admin: publish a plan's prices to Stripe now. */
+export function StripeSyncButton({ planId }: { planId: string }) {
+  const { state, error, run } = useSubmit();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        disabled={state === 'saving'}
+        onClick={() => void run(() => send(`/api/admin/plans/${planId}/stripe-sync`, 'POST', {}))}
+        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
+      >
+        {state === 'saving' ? 'Syncing…' : state === 'saved' ? 'Synced' : 'Sync prices to Stripe'}
+      </button>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
+    </span>
   );
 }

@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 const NAV = [
   { href: '/admin', label: 'Overview' },
   { href: '/admin/users', label: 'Users' },
+  { href: '/admin/payments', label: 'Payments' },
   { href: '/admin/requests', label: 'Plan requests' },
   { href: '/admin/plans', label: 'Plans & pricing' },
   { href: '/admin/settings', label: 'Settings' },

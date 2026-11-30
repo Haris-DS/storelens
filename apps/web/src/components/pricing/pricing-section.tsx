@@ -1,6 +1,7 @@
 import { currentUser } from '@/lib/auth';
 import { entitlementsFor, formatPrice, getPlans } from '@/lib/billing';
 import { db } from '@/lib/db';
+import { paymentsEnabled } from '@/lib/stripe';
 import { PricingCards, type PricingPlan } from './pricing-cards';
 
 /** Server wrapper: loads plans from the database and the viewer's current/pending plan. */
@@ -28,6 +29,10 @@ export async function PricingSection() {
     highlighted: p.highlighted,
     limits: p.limits,
     features: p.features,
+    buyable: {
+      month: paymentsEnabled() && Boolean(p.stripePriceMonthlyId),
+      year: paymentsEnabled() && Boolean(p.stripePriceYearlyId),
+    },
   }));
   let viewer: Parameters<typeof PricingCards>[0]['viewer'] = { signedIn: false };
   if (user) {

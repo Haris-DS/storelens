@@ -200,14 +200,22 @@ enum StoreVertical {
 /// Mirrors a Supabase Auth user. `id` is the Supabase user id (uuid). Rows are upserted
 /// lazily on the first authenticated request (ADR-001).
 model User {
-  id        String     @id
-  email     String     @unique
-  name      String?
-  role      UserRole   @default(user)
-  status    UserStatus @default(active)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id               String     @id
+  email            String     @unique
+  name             String?
+  /// Profile collected at sign-up.
+  firstName        String?
+  lastName         String?
+  phone            String?
+  storeUrl         String?
+  /// Stripe customer for card payments (created on first checkout).
+  stripeCustomerId String?    @unique
+  role             UserRole   @default(user)
+  status           UserStatus @default(active)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
+  payments           Payment[]
   subscription       Subscription?
   planRequests       PlanRequest[]
   ownedOrganizations Organization[]    @relation("OrganizationOwner")
@@ -719,4 +727,40 @@ model PlatformSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
+/// A charge recorded from Stripe webhooks (invoices for subscriptions). Never created client-side.
+model Payment {
+  id                    String           @id @default(cuid())
+  userId                String?
+  planId                String?
+  interval              BillingInterval?
+  amountCents           Int
+  currency              String
+  status                PaymentStatus
+  description           String?
+  stripeInvoiceId       String?          @unique
+  stripePaymentIntentId String?          @unique
+  stripeCustomerId      String?
+  receiptUrl            String?
+  createdAt             DateTime         @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
+/// Processed Stripe webhook event ids (idempotency).
+model StripeEvent {
+  id        String   @id
+  type      String
+  createdAt DateTime @default(now())
 }

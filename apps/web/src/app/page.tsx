@@ -29,7 +29,10 @@ import { HeroConsole } from '@/components/landing/hero-console';
 import { Marquee } from '@/components/landing/marquee';
 import { NightSky } from '@/components/landing/night-sky';
 import { RoadmapSection } from '@/components/landing/roadmap-section';
+import { SampleFindings } from '@/components/landing/sample-findings';
 import { SectionHeading } from '@/components/landing/section-heading';
+import { StackOrbit } from '@/components/landing/stack-orbit';
+import { WorkspaceSection } from '@/components/landing/workspace-section';
 import { TrustSection } from '@/components/landing/trust-section';
 import { loadDemoReport } from '@/lib/demo-report';
 import { buildIssueItems, sortIssues, SEVERITY_META } from '@/lib/report-model';
@@ -329,7 +332,7 @@ export default function HomePage() {
                   aria-hidden
                 />
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary)_55%,var(--gold))] text-white shadow-[0_10px_30px_-10px_var(--beam)]">
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[0_10px_30px_-10px_var(--beam)]">
                     <Icon className="h-5 w-5" aria-hidden />
                   </span>
                   <span className="font-heading text-5xl leading-none text-foreground/[0.07]">
@@ -353,6 +356,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <StackOrbit />
 
       {/* Demo explorer */}
       <section className="relative overflow-hidden py-24">
@@ -394,10 +399,23 @@ export default function HomePage() {
         </div>
       </section>
 
+      <WorkspaceSection />
+
       {/* Sample analytics */}
       <AnalyticsPreview />
 
       <TrustSection />
+
+      <SampleFindings
+        items={teaser.slice(0, 8).map((t) => ({
+          id: t.id,
+          title: t.title,
+          severity: t.severity,
+          lens: t.lens,
+          why: t.why,
+          fix: t.fix,
+        }))}
+      />
 
       <RoadmapSection />
 

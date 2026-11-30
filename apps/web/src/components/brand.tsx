@@ -1,35 +1,40 @@
 import Link from 'next/link';
-import { useId } from 'react';
 
-/** StoreLens mark: a lens (ring) over rising bars on an indigo tile — "seeing what moves conversion". */
+/**
+ * StoreLens "Insight Lens" mark from the brand kit (lens ring + handle + three rising bars).
+ * Drawn inline so it follows the theme: ring in the foreground colour, bars in the brand accent
+ * (Signal Lime on dark, Lime Deep on light) — exactly the kit's color-on-dark / on-light files.
+ */
 export function BrandMark({ size = 30 }: { size?: number }) {
-  const id = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
-      <defs>
-        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.72 0.17 285)" />
-          <stop offset="1" stopColor="oklch(0.5 0.24 277)" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill={`url(#${id}-g)`} />
-      <circle cx="14" cy="14" r="7.2" fill="none" stroke="white" strokeWidth="2.6" />
-      <path d="M19.4 19.4 24.5 24.5" stroke="white" strokeWidth="2.6" strokeLinecap="round" />
-      <path
-        d="M10.6 16.2v-2.4M14 16.2v-4.6M17.4 16.2v-3.4"
-        stroke="oklch(0.85 0.15 70)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden className="shrink-0">
+      <g transform="translate(10 10) scale(1.8018) translate(-4.75 -4.75)">
+        <circle cx="28" cy="28" r="21" fill="none" stroke="var(--foreground)" strokeWidth="4.5" />
+        <line
+          x1="44"
+          y1="44"
+          x2="57"
+          y2="57"
+          stroke="var(--foreground)"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <rect x="17" y="30" width="5.5" height="9" rx="1.5" fill="var(--primary)" />
+        <rect x="25.25" y="24" width="5.5" height="15" rx="1.5" fill="var(--primary)" />
+        <rect x="33.5" y="17" width="5.5" height="22" rx="1.5" fill="var(--primary)" />
+      </g>
     </svg>
   );
 }
 
-export function Brand() {
+/** Horizontal logo: mark + "StoreLens" wordmark (Inter Bold, "Lens" in the brand accent). */
+export function Brand({ size = 30 }: { size?: number }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="StoreLens home">
-      <BrandMark />
-      <span className="font-heading text-[21px] leading-none">StoreLens</span>
+    <Link href="/" className="flex items-center gap-2" aria-label="StoreLens home">
+      <BrandMark size={size} />
+      <span className="text-[20px] font-bold leading-none tracking-[-0.03em]">
+        Store<span className="text-primary">Lens</span>
+      </span>
     </Link>
   );
 }

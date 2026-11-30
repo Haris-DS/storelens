@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Card, CardContent } from '@storelens/ui';
 import { formatCents, loadOverviewStats, requireAdmin } from '@/lib/admin';
-import { loadBusinessStats } from '@/lib/admin-billing';
+import { loadBusinessStats, loadPaymentStats } from '@/lib/admin-billing';
 import { formatPrice } from '@/lib/billing';
 
 export const metadata = { title: 'Admin' };
@@ -11,7 +11,11 @@ export default async function AdminOverviewPage() {
   // Defence in depth: the layout also checks, but layouts are not re-run on every
   // client navigation / RSC request, so each admin page guards itself.
   await requireAdmin();
-  const [s, b] = await Promise.all([loadOverviewStats(), loadBusinessStats()]);
+  const [s, b, pay] = await Promise.all([
+    loadOverviewStats(),
+    loadBusinessStats(),
+    loadPaymentStats(),
+  ]);
   const stats = [
     { label: 'Audits (7d)', value: String(s.last7), sub: `${s.total} all time` },
     {
@@ -50,11 +54,19 @@ export default async function AdminOverviewPage() {
       sub: 'all accounts and visitors',
     },
     {
+      label: 'Collected this month',
+      value: pay.collectedThisMonth.length
+        ? pay.collectedThisMonth.map((m) => formatPrice(m.cents, m.currency)).join(' + ')
+        : '—',
+      sub: `${pay.payingCustomers} paying customer${pay.payingCustomers === 1 ? '' : 's'} via Stripe`,
+      href: '/admin/payments',
+    },
+    {
       label: 'Recurring revenue (MRR)',
       value: b.mrrByCurrency.length
         ? b.mrrByCurrency.map((m) => formatPrice(m.cents, m.currency)).join(' + ')
         : '—',
-      sub: 'active paid plans at list price · no payments collected online yet',
+      sub: 'active paid plans at list price',
     },
   ];
 
@@ -62,7 +74,7 @@ export default async function AdminOverviewPage() {
     <div className="space-y-8">
       <section className="space-y-3">
         <h2 className="text-sm font-semibold">Business</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {business.map((st) => (
             <Card key={st.label}>
               <CardContent className="p-4">

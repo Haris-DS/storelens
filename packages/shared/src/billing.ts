@@ -263,3 +263,50 @@ export function monthlyRevenueCents(
     return plan.priceYearlyCents != null ? Math.round(plan.priceYearlyCents / 12) : 0;
   return plan.priceMonthlyCents ?? 0;
 }
+
+/**
+ * Map a Stripe subscription status onto ours. `incomplete` (first payment pending) and
+ * `unpaid` grant no plan; `paused` is treated as past due.
+ */
+export function mapStripeSubscriptionStatus(
+  status: string,
+): 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired' {
+  switch (status) {
+    case 'trialing':
+      return 'trialing';
+    case 'active':
+      return 'active';
+    case 'canceled':
+      return 'canceled';
+    case 'incomplete_expired':
+      return 'expired';
+    default:
+      // incomplete, past_due, unpaid, paused
+      return 'past_due';
+  }
+}
+
+/** Stripe zero-decimal currencies (amounts are not in cents). */
+const ZERO_DECIMAL = new Set([
+  'bif',
+  'clp',
+  'djf',
+  'gnf',
+  'jpy',
+  'kmf',
+  'krw',
+  'mga',
+  'pyg',
+  'rwf',
+  'ugx',
+  'vnd',
+  'vuv',
+  'xaf',
+  'xof',
+  'xpf',
+]);
+
+/** Our prices are stored in minor units already; Stripe expects the same except zero-decimal. */
+export function toStripeAmount(minorUnits: number, currency: string): number {
+  return ZERO_DECIMAL.has(currency.toLowerCase()) ? Math.round(minorUnits / 100) : minorUnits;
+}

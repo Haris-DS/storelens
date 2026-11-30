@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  mapStripeSubscriptionStatus,
+  toStripeAmount,
   DEFAULT_FREE_TIER,
   PlanUpdateSchema,
   checkAuditAllowance,
@@ -166,5 +168,23 @@ describe('PlanUpdateSchema', () => {
     expect(PlanUpdateSchema.safeParse(ok).success).toBe(true);
     expect(PlanUpdateSchema.safeParse({ ...ok, currency: 'usd' }).success).toBe(false);
     expect(PlanUpdateSchema.safeParse({ ...ok, priceMonthlyCents: -1 }).success).toBe(false);
+  });
+});
+
+describe('mapStripeSubscriptionStatus', () => {
+  it('maps Stripe statuses to ours', () => {
+    expect(mapStripeSubscriptionStatus('active')).toBe('active');
+    expect(mapStripeSubscriptionStatus('trialing')).toBe('trialing');
+    expect(mapStripeSubscriptionStatus('canceled')).toBe('canceled');
+    expect(mapStripeSubscriptionStatus('incomplete_expired')).toBe('expired');
+    expect(mapStripeSubscriptionStatus('unpaid')).toBe('past_due');
+    expect(mapStripeSubscriptionStatus('incomplete')).toBe('past_due');
+  });
+});
+
+describe('toStripeAmount', () => {
+  it('keeps minor units and divides zero-decimal currencies', () => {
+    expect(toStripeAmount(4900, 'USD')).toBe(4900);
+    expect(toStripeAmount(490000, 'JPY')).toBe(4900);
   });
 });

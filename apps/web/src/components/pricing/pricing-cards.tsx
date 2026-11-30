@@ -19,6 +19,8 @@ export interface PricingPlan {
   highlighted: boolean;
   limits: PlanLimits;
   features: PlanFeatures;
+  /** Can be bought online (Stripe configured + price published) for each interval. */
+  buyable: { month: boolean; year: boolean };
 }
 
 type Viewer =
@@ -51,21 +53,28 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
   const anyYearly = plans.some((p) => p.yearly);
   const bestSaving = Math.max(0, ...plans.map((p) => p.yearlySavingPct ?? 0));
 
-  async function request(planId: string) {
+  async function request(planId: string, buyable: boolean) {
     setBusy(planId);
     setError(null);
-    const res = await fetch('/api/account/plan-request', {
+    // Online checkout when available; otherwise a request an admin activates.
+    const res = await fetch(buyable ? '/api/billing/checkout' : '/api/account/plan-request', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ planId, interval }),
     });
+    const d = (await res.json().catch(() => ({}))) as {
+      url?: string;
+      error?: { message?: string };
+    };
+    if (res.ok && d.url) {
+      window.location.assign(d.url);
+      return;
+    }
     setBusy(null);
     if (res.ok) setRequested(planId);
-    else {
-      const d = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(d.error?.message ?? 'Could not send the request.');
-    }
+    else setError(d.error?.message ?? 'Could not complete the request.');
   }
+  const anyBuyable = plans.some((p) => p.buyable.month || p.buyable.year);
 
   return (
     <div>
@@ -126,7 +135,7 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
                   className={cn(
                     'inline-flex h-12 w-12 items-center justify-center rounded-2xl',
                     p.highlighted
-                      ? 'bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary)_55%,var(--gold))] text-white shadow-[0_10px_30px_-10px_var(--beam)]'
+                      ? 'bg-primary text-primary-foreground shadow-[0_10px_30px_-10px_var(--beam)]'
                       : 'bg-primary/15 text-primary',
                   )}
                 >
@@ -239,7 +248,7 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
                   ) : (
                     <button
                       type="button"
-                      onClick={() => request(p.id)}
+                      onClick={() => request(p.id, p.buyable[interval])}
                       disabled={busy !== null}
                       className={cn(
                         'inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold disabled:opacity-60',
@@ -249,7 +258,13 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
                       {busy === p.id ? (
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                       ) : null}
-                      {viewer.currentPlanId ? `Switch to ${p.name}` : `Choose ${p.name}`}
+                      {p.buyable[interval]
+                        ? viewer.currentPlanId
+                          ? `Switch to ${p.name}`
+                          : `Subscribe to ${p.name}`
+                        : viewer.currentPlanId
+                          ? `Request ${p.name}`
+                          : `Choose ${p.name}`}
                     </button>
                   )}
                 </div>
@@ -264,8 +279,9 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
         </p>
       ) : null}
       <p className="mx-auto mt-8 max-w-2xl text-center text-xs text-muted-foreground">
-        Online card payments are coming soon. Until then, choosing a plan sends a request and we
-        activate it for you — you are never charged automatically.
+        {anyBuyable
+          ? 'Secure card payments by Stripe. Cancel or change plan any time from your account. Plans without an online price can be requested and we’ll set them up for you.'
+          : 'Online card payments are coming soon. Until then, choosing a plan sends a request and we activate it for you — you are never charged automatically.'}
       </p>
 
       {/* Compare plans (from the same admin-managed limits and features) */}

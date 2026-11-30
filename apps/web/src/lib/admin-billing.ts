@@ -65,6 +65,9 @@ export async function loadBusinessStats(now = new Date()): Promise<BusinessStats
 export interface AdminUserRow {
   id: string;
   email: string;
+  name: string | null;
+  phone: string | null;
+  storeUrl: string | null;
   role: string;
   status: string;
   createdAt: Date;
@@ -78,7 +81,17 @@ export interface AdminUserRow {
 export async function listUsers(query: string | null, now = new Date()): Promise<AdminUserRow[]> {
   const prisma = db();
   const users = await prisma.user.findMany({
-    where: query ? { email: { contains: query.toLowerCase() } } : undefined,
+    where: query
+      ? {
+          OR: [
+            { email: { contains: query.toLowerCase() } },
+            { firstName: { contains: query, mode: 'insensitive' } },
+            { lastName: { contains: query, mode: 'insensitive' } },
+            { storeUrl: { contains: query.toLowerCase() } },
+            { phone: { contains: query } },
+          ],
+        }
+      : undefined,
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: { subscription: { include: { plan: { select: { name: true } } } } },
@@ -92,6 +105,9 @@ export async function listUsers(query: string | null, now = new Date()): Promise
   return users.map((u) => ({
     id: u.id,
     email: u.email,
+    name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name,
+    phone: u.phone,
+    storeUrl: u.storeUrl,
     role: u.role,
     status: u.status,
     createdAt: u.createdAt,
@@ -109,4 +125,43 @@ export function periodEnd(from: Date, interval: 'month' | 'year'): Date {
   if (interval === 'year') d.setUTCFullYear(d.getUTCFullYear() + 1);
   else d.setUTCMonth(d.getUTCMonth() + 1);
   return d;
+}
+
+export interface PaymentStats {
+  collectedThisMonth: Array<{ currency: string; cents: number }>;
+  collected30d: Array<{ currency: string; cents: number }>;
+  collectedAllTime: Array<{ currency: string; cents: number }>;
+  failed30d: number;
+  refunded30d: number;
+  payingCustomers: number;
+}
+
+/** Money actually collected (Stripe-confirmed payments), per currency. */
+export async function loadPaymentStats(now = new Date()): Promise<PaymentStats> {
+  const prisma = db();
+  const since30 = new Date(now.getTime() - 30 * 86_400_000);
+  const sum = async (where: object) =>
+    (
+      await prisma.payment.groupBy({
+        by: ['currency'],
+        where: { status: 'succeeded', ...where },
+        _sum: { amountCents: true },
+      })
+    ).map((r) => ({ currency: r.currency, cents: r._sum.amountCents ?? 0 }));
+  const [m, d30, all, failed30d, refunded30d, paying] = await Promise.all([
+    sum({ createdAt: { gte: monthStart(now) } }),
+    sum({ createdAt: { gte: since30 } }),
+    sum({}),
+    prisma.payment.count({ where: { status: 'failed', createdAt: { gte: since30 } } }),
+    prisma.payment.count({ where: { status: 'refunded', createdAt: { gte: since30 } } }),
+    prisma.subscription.count({ where: { status: 'active', stripeSubscriptionId: { not: null } } }),
+  ]);
+  return {
+    collectedThisMonth: m,
+    collected30d: d30,
+    collectedAllTime: all,
+    failed30d,
+    refunded30d,
+    payingCustomers: paying,
+  };
 }

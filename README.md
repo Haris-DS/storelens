@@ -104,14 +104,23 @@ pnpm --filter @storelens/scripts acceptance stores.txt    # Phase 1 acceptance: 
 pnpm --filter @storelens/checks catalog                   # regenerate docs/checks-catalog.md
 ```
 
-## Accounts, plans and the administrator
+## Accounts, plans, payments and the administrator
 
-- Customers sign up with email + password (or a magic link). New accounts start the trial configured in
-  **Admin → Settings**; after it ends they fall back to the free tier.
-- Plans (Basic / Premium / Ultra), their monthly/yearly prices, limits and features are edited in
-  **Admin → Plans & pricing**. Empty prices show "Pricing coming soon". No payment provider is
-  connected yet: customers _request_ a plan and an administrator approves it in **Admin → Plan
-  requests**. Nothing is charged and no payment is simulated.
+- **Sign-up** collects first and last name, email, phone, store URL and a password. Supabase Auth
+  hashes the password and emails a confirmation link; the account (profile + trial) is created
+  when the link is opened. For a branded, cross-device confirmation email paste
+  [`docs/supabase/confirm-signup.html`](docs/supabase/confirm-signup.html) into Supabase →
+  Authentication → Emails → _Confirm signup_, and make sure _Confirm email_ is enabled.
+- **Customer workspace**: `/dashboard` (KPIs, score history, audits), `/account` (profile),
+  `/account/billing` (plan, Stripe billing portal, payment history), `/account/password`.
+- **Plans** (Basic / Premium / Ultra): prices, limits, features and card copy are edited in
+  **Admin → Plans & pricing**. Empty prices show "Pricing coming soon".
+- **Payments (Stripe)**: set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, add the webhook
+  endpoint `/api/stripe/webhook` with the events listed in `.env.example`, then save each plan
+  (or press _Sync prices to Stripe_) to publish its prices. Subscriptions are activated only by
+  Stripe webhooks — nothing is simulated. **Admin → Payments** shows collected revenue, failed
+  payments and refunds (with a refund action). Without Stripe, customers request a plan and an
+  admin approves it in **Admin → Plan requests**.
 - Create the administrator once per environment. Pass the credentials from your secret manager or
   shell — never commit them:
 
@@ -134,6 +143,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 | Google PageSpeed Insights                     | Lighthouse + CrUX performance data                      | `PAGESPEED_API_KEY`                                                                                                                                               |
 | S3-compatible storage (Supabase Storage / R2) | screenshots, evidence crops, PDFs                       | `STORAGE_DRIVER`, `STORAGE_BUCKET_URL`, `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL`, `STORAGE_LOCAL_DIR` |
 | Supabase Auth                                 | email/password, magic link, password reset              | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS`                                           |
+| Stripe                                        | card payments, subscriptions, refunds                   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                                                                                                      |
 | Resend                                        | report-ready and lead emails                            | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                                                              |
 | Cloudflare Turnstile                          | bot protection on the audit form                        | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                                                          |
 | Sentry                                        | error monitoring                                        | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                       |

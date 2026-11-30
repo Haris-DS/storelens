@@ -34,11 +34,7 @@ export function POST(req: Request): Promise<Response> {
             : 'Incorrect email or password.',
       );
     }
-    const synced = await syncUser(
-      data.user.id,
-      data.user.email,
-      (data.user.user_metadata as { full_name?: string } | null)?.full_name ?? null,
-    );
+    const synced = await syncUser(data.user.id, data.user.email, data.user.user_metadata);
     await claimAuditsForUser(synced.id);
     return NextResponse.json({
       ok: true,

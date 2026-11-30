@@ -36,6 +36,8 @@ export interface PlanView {
   highlights: string[];
   highlighted: boolean;
   active: boolean;
+  stripePriceMonthlyId: string | null;
+  stripePriceYearlyId: string | null;
 }
 
 type PlanRow = Awaited<ReturnType<ReturnType<typeof db>['plan']['findMany']>>[number];
@@ -58,6 +60,8 @@ function toPlanView(p: PlanRow): PlanView | null {
     highlights: PlanHighlightsSchema.safeParse(p.highlights).data ?? [],
     highlighted: p.highlighted,
     active: p.active,
+    stripePriceMonthlyId: p.stripePriceMonthlyId,
+    stripePriceYearlyId: p.stripePriceYearlyId,
   };
 }
 
