@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { PasswordResetRequestSchema } from '@storelens/shared';
 import { env } from '@/lib/env';
-import { ApiError, handle, parseBody } from '@/lib/request';
+import { authLimit } from '@/lib/memory-rate-limit';
+import { ApiError, handle, ipHashFor, parseBody } from '@/lib/request';
 import { createServerSupabase } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic';
 export function POST(req: Request): Promise<Response> {
   return handle(async () => {
     const input = await parseBody(req, PasswordResetRequestSchema);
+    const limited = authLimit('reset', ipHashFor(req), input.email);
+    if (limited) throw new ApiError(429, 'RATE_LIMITED', limited);
     const supabase = await createServerSupabase();
     if (!supabase)
       throw new ApiError(503, 'AUTH_NOT_CONFIGURED', 'Password reset is not available yet.');
