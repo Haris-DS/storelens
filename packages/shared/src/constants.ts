@@ -108,6 +108,7 @@ export const AUDIT_ERROR_CODES = [
   'NO_PRODUCT_FOUND',
   'TIMEOUT',
   'BROWSER_CRASH',
+  'STALLED',
   'INTERNAL',
 ] as const;
 export type AuditErrorCode = (typeof AUDIT_ERROR_CODES)[number];
@@ -127,6 +128,8 @@ export const AUDIT_ERROR_MESSAGES: Record<AuditErrorCode, string> = {
   NO_PRODUCT_FOUND: 'We could not find a product page to audit on this store.',
   TIMEOUT: 'The store took too long to load. Please try again in a few minutes.',
   BROWSER_CRASH: 'Our browser ran into a problem while loading the store. Please try again.',
+  STALLED:
+    'This audit did not finish in time — our audit service may be busy or restarting. Please run it again.',
   INTERNAL: 'Something went wrong on our side. Please try again; our team has been notified.',
 };
 
@@ -174,6 +177,14 @@ export const CRAWL_BUDGET = {
 } as const;
 
 export const AUDIT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * An audit still queued/running this long after creation is treated as stalled (worker offline
+ * or crashed): it is marked failed with STALLED, never reused from the cache, and skipped by the
+ * worker if the job is picked up later. Generous vs the 3-minute job budget to allow for queue
+ * wait and a cold-starting worker.
+ */
+export const STALE_AUDIT_MS = 10 * 60 * 1000;
 
 export const ANON_RATE_LIMIT = { max: 3, windowMs: 24 * 60 * 60 * 1000 } as const;
 

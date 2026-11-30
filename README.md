@@ -9,7 +9,7 @@ Phase 1 (URL audit + report) — implementation complete and deployed on the fre
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (source of truth)
 - [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan
 - [`docs/plans/phase-2.md`](docs/plans/phase-2.md) — Phase 2 roadmap (revenue estimator shipped; remaining items folded into the Growth Suite plan)
-- [`docs/plans/growth-suite.md`](docs/plans/growth-suite.md) — Growth Suite: discovery, gap analysis and phased proposal (data connections, analytics & demographics dashboards, 70+ checks, recommendations engine, A/B analyzer, mobile audit, report UX)
+- [`docs/plans/growth-suite.md`](docs/plans/growth-suite.md) — Growth Suite: discovery, gap analysis and phased proposal (data connections, analytics & demographics dashboards, 70+ checks, recommendations engine, A/B analyzer, mobile audit, report UX). Phase 1 (platform adapter, demo data, `/app` workspace with Analytics and Demographics, behind `FEATURE_*` flags) is implemented; try it at `/app/demo`.
 - [`docs/adr/`](docs/adr/README.md) — architecture decisions
 - [`docs/checks-catalog.md`](docs/checks-catalog.md) — generated catalog of all checks and fix guides
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deployment guide (Vercel + Railway + Supabase)
@@ -22,7 +22,9 @@ apps/worker     Crawl + analysis pipeline: Playwright + BullMQ consumers        
 packages/db     Prisma 7 schema, migrations, client
 packages/checks CRO check library (41 checks), in-browser DOM extractor, fixture store
 packages/shared zod schemas, types, constants, scoring, fix-guide templating
-packages/ui     Shared React components (score ring, category bars, finding cards)
+packages/ui     Shared React components (score ring, category bars, finding cards, dashboard charts)
+packages/analytics  Analytics/demographics snapshot types, metric math, insight lines, demo-data provider
+packages/platform   PlatformAdapter: Shopify / WooCommerce / generic fix steps and admin links
 scripts         seed, run-audit CLI, acceptance runner
 docs            PRD, plan, ADRs, check catalog, deploy guide
 ```
@@ -119,6 +121,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 | Sentry                                        | error monitoring                                        | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                       |
 | Legal pages                                   | company details on /privacy and /terms                  | `NEXT_PUBLIC_LEGAL_COMPANY_NAME`, `NEXT_PUBLIC_LEGAL_COMPANY_ADDRESS`, `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`                        |
 | Crawler identity                              | user agent + disclosure page                            | `CRAWLER_USER_AGENT`, `WORKER_CONCURRENCY`, `PORT`                                                                                                                |
+| Growth Suite feature flags                    | /app workspace, analytics and demographics dashboards   | `FEATURE_APP_SHELL`, `FEATURE_ANALYTICS`, `FEATURE_DEMOGRAPHICS` (unset = on in dev, off in production)                                                           |
 | Test-only                                     | E2E against a local fixture store — never in production | `ALLOW_PRIVATE_TARGETS`, `E2E_DNS_OVERRIDE`, `E2E_HELPERS`                                                                                                        |
 
 ## Conventions

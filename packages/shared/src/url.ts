@@ -139,3 +139,29 @@ export function isThirdParty(url: string, baseHostname: string): boolean {
   const base = baseHostname.toLowerCase().replace(/^www\./, '');
   return !host.endsWith(`.${base}`);
 }
+
+/**
+ * A post-login redirect target that can only stay on this site. Accepts a path starting with a
+ * single "/" and rejects anything a browser could treat as another origin: "//host",
+ * "/\\host" (browsers normalise backslashes to slashes), schemes, and control characters
+ * (tab/newline are stripped by URL parsers, so "/\t/host" would become "//host").
+ */
+export function isSafeRedirectPath(raw: string | null | undefined): raw is string {
+  if (!raw || raw.length > 500) return false;
+  if (!raw.startsWith('/')) return false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c <= 0x1f || c === 0x7f || c === 0x5c /* backslash */) return false;
+  }
+  if (raw.startsWith('//')) return false;
+  try {
+    const base = 'https://storelens.invalid';
+    return new URL(raw, base).origin === base;
+  } catch {
+    return false;
+  }
+}
+
+export function safeRedirectPath(raw: string | null | undefined, fallback: string): string {
+  return isSafeRedirectPath(raw) ? raw : fallback;
+}

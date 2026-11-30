@@ -1,0 +1,26 @@
+{
+  "name": "@storelens/platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PlatformAdapter interface and Shopify / WooCommerce / generic adapters: platform-specific fix steps and editor links",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf .turbo node_modules"
+  },
+  "dependencies": {
+    "@storelens/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@storelens/checks": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.0"
+  }
+}

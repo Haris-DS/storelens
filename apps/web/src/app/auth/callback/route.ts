@@ -1,3 +1,4 @@
+import { safeRedirectPath } from '@storelens/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 import { syncUser } from '@/lib/auth';
 import { claimAuditsForUser } from '@/lib/claim-audits';
@@ -8,7 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function safeNext(raw: string | null): string {
-  return raw && /^\/(?!\/)/.test(raw) ? raw : '/dashboard';
+  return safeRedirectPath(raw, '/dashboard');
 }
 
 /**

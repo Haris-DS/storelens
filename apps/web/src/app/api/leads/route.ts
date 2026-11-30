@@ -19,8 +19,9 @@ export function POST(req: Request): Promise<Response> {
     const ipHash = ipHashFor(req);
     if (ipHash) {
       const since = new Date(Date.now() - 24 * 3600 * 1000);
+      // Counted by the *submitter's* IP (stored on the lead), whether or not an audit is attached.
       const recent = await prisma.lead.count({
-        where: { createdAt: { gte: since }, audit: { ipHash } },
+        where: { createdAt: { gte: since }, ipHash },
       });
       if (recent >= LEADS_PER_IP_PER_DAY)
         throw new ApiError(
@@ -46,6 +47,7 @@ export function POST(req: Request): Promise<Response> {
         budgetRange: input.budgetRange ?? null,
         message: input.message ?? null,
         source: audit ? 'report' : 'landing',
+        ipHash,
       },
     });
 

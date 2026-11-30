@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { AUDIT_ERROR_MESSAGES, AuditStepsSchema, type AuditErrorCode } from '@storelens/shared';
 import { parseJsonColumnOr } from '@storelens/db';
 import { Card, CardContent } from '@storelens/ui';
-import { formatDate, loadFailedAudits } from '@/lib/admin';
+import { formatDate, loadFailedAudits, requireAdmin } from '@/lib/admin';
 
 export const metadata = { title: 'Admin · Failed audits' };
 
 export default async function AdminFailedPage() {
+  // Defence in depth: the layout also checks, but layouts are not re-run on every
+  // client navigation / RSC request, so each admin page guards itself.
+  await requireAdmin();
   const { failed, byCode } = await loadFailedAudits();
 
   return (

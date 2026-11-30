@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { BUDGET_RANGE_LABELS, LEAD_STATUSES, type BudgetRange } from '@storelens/shared';
 import { Card, CardContent } from '@storelens/ui';
-import { formatDate } from '@/lib/admin';
+import { formatDate, requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
 import { LeadStatusSelect } from './status-select';
 
@@ -12,6 +12,9 @@ export default async function AdminLeadsPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
+  // Defence in depth: the layout also checks, but layouts are not re-run on every
+  // client navigation / RSC request, so each admin page guards itself.
+  await requireAdmin();
   const { status } = await searchParams;
   const filter = LEAD_STATUSES.includes(status as (typeof LEAD_STATUSES)[number])
     ? (status as (typeof LEAD_STATUSES)[number])

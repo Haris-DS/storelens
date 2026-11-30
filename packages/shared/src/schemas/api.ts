@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSafeRedirectPath } from '../url';
 import { BudgetRangeSchema, ProgressStateSchema } from './common';
 
 /** POST /api/audits */
@@ -44,7 +45,7 @@ export const MagicLinkInputSchema = z.object({
   next: z
     .string()
     .max(500)
-    .regex(/^\/(?!\/)/, 'next must be a relative path')
+    .refine(isSafeRedirectPath, 'next must be a relative path on this site')
     .optional(),
 });
 export type MagicLinkInput = z.infer<typeof MagicLinkInputSchema>;

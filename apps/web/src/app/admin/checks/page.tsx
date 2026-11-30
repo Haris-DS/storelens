@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/admin';
 import {
   CHECK_CATEGORY_LABELS,
   UpliftRangeSchema,
@@ -20,6 +21,9 @@ function parseRange(value: unknown): UpliftRange | null {
  * and the admin override. Overrides win in reports and survive worker re-syncs.
  */
 export default async function AdminChecksPage() {
+  // Defence in depth: the layout also checks, but layouts are not re-run on every
+  // client navigation / RSC request, so each admin page guards itself.
+  await requireAdmin();
   const checks = await db().checkDefinition.findMany({
     orderBy: [{ category: 'asc' }, { id: 'asc' }],
     select: {

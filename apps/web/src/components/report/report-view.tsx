@@ -7,15 +7,29 @@ import {
   type FindingView,
 } from '@storelens/shared';
 import { Badge, Card, CardContent, CategoryBars, FindingCard, ScoreRing } from '@storelens/ui';
+import type { AudienceProfile } from '@storelens/analytics';
 import type { ReportData } from '@/lib/report';
+import { buildCroStrategy } from '@/lib/strategy';
 import { EmailGate } from './email-gate';
 import { FindingActions } from './finding-actions';
 import { LeadForm } from './lead-form';
 import { ReportToolbar } from './report-toolbar';
 import { StoreMetricsForm } from './store-metrics-form';
+import {
+  AudienceSection,
+  ExecutiveSummary,
+  LockedStrategy,
+  MeasurementSection,
+  PrioritiesSection,
+  ReportNav,
+  RoadmapSection,
+  TestsSection,
+} from './strategy-sections';
 
 interface Props {
   data: ReportData;
+  /** Evidence-based audience hypotheses (null when captures are unavailable). */
+  audience?: AudienceProfile | null;
   /** Render for print/PDF: everything expanded, no toolbar/gate. */
   print?: boolean;
 }
@@ -24,8 +38,28 @@ function anchor(category: CheckCategory): string {
   return `cat-${category}`;
 }
 
-export function ReportView({ data, print = false }: Props) {
+export function ReportView({ data, audience = null, print = false }: Props) {
   const { audit, store, categoryScores, counts } = data;
+  const strategy = buildCroStrategy({
+    findings: data.findings,
+    overallScore: audit.overallScore,
+    counts,
+    isLimited: audit.isLimited,
+    gated: data.gated,
+  });
+  const navItems = [
+    { id: 'summary', label: 'Summary' },
+    { id: 'audience', label: 'Audience' },
+    ...(data.gated
+      ? [{ id: 'findings', label: 'Top findings' }]
+      : [
+          { id: 'priorities', label: 'Priorities' },
+          { id: 'roadmap', label: '14-day roadmap' },
+          { id: 'tests', label: 'A/B tests' },
+          { id: 'findings', label: 'All findings' },
+          { id: 'measurement', label: 'Measurement' },
+        ]),
+  ];
   const canTrack = !print && (data.viewer === 'owner' || data.viewer === 'admin');
   const date = (audit.finishedAt ?? audit.createdAt).toLocaleDateString('en-US', {
     year: 'numeric',
@@ -75,6 +109,10 @@ export function ReportView({ data, print = false }: Props) {
         {!print ? <ReportToolbar data={data} /> : null}
       </header>
 
+      {!print ? <ReportNav items={navItems} /> : null}
+
+      <ExecutiveSummary strategy={strategy} score={audit.overallScore} gated={data.gated} />
+
       <section aria-labelledby="scores" className="grid gap-6 lg:grid-cols-[auto_1fr]">
         <h2 id="scores" className="sr-only">
           Scores
@@ -112,9 +150,13 @@ export function ReportView({ data, print = false }: Props) {
         </Card>
       </section>
 
+      <AudienceSection profile={audience} />
+
       {data.gated ? (
         <>
+          <LockedStrategy />
           <Section
+            id="findings"
             title={`Your top ${data.findings.length} findings`}
             subtitle="Ranked by impact, effort and confidence."
           >
@@ -126,29 +168,16 @@ export function ReportView({ data, print = false }: Props) {
         <>
           <RevenueSection data={data} print={print} canEdit={canTrack} />
 
-          {data.quickWins.length > 0 ? (
-            <Section title="Top quick wins" subtitle="High impact, low effort — start here.">
-              {data.quickWins.map((f) => card(f, data.quickWins.length <= 2))}
-            </Section>
-          ) : null}
+          <PrioritiesSection strategy={strategy} />
+          <RoadmapSection strategy={strategy} />
+          <TestsSection strategy={strategy} />
 
-          {data.aovOpportunities.length > 0 ? (
-            <Section
-              title="Biggest average-order-value opportunities"
-              subtitle="Each of these nudges shoppers to add one more item."
-            >
-              {data.aovOpportunities
-                .filter((f) => !data.quickWins.some((q) => q.id === f.id))
-                .map((f) => card(f))}
-              {data.aovOpportunities.every((f) => data.quickWins.some((q) => q.id === f.id)) ? (
-                <p className="text-sm text-muted-foreground">
-                  Your AOV opportunities are already listed under quick wins above.
-                </p>
-              ) : null}
-            </Section>
-          ) : null}
-
-          <Section title="All findings by category" subtitle="Every check we ran, with evidence.">
+          <Section
+            id="findings"
+            eyebrow="06 · Detailed findings"
+            title="All findings by category"
+            subtitle="Every check we ran, with the evidence and step-by-step fixes."
+          >
             <div className="space-y-8">
               {data.byCategory.map(({ category, findings }) => {
                 const actionable = findings.filter(
@@ -201,6 +230,8 @@ export function ReportView({ data, print = false }: Props) {
               })}
             </div>
           </Section>
+
+          <MeasurementSection strategy={strategy} />
         </>
       )}
 
@@ -345,16 +376,25 @@ function RevenueSection({
 }
 
 function Section({
+  id,
+  eyebrow,
   title,
   subtitle,
   children,
 }: {
+  id?: string;
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   children: ReactNode;
 }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-24">
+      {eyebrow ? (
+        <div className="text-xs font-semibold uppercase tracking-widest text-primary">
+          {eyebrow}
+        </div>
+      ) : null}
       <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
       {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
       <div className="mt-4 space-y-3">{children}</div>

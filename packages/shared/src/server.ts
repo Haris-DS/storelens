@@ -13,9 +13,36 @@ export function randomToken(bytes: number = LIMITS.shareTokenBytes): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-/** Salted hash for IP addresses (ADR-005). Raw IPs are never stored. */
+/**
+ * Rate-limit identity for an IP. IPv4 addresses are used as-is. IPv6 addresses are reduced to
+ * their /64 prefix: a single subscriber or VPS usually controls a whole /64, so per-address
+ * limits could be bypassed by rotating through it. IPv4-mapped IPv6 (::ffff:1.2.3.4) is
+ * unwrapped to the IPv4 address.
+ */
+export function rateLimitIpKey(ip: string): string {
+  const raw =
+    ip
+      .trim()
+      .replace(/^\[|\]$/g, '')
+      .split('%')[0] ?? '';
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
+  if (mapped?.[1]) return mapped[1];
+  if (!raw.includes(':')) return raw;
+  const [head = '', tail = ''] = raw.toLowerCase().split('::');
+  const headParts = head ? head.split(':') : [];
+  const tailParts = tail ? tail.split(':') : [];
+  const missing = raw.includes('::') ? 8 - headParts.length - tailParts.length : 0;
+  const groups = [...headParts, ...Array<string>(Math.max(0, missing)).fill('0'), ...tailParts];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return raw;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => parseInt(g, 16).toString(16))
+    .join(':')}::/64`;
+}
+
+/** Salted hash for IP addresses (ADR-005). Raw IPs are never stored; IPv6 is hashed per /64. */
 export function hashIp(ip: string, secret: string): string {
-  return sha256Hex(`${secret}:${ip.trim()}`);
+  return sha256Hex(`${secret}:${rateLimitIpKey(ip)}`);
 }
 
 /** Constant-time string comparison for tokens. */

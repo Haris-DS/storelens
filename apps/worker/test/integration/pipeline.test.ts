@@ -245,4 +245,23 @@ describe('runAudit (end-to-end against the fixture store)', () => {
     });
     expect(outcome.errorCode).toBe('BLOCKED_IP');
   });
+
+  it('skips an audit the web app already marked STALLED (worker was offline)', async () => {
+    const repo = new MemoryAuditRepository({
+      ...recordFor(store, 'audit_stalled'),
+      status: 'failed',
+      errorCode: 'STALLED',
+    });
+    const outcome = await runAudit({
+      auditId: 'audit_stalled',
+      jobId: 'j',
+      env: envFor(),
+      repo,
+      storage: new LocalStorage(dir, 'https://assets.test'),
+      dnsLookup: lookup,
+    });
+    expect(outcome).toEqual({ status: 'failed', errorCode: 'STALLED' });
+    expect(repo.started).toBe(false);
+    expect(repo.progress).toHaveLength(0);
+  });
 });

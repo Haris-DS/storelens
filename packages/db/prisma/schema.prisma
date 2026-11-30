@@ -554,6 +554,8 @@ model Lead {
   /// "report" | "landing"
   source      String     @default("report")
   status      LeadStatus @default(new)
+  /// Salted hash of the submitter's IP (rate limiting only; ADR-005).
+  ipHash      String?
   notifiedAt  DateTime?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
@@ -562,6 +564,7 @@ model Lead {
 
   @@index([status, createdAt])
   @@index([auditId])
+  @@index([ipHash, createdAt])
 }
 
 // ---------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Badge, Card, CardContent, Container } from '@storelens/ui';
+import { Badge, Card, CardContent, Container, buttonVariants } from '@storelens/ui';
 import { AuditForm } from '@/components/audit-form';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { isEnabled } from '@/lib/features';
 
 export const metadata: Metadata = { title: 'My audits' };
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,14 @@ export default async function DashboardPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Signed in as {user.email}. Re-run an audit any time to see your progress.
           </p>
+          {isEnabled('appShell') ? (
+            <Link
+              href="/app"
+              className={`${buttonVariants({ variant: 'outline', size: 'sm' })} mt-3`}
+            >
+              Open growth workspace (beta)
+            </Link>
+          ) : null}
         </div>
         <div className="w-full max-w-md">
           <AuditForm siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} compact />

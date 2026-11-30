@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Container } from '@storelens/ui';
 import { ReportView } from '@/components/report/report-view';
+import { loadAudienceProfile } from '@/lib/audience';
 import { loadReport } from '@/lib/report';
 
 export const dynamic = 'force-dynamic';
@@ -24,12 +25,13 @@ export default async function SharedReportPage({ params }: { params: Promise<{ t
   const { token } = await params;
   const data = await loadReport({ shareToken: token });
   if (!data || data.audit.status !== 'done') notFound();
+  const audience = await loadAudienceProfile(data.audit.id);
   return (
     <Container className="py-8 sm:py-12">
       <p className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
         Shared read-only report. Scores and findings reflect the store at the time of the audit.
       </p>
-      <ReportView data={data} />
+      <ReportView data={data} audience={audience} />
     </Container>
   );
 }

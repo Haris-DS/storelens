@@ -1,0 +1,135 @@
+import 'server-only';
+import {
+  buildAudienceProfile,
+  type AudienceProfile,
+  type AudienceSignals,
+} from '@storelens/analytics';
+import { db } from './db';
+import { env } from './env';
+
+/**
+ * Audience hypotheses for a finished audit, built from the page captures the worker already
+ * stored (home, collection, product — the same evidence the checks used). Nothing is fetched
+ * from the store itself at report time.
+ */
+
+const PAGE_PRIORITY = ['product', 'home', 'collection'] as const;
+const MAX_TEXT_CHARS = 6000;
+
+/** Minimal shape read from a stored PageCapture JSON (validated loosely: older captures vary). */
+interface CaptureLike {
+  dom?: {
+    title?: string;
+    lang?: string;
+    bodyText?: string;
+    headings?: Array<{ text?: string }>;
+    shopify?: { currency?: string; country?: string; locale?: string };
+  };
+  product?: {
+    title?: string;
+    price?: number;
+    compareAtPrice?: number | null;
+    productType?: string;
+    vendor?: string;
+    descriptionText?: string;
+    tags?: string[];
+  };
+  cart?: { currency?: string };
+}
+
+async function fetchCapture(key: string): Promise<CaptureLike | null> {
+  const base = env().STORAGE_PUBLIC_URL?.replace(/\/+$/, '');
+  // Keys are written by our worker (`audits/<id>/…`); refuse anything else.
+  if (!base || !/^audits\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(key)) return null;
+  try {
+    const res = await fetch(`${base}/${key}`, {
+      // Captures are immutable (unique key per upload), so the cache never needs revalidation.
+      cache: 'force-cache',
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as CaptureLike;
+  } catch {
+    return null;
+  }
+}
+
+/** Pure: turn captures + store facts into audience signals (exported for tests). */
+export function signalsFromCaptures(
+  store: { domain: string; platform: string; currency: string | null; detectedApps: unknown },
+  captures: CaptureLike[],
+): AudienceSignals {
+  const texts: string[] = [];
+  const products: AudienceSignals['products'] = [];
+  let currency = store.currency ?? null;
+  let country: string | null = null;
+  let locale: string | null = null;
+  for (const c of captures) {
+    const d = c.dom;
+    if (d) {
+      texts.push(
+        [d.title ?? '', ...(d.headings ?? []).map((h) => h.text ?? ''), d.bodyText ?? '']
+          .join('\n')
+          .slice(0, MAX_TEXT_CHARS),
+      );
+      currency ??= d.shopify?.currency ?? null;
+      country ??= d.shopify?.country ?? null;
+      locale ??= d.shopify?.locale ?? d.lang ?? null;
+    }
+    currency ??= c.cart?.currency ?? null;
+    const p = c.product;
+    if (p?.title && !products.some((x) => x.title === p.title)) {
+      products.push({
+        title: p.title,
+        // ProductSummary prices are minor units.
+        price: typeof p.price === 'number' ? p.price / 100 : null,
+        compareAtPrice: typeof p.compareAtPrice === 'number' ? p.compareAtPrice / 100 : null,
+        productType: p.productType ?? null,
+        vendor: p.vendor ?? null,
+      });
+      texts.push([p.descriptionText ?? '', ...(p.tags ?? [])].join('\n').slice(0, MAX_TEXT_CHARS));
+    }
+  }
+  const apps = Array.isArray(store.detectedApps)
+    ? store.detectedApps
+        .map((a) =>
+          a && typeof a === 'object' && 'name' in a ? String((a as { name: unknown }).name) : '',
+        )
+        .filter(Boolean)
+    : [];
+  return {
+    domain: store.domain,
+    platform: store.platform,
+    currency,
+    country,
+    locale,
+    texts,
+    products,
+    apps: [...new Set(apps)],
+  };
+}
+
+export async function loadAudienceProfile(auditId: string): Promise<AudienceProfile | null> {
+  const audit = await db().audit.findUnique({
+    where: { id: auditId },
+    select: {
+      status: true,
+      store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
+      pages: {
+        where: { pageType: { in: [...PAGE_PRIORITY] }, captureKey: { not: null } },
+        select: { pageType: true, device: true, captureKey: true },
+      },
+    },
+  });
+  if (!audit || audit.status !== 'done') return null;
+  // One capture per page type, mobile first (mobile and desktop text is the same content).
+  const chosen = PAGE_PRIORITY.map(
+    (t) =>
+      audit.pages.find((p) => p.pageType === t && p.device === 'mobile') ??
+      audit.pages.find((p) => p.pageType === t),
+  ).filter((p): p is NonNullable<typeof p> => Boolean(p?.captureKey));
+  const captures = (
+    await Promise.all(chosen.map((p) => fetchCapture(p.captureKey as string)))
+  ).filter((c): c is CaptureLike => c !== null);
+  return buildAudienceProfile(signalsFromCaptures(audit.store, captures));
+}

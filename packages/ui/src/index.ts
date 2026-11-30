@@ -28,3 +28,21 @@ export {
   StatusBadge,
 } from './finding-card';
 export type { FindingCardProps } from './finding-card';
+export { DonutChart, RankedBars, TrendChart } from './charts';
+export type {
+  DonutDatum,
+  RankedBarDatum,
+  RankedBarsProps,
+  TrendChartProps,
+  TrendMetric,
+} from './charts';
+export {
+  ChartCard,
+  DataTable,
+  FunnelChart,
+  InsightLine,
+  KpiCard,
+  Skeleton,
+  SourceBadge,
+} from './dashboard';
+export type { DataTableColumn } from './dashboard';

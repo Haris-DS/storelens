@@ -23,6 +23,13 @@
   --success-foreground: oklch(0.3 0.08 150);
   --warning: oklch(0.78 0.16 75);
   --warning-foreground: oklch(0.4 0.1 60);
+  /* Chart tokens (dataviz reference palette, validated light/dark; slots in fixed order). */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-compare: #8a8984;
+  --chart-grid: oklch(0.92 0.006 250);
+  --chart-axis: oklch(0.5 0.02 260);
 }
 
 .dark {
@@ -45,6 +52,12 @@
   --success-foreground: oklch(0.88 0.08 150);
   --warning: oklch(0.8 0.15 80);
   --warning-foreground: oklch(0.92 0.08 80);
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-compare: #8f8e86;
+  --chart-grid: oklch(0.28 0.015 260);
+  --chart-axis: oklch(0.7 0.02 250);
 }
 
 @theme inline {
@@ -86,5 +99,50 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Print / PDF: always the light palette, whatever theme the viewer uses on screen. Applied to
+   the /r/[token]/print layout (.force-light) and to any page when printed. */
+.force-light {
+  color-scheme: light;
+  --background: oklch(0.99 0.002 250);
+  --foreground: oklch(0.2 0.02 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 260);
+  --muted: oklch(0.955 0.006 250);
+  --muted-foreground: oklch(0.5 0.02 260);
+  --border: oklch(0.9 0.008 250);
+  --input: oklch(0.88 0.01 250);
+  --primary: oklch(0.45 0.2 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.01 262);
+  --secondary-foreground: oklch(0.3 0.05 262);
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.62 0.17 150);
+  --success-foreground: oklch(0.3 0.08 150);
+  --warning: oklch(0.78 0.16 75);
+  --warning-foreground: oklch(0.4 0.1 60);
+  --chart-1: #2a78d6;
+  background: var(--background);
+  color: var(--foreground);
+}
+@media print {
+  .dark {
+    color-scheme: light;
+    --background: oklch(0.99 0.002 250);
+    --foreground: oklch(0.2 0.02 260);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.2 0.02 260);
+    --muted: oklch(0.955 0.006 250);
+    --muted-foreground: oklch(0.5 0.02 260);
+    --border: oklch(0.9 0.008 250);
+    --primary: oklch(0.45 0.2 262);
+    --primary-foreground: oklch(0.99 0 0);
+    --destructive: oklch(0.58 0.22 27);
+    --success: oklch(0.62 0.17 150);
+    --success-foreground: oklch(0.3 0.08 150);
+    --warning: oklch(0.78 0.16 75);
+    --warning-foreground: oklch(0.4 0.1 60);
   }
 }
