@@ -8,7 +8,7 @@ import { safeRedirectPath } from '@storelens/shared';
 import { BrandMark } from './brand';
 import { LoginForm, type AuthMode } from './login-form';
 
-type Me = { email: string; role: 'user' | 'admin' } | null;
+type Me = { email: string; role: 'user' | 'admin' | 'superadmin' } | null;
 
 const COPY: Record<AuthMode, { title: [string, string]; lede: string }> = {
   signin: { title: ['Welcome', 'back'], lede: 'Sign in to see your audits, reports and plan.' },
@@ -85,10 +85,10 @@ export function AuthCard({ configured }: { configured: boolean }) {
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
-              href={me.role === 'admin' ? '/admin' : '/dashboard'}
+              href={me.role !== 'user' ? '/admin' : '/dashboard'}
               className="btn-glow inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold"
             >
-              {me.role === 'admin' ? 'Open admin' : 'Go to my dashboard'}{' '}
+              {me.role !== 'user' ? 'Open admin' : 'Go to my dashboard'}{' '}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
             <form action="/auth/signout" method="post">

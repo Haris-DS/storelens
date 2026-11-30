@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, LogOut, Shield, UserRound } from 'lucide-react';
 
-type Me = { email: string; role: 'user' | 'admin' } | null;
+type Me = { email: string; role: 'user' | 'admin' | 'superadmin' } | null;
 
 const linkCls =
   'rounded-full px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground';
@@ -94,7 +94,7 @@ export function AccountNav() {
           {[
             { href: '/dashboard', label: 'My audits', icon: LayoutDashboard },
             { href: '/account', label: 'Account & plan', icon: UserRound },
-            ...(me.role === 'admin'
+            ...(me.role !== 'user'
               ? [{ href: '/admin', label: 'Admin console', icon: Shield }]
               : []),
           ].map(({ href, label, icon: Icon }) => (

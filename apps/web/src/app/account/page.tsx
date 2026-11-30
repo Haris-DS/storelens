@@ -1,3 +1,4 @@
+import { isStaff } from '@storelens/shared';
 import type { Metadata } from 'next';
 import { AlertTriangle } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
@@ -16,7 +17,7 @@ export default async function AccountPage() {
       name={p.name}
       email={ws.user.email}
       planLabel={ws.planLabel}
-      isAdmin={ws.user.role === 'admin'}
+      isAdmin={isStaff(ws.user.role)}
       title="Profile"
       description="Your contact details and the store you audit most."
     >

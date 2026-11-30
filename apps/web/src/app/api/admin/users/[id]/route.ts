@@ -21,6 +21,15 @@ export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): P
     const prisma = db();
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
     if (!user) return apiError(404, 'NOT_FOUND', 'User not found.');
+    const owner = admin.role === 'superadmin';
+    if (user.role === 'superadmin' && !owner)
+      return apiError(403, 'FORBIDDEN', 'Only a super admin can change a super admin.');
+    if (input.role !== undefined) {
+      if (!owner) return apiError(403, 'FORBIDDEN', 'Only a super admin can change roles.');
+      if (user.id === admin.id || user.role === 'superadmin')
+        return apiError(400, 'ROLE_LOCKED', 'Super admin roles are managed by the environment.');
+      await prisma.user.update({ where: { id }, data: { role: input.role } });
+    }
     if (input.status === 'suspended' && user.id === admin.id)
       return apiError(400, 'SELF_SUSPEND', 'You cannot suspend your own account.');
 

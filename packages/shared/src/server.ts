@@ -1,7 +1,14 @@
 /**
  * Node-only helpers (`@storelens/shared/server`). Never import this entry from client code.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 import { LIMITS } from './constants';
 
 export function sha256Hex(input: string | Uint8Array): string {
@@ -73,4 +80,66 @@ function sortKeys(value: unknown): unknown {
     return out;
   }
   return value;
+}
+
+/**
+ * Shopify OAuth callback HMAC: hex HMAC-SHA256 of the query string (all params except `hmac`
+ * and `signature`, sorted by key, `key=value` joined with `&`) using the app's API secret.
+ */
+export function verifyShopifyOAuthHmac(
+  params: URLSearchParams | Record<string, string>,
+  secret: string,
+): boolean {
+  const entries =
+    params instanceof URLSearchParams ? [...params.entries()] : Object.entries(params);
+  const given = entries.find(([k]) => k === 'hmac')?.[1];
+  if (!given || !/^[a-f0-9]{64}$/i.test(given)) return false;
+  const message = entries
+    .filter(([k]) => k !== 'hmac' && k !== 'signature')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('&');
+  const expected = createHmac('sha256', secret).update(message).digest('hex');
+  return safeEqualHex(expected, given.toLowerCase());
+}
+
+/** Shopify webhook HMAC: base64 HMAC-SHA256 of the raw body (X-Shopify-Hmac-Sha256 header). */
+export function verifyShopifyWebhookHmac(
+  rawBody: string,
+  header: string | null,
+  secret: string,
+): boolean {
+  if (!header) return false;
+  const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64');
+  const a = Buffer.from(expected);
+  const b = Buffer.from(header);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const x = Buffer.from(a, 'hex');
+  const y = Buffer.from(b, 'hex');
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** AES-256-GCM encryption for secrets at rest (e.g. Shopify access tokens). Key: any string. */
+export function encryptSecret(plain: string, key: string): string {
+  const k = createHash('sha256').update(key).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', k, iv);
+  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1.${iv.toString('base64url')}.${tag.toString('base64url')}.${enc.toString('base64url')}`;
+}
+
+export function decryptSecret(payload: string, key: string): string {
+  const [v, iv, tag, data] = payload.split('.');
+  if (v !== 'v1' || !iv || !tag || !data) throw new Error('Unsupported secret format');
+  const k = createHash('sha256').update(key).digest();
+  const decipher = createDecipheriv('aes-256-gcm', k, Buffer.from(iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(data, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
 }

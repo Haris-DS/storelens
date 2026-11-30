@@ -1,12 +1,12 @@
 import { SettingsForm } from '@/components/admin/forms';
-import { requireAdmin } from '@/lib/admin';
+import { requireSuperAdmin } from '@/lib/admin';
 import { getFreeTier, getPlans, getSignupSetting } from '@/lib/billing';
 
 export const metadata = { title: 'Admin · Settings' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminSettingsPage() {
-  await requireAdmin();
+  await requireSuperAdmin();
   const [signup, freeTier, plans] = await Promise.all([
     getSignupSetting(),
     getFreeTier(),

@@ -1,5 +1,5 @@
 /**
- * Creates (or repairs) the platform administrator account.
+ * Creates (or repairs) the platform owner account (role: superadmin).
  *
  *   ADMIN_BOOTSTRAP_EMAIL=you@example.com \
  *   ADMIN_INITIAL_PASSWORD='…' \
@@ -83,19 +83,19 @@ async function main() {
     if (existing) {
       await db.user.update({
         where: { id: authUser.id },
-        data: { role: 'admin', status: 'active', email },
+        data: { role: 'superadmin', status: 'active', email },
       });
     } else {
       await db.user.create({
         data: {
           id: authUser.id,
           email,
-          role: 'admin',
+          role: 'superadmin',
           ownedOrganizations: { create: { name: 'StoreLens admin' } },
         },
       });
     }
-    console.log(`User ${email} is an active administrator.`);
+    console.log(`User ${email} is an active super admin (platform owner).`);
   } finally {
     await db.$disconnect();
   }

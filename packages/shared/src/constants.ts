@@ -89,8 +89,22 @@ export const BUDGET_RANGE_LABELS: Record<BudgetRange, string> = {
   not_sure: 'Not sure yet',
 };
 
-export const USER_ROLES = ['user', 'admin'] as const;
+/**
+ * `superadmin` = platform owner (payments, pricing, settings, staff roles);
+ * `admin` = staff (users, audits, plan requests); `user` = customer.
+ */
+export const USER_ROLES = ['user', 'admin', 'superadmin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+/** Admin console access (admin or super admin). */
+export function isStaff(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'superadmin';
+}
+
+/** Owner-only areas: payments, pricing, settings, staff roles. */
+export function isSuperAdmin(role: string | null | undefined): boolean {
+  return role === 'superadmin';
+}
 
 export const PDF_STATUSES = ['queued', 'rendering', 'ready', 'failed'] as const;
 export type PdfStatus = (typeof PDF_STATUSES)[number];

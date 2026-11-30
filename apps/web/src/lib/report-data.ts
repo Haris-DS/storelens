@@ -55,6 +55,8 @@ export interface ReportData {
   viewer: ViewerRole;
   /** Teaser mode: scores + top findings free; the rest behind the email gate. */
   gated: boolean;
+  /** Free-tier report: top issues and a few scores only, upgrade wall for the rest. */
+  limited: boolean;
   hiddenCount: number;
   /** Phase 2 (B1): the store's traffic & sales inputs, when the merchant has entered them. */
   metrics: StoreMetricsView | null;
@@ -223,6 +225,12 @@ export interface BuildReportOptions {
   storeOwner?: boolean;
   /** Plan features of the audit's owner; defaults to the free set. */
   features?: PlanFeatures;
+  /**
+   * Whether the report owner has a paid plan (trial or active). `false` = free tier: the report
+   * shows the overall score, three lens scores and the top issues, the rest behind an upgrade wall.
+   * Undefined (demo, tests) = full report.
+   */
+  paid?: boolean;
 }
 
 export const FREE_FEATURES: PlanFeatures = {
@@ -252,6 +260,9 @@ export function buildReportData(
     .map((row) => toFindingView(row, metrics, audit.store.platform))
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
   const gated = viewer === 'creator';
+  // Free-tier report (signed-in owner without a plan, or a share link of one).
+  const limited = !gated && viewer !== 'admin' && options.paid === false;
+  const restricted = gated || limited;
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
   const counts = {
     pass: findings.filter((f) => f.status === 'pass').length,
@@ -259,7 +270,7 @@ export function buildReportData(
     warning: findings.filter((f) => f.status === 'warning').length,
     notDetectable: findings.filter((f) => f.status === 'not_detectable').length,
   };
-  const visible = gated ? actionable.slice(0, FREE_FINDINGS) : findings;
+  const visible = restricted ? actionable.slice(0, FREE_FINDINGS) : findings;
   const byCategory = CHECK_CATEGORIES.map((category) => ({
     category,
     findings: visible.filter((f) => f.category === category),
@@ -288,13 +299,14 @@ export function buildReportData(
     },
     categoryScores: parseJsonColumnOr(CategoryScoresSchema, audit.categoryScores, null),
     findings: visible,
-    quickWins: gated ? [] : selectQuickWins(findings, 5),
-    aovOpportunities: gated ? [] : selectAovOpportunities(findings, 5),
+    quickWins: restricted ? [] : selectQuickWins(findings, 5),
+    aovOpportunities: restricted ? [] : selectAovOpportunities(findings, 5),
     byCategory,
     counts,
     viewer,
     gated,
-    hiddenCount: gated ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
+    limited,
+    hiddenCount: restricted ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
     revenue: summarizeRevenue(findings, metrics),
     features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),

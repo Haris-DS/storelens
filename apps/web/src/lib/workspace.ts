@@ -38,13 +38,15 @@ export async function loadWorkspace(nextPath: string): Promise<WorkspaceContext>
   ]);
   const ent = overview?.ent;
   const planLabel =
-    user.role === 'admin'
-      ? 'Administrator'
-      : !ent || ent.source === 'free'
-        ? 'Free plan'
-        : ent.status === 'trialing'
-          ? `${ent.planName} · trial`
-          : `${ent.planName} plan`;
+    user.role === 'superadmin'
+      ? 'Super admin'
+      : user.role === 'admin'
+        ? 'Administrator'
+        : !ent || ent.source === 'free'
+          ? 'Free plan'
+          : ent.status === 'trialing'
+            ? `${ent.planName} · trial`
+            : `${ent.planName} plan`;
   const name = [row?.firstName, row?.lastName].filter(Boolean).join(' ') || row?.name || null;
   return {
     user,

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { UpdateProgressInputSchema } from '@storelens/shared';
+import { UpdateProgressInputSchema, isStaff } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
@@ -19,7 +19,7 @@ export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): P
       where: { id },
       select: { id: true, audit: { select: { userId: true } } },
     });
-    if (!finding || (finding.audit.userId !== user.id && user.role !== 'admin'))
+    if (!finding || (finding.audit.userId !== user.id && !isStaff(user.role)))
       return apiError(404, 'NOT_FOUND', 'Finding not found.');
     await prisma.findingProgress.upsert({
       where: { findingId_userId: { findingId: id, userId: user.id } },

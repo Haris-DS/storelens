@@ -131,6 +131,33 @@ ADMIN_BOOTSTRAP_EMAIL=… ADMIN_INITIAL_PASSWORD=… pnpm --filter @storelens/sc
 Add `--reset-password` to overwrite an existing password. Also put the email in `ADMIN_EMAILS` for
 the web deployment. Supabase Auth hashes the password; StoreLens never stores it.
 
+## Roles
+
+- **Super admin** (platform owner): everything — subscribers, payments and refunds, plans and
+  pricing, settings, subscribers' connected-store performance, and appointing staff admins.
+  Set by `SUPER_ADMIN_EMAILS` (or `ADMIN_EMAILS` when that is unset) and by
+  `scripts/create-admin.ts`.
+- **Admin** (staff): users, audits, plan requests, leads and checks. Appointed by a super admin on
+  the user's admin page.
+- **User** (customer): their own audits, reports, store performance and billing.
+
+## Shopify store connection
+
+Customers connect their store with Shopify OAuth (read-only) on **Account → Store performance** and
+see 30-day revenue, orders, AOV, daily revenue, top products and the live theme.
+
+1. In the [Shopify Partner dashboard](https://partners.shopify.com) create an app (custom
+   distribution for your own clients, or public for the App Store).
+2. App URL: `<APP_URL>/account/shopify`; allowed redirection URL:
+   `<APP_URL>/api/shopify/callback`.
+3. Compliance webhooks (customer data request, customer redact, shop redact):
+   `<APP_URL>/api/shopify/webhooks`. `app/uninstalled` is registered automatically on install.
+4. Copy the Client ID and Client secret into `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`.
+5. Reading orders requires _Protected customer data_ access (level 1) in the Partner dashboard for
+   public apps. StoreLens stores only aggregated totals and product titles — no customer PII.
+
+Access tokens are encrypted at rest (AES-256-GCM); disconnecting uninstalls the app from the store.
+
 ## Deploying
 
 Production deploys on Vercel run `scripts/vercel-migrate.mjs` before the build: it applies any

@@ -1,5 +1,5 @@
 import { PlanEditor, StripeSyncButton } from '@/components/admin/forms';
-import { requireAdmin } from '@/lib/admin';
+import { requireSuperAdmin } from '@/lib/admin';
 import { getPlans } from '@/lib/billing';
 import { stripeMode } from '@/lib/stripe';
 
@@ -7,7 +7,7 @@ export const metadata = { title: 'Admin · Plans & pricing' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPlansPage() {
-  await requireAdmin();
+  await requireSuperAdmin();
   const plans = await getPlans(false);
   const mode = stripeMode();
   return (

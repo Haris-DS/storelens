@@ -23,6 +23,11 @@ export interface ServiceItem {
 
 export const AVAILABLE_SERVICES: ServiceItem[] = [
   {
+    icon: 'palette',
+    title: 'Shopify theme detector',
+    body: 'See which theme and version any Shopify store runs — free, no sign-up.',
+  },
+  {
     icon: 'scan',
     title: 'Store audits',
     body: 'CRO, UX, performance, SEO and analytics checks on real mobile and desktop pages.',

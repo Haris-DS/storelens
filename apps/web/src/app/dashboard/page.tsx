@@ -1,3 +1,4 @@
+import { isStaff } from '@storelens/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight, Gauge, ListChecks, ScanSearch, Store } from 'lucide-react';
@@ -99,7 +100,7 @@ export default async function DashboardPage() {
       name={ws.profile.name}
       email={user.email}
       planLabel={ws.planLabel}
-      isAdmin={user.role === 'admin'}
+      isAdmin={isStaff(user.role)}
       title={`Welcome${ws.profile.firstName ? `, ${ws.profile.firstName}` : ''}`}
       description="Your audits, scores and plan usage."
       actions={

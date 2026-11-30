@@ -58,9 +58,9 @@ export default async function AdminUsersPage({
                       {u.storeUrl.replace(/^https?:\/\//, '')}
                     </div>
                   ) : null}
-                  {u.role === 'admin' ? (
-                    <span className="ml-2 rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">
-                      admin
+                  {u.role !== 'user' ? (
+                    <span className="mt-1 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                      {u.role === 'superadmin' ? 'super admin' : 'admin'}
                     </span>
                   ) : null}
                 </td>

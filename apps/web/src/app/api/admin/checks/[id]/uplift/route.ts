@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@storelens/db';
-import { UpliftRangeSchema } from '@storelens/shared';
+import { UpliftRangeSchema, isStaff } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
@@ -19,7 +19,7 @@ const Body = z.object({ uplift: UpliftRangeSchema.nullable() });
 export function PUT(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   return handle(async () => {
     const user = await currentUser();
-    if (!user || user.role !== 'admin') return apiError(404, 'NOT_FOUND', 'Not found.');
+    if (!user || !isStaff(user.role)) return apiError(404, 'NOT_FOUND', 'Not found.');
     const { id } = await ctx.params;
     const { uplift } = await parseBody(req, Body);
     const updated = await db()

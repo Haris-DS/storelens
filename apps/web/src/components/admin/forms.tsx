@@ -133,7 +133,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
     stores: fromLimit(plan.limits.storesPerMonth),
     history: fromLimit(plan.limits.historyDays),
     features: plan.features,
-    highlights: plan.highlights.join('\n'),
+    highlights: plan.highlights.length ? plan.highlights : [''],
     highlighted: plan.highlighted,
     active: plan.active,
   });
@@ -156,10 +156,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
           historyDays: toLimit(v.history),
         },
         features: v.features,
-        highlights: v.highlights
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        highlights: v.highlights.map((s) => s.trim()).filter(Boolean),
         highlighted: v.highlighted,
         active: v.active,
       }),
@@ -183,24 +180,32 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
         <input className={INPUT} value={v.description} onChange={set('description')} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Monthly price" hint="Empty = “Pricing coming soon”">
-          <input
-            className={INPUT}
-            inputMode="decimal"
-            value={v.monthly}
-            onChange={set('monthly')}
-            placeholder="e.g. 49.00"
-          />
-        </Field>
-        <Field label="Yearly price" hint="Empty = not offered yet">
-          <input
-            className={INPUT}
-            inputMode="decimal"
-            value={v.yearly}
-            onChange={set('yearly')}
-            placeholder="e.g. 490.00"
-          />
-        </Field>
+        {(
+          [
+            ['monthly', 'Monthly price', 'e.g. 49.00', 'Removed = “Pricing coming soon”'],
+            ['yearly', 'Yearly price', 'e.g. 490.00', 'Removed = yearly billing not offered'],
+          ] as const
+        ).map(([k, label, ph, hint]) => (
+          <Field key={k} label={`${label} (${v.currency || 'USD'})`} hint={hint}>
+            <div className="flex gap-2">
+              <input
+                className={INPUT}
+                inputMode="decimal"
+                value={v[k]}
+                onChange={set(k)}
+                placeholder={ph}
+              />
+              <button
+                type="button"
+                disabled={!v[k]}
+                onClick={() => setV({ ...v, [k]: '' })}
+                className="shrink-0 rounded-lg border border-border px-3 text-xs hover:bg-muted disabled:opacity-40"
+              >
+                Remove price
+              </button>
+            </div>
+          </Field>
+        ))}
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Audits / month" hint="Empty = unlimited">
@@ -234,13 +239,124 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
           ))}
         </div>
       </fieldset>
-      <Field label="Pricing card bullets" hint="One per line. Only list features that exist.">
-        <textarea
-          className={`${INPUT} h-32 py-2`}
-          value={v.highlights}
-          onChange={set('highlights')}
-        />
-      </Field>
+      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+        <fieldset>
+          <legend className={LABEL}>Pricing card items</legend>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Shown as the ✓ list on the card. Only list features that exist. Up to 14.
+          </p>
+          <ol className="space-y-2">
+            {v.highlights.map((h, i) => (
+              <li key={i} className="flex items-center gap-1.5">
+                <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">
+                  {i + 1}
+                </span>
+                <input
+                  className={INPUT}
+                  value={h}
+                  maxLength={140}
+                  placeholder="e.g. 25 store audits per month"
+                  aria-label={`Card item ${i + 1}`}
+                  onChange={(e) => {
+                    const next = [...v.highlights];
+                    next[i] = e.target.value;
+                    setV({ ...v, highlights: next });
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={`Move item ${i + 1} up`}
+                  disabled={i === 0}
+                  onClick={() => {
+                    const next = [...v.highlights];
+                    [next[i - 1], next[i]] = [next[i] ?? '', next[i - 1] ?? ''];
+                    setV({ ...v, highlights: next });
+                  }}
+                  className="h-9 w-8 shrink-0 rounded-lg border border-border text-xs hover:bg-muted disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move item ${i + 1} down`}
+                  disabled={i === v.highlights.length - 1}
+                  onClick={() => {
+                    const next = [...v.highlights];
+                    [next[i + 1], next[i]] = [next[i] ?? '', next[i + 1] ?? ''];
+                    setV({ ...v, highlights: next });
+                  }}
+                  className="h-9 w-8 shrink-0 rounded-lg border border-border text-xs hover:bg-muted disabled:opacity-30"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove item ${i + 1}`}
+                  onClick={() =>
+                    setV({
+                      ...v,
+                      highlights:
+                        v.highlights.length > 1 ? v.highlights.filter((_, j) => j !== i) : [''],
+                    })
+                  }
+                  className="h-9 w-8 shrink-0 rounded-lg border border-border text-xs text-destructive hover:bg-destructive/10"
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button
+            type="button"
+            disabled={v.highlights.length >= 14}
+            onClick={() => setV({ ...v, highlights: [...v.highlights, ''] })}
+            className="mt-2 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-40"
+          >
+            + Add item
+          </button>
+        </fieldset>
+        <div>
+          <div className={LABEL}>Card preview</div>
+          <div
+            className={`rounded-2xl border bg-card p-5 ${v.highlighted ? 'border-primary' : 'border-border'} ${v.active ? '' : 'opacity-50'}`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-lg font-bold">{v.name || 'Plan name'}</div>
+                <div className="text-xs text-muted-foreground">{v.tagline}</div>
+              </div>
+              {v.highlighted ? (
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase text-primary-foreground">
+                  Popular
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-3 text-2xl font-bold">
+              {v.monthly ? `${v.monthly} ${v.currency || 'USD'}` : 'Coming soon'}
+              {v.monthly ? (
+                <span className="text-xs font-normal text-muted-foreground"> /month</span>
+              ) : null}
+            </div>
+            {v.yearly ? (
+              <div className="text-xs text-muted-foreground">
+                or {v.yearly} {v.currency || 'USD'} /year
+              </div>
+            ) : null}
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {v.highlights
+                .filter((h) => h.trim())
+                .map((h, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="text-primary">✓</span> {h}
+                  </li>
+                ))}
+            </ul>
+            {!v.active ? (
+              <p className="mt-3 text-xs text-muted-foreground">Hidden from the pricing page</p>
+            ) : null}
+          </div>
+        </div>
+      </div>
       <div className="flex flex-wrap gap-5 text-sm">
         <label className="flex items-center gap-2">
           <input
@@ -575,5 +691,34 @@ export function StripeSyncButton({ planId }: { planId: string }) {
       </button>
       {error ? <span className="text-xs text-destructive">{error}</span> : null}
     </span>
+  );
+}
+
+/** Super admin: appoint a user as staff admin, or remove admin access. */
+export function StaffRoleControl({ id, role }: { id: string; role: 'user' | 'admin' }) {
+  const { state, error, run } = useSubmit();
+  const next = role === 'admin' ? 'user' : 'admin';
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span>
+        Role: <strong>{role === 'admin' ? 'Staff admin' : 'Customer'}</strong>
+      </span>
+      <button
+        type="button"
+        disabled={state === 'saving'}
+        onClick={() => {
+          const msg =
+            next === 'admin'
+              ? 'Give this user staff admin access (users, audits, plan requests)?'
+              : 'Remove this user’s admin access?';
+          if (window.confirm(msg))
+            void run(() => send(`/api/admin/users/${id}`, 'PATCH', { role: next }));
+        }}
+        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
+      >
+        {next === 'admin' ? 'Make staff admin' : 'Remove admin access'}
+      </button>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
+    </div>
   );
 }

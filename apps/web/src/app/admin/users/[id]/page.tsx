@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { UserEditor } from '@/components/admin/forms';
+import { StaffRoleControl, UserEditor } from '@/components/admin/forms';
 import { requireAdmin } from '@/lib/admin';
+import { ConnectionActions } from '@/components/shopify/connection-actions';
+import { StorePerformance } from '@/components/shopify/store-performance';
 import { formatPrice } from '@/lib/billing';
+import { snapshotOf } from '@/lib/shopify';
 import { db } from '@/lib/db';
 
 export const metadata = { title: 'Admin · User' };
@@ -29,6 +32,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           },
         },
         payments: { orderBy: { createdAt: 'desc' }, take: 10 },
+        shopifyConnections: { orderBy: { installedAt: 'asc' } },
         planRequests: {
           orderBy: { createdAt: 'desc' },
           take: 5,
@@ -91,6 +95,11 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       </div>
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="rounded-2xl border border-border bg-card p-5">
+          {admin.role === 'superadmin' && user.role !== 'superadmin' && user.id !== admin.id ? (
+            <div className="mb-5 border-b border-border pb-4">
+              <StaffRoleControl id={user.id} role={user.role === 'admin' ? 'admin' : 'user'} />
+            </div>
+          ) : null}
           <h3 className="mb-4 text-sm font-semibold">Account & subscription</h3>
           <UserEditor
             user={{
@@ -166,6 +175,44 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           </section>
         </div>
       </div>
+      {admin.role === 'superadmin' ? (
+        <section className="space-y-4">
+          <h3 className="text-sm font-semibold">Connected Shopify stores</h3>
+          {user.shopifyConnections.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-border p-5 text-sm text-muted-foreground">
+              This user hasn’t connected a Shopify store.
+            </p>
+          ) : (
+            user.shopifyConnections.map((c) => {
+              const snap = snapshotOf(c.snapshot);
+              return (
+                <div key={c.id} className="rounded-2xl border border-border bg-card p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="font-semibold">{c.shopName ?? c.shopDomain}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {c.primaryDomain ?? c.shopDomain} · {c.status}
+                        {c.themeName ? ` · Theme: ${c.themeName}` : ''}
+                        {c.lastSyncedAt
+                          ? ` · updated ${c.lastSyncedAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`
+                          : ''}
+                      </div>
+                    </div>
+                    <ConnectionActions id={c.id} canDisconnect={false} />
+                  </div>
+                  <div className="mt-4">
+                    {snap ? (
+                      <StorePerformance snap={snap} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No data synced yet.</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }
