@@ -114,7 +114,7 @@ Lead capture: if the visitor wants help, a quote, or to have fixes done, ask for
     }),
   };
   try {
-    const { text } = await withFallback(({ model }) =>
+    const { text } = await withFallback(({ model, abortSignal }) =>
       generateText({
         model,
         system,
@@ -123,6 +123,7 @@ Lead capture: if the visitor wants help, a quote, or to have fixes done, ask for
         stopWhen: isStepCount(3),
         maxOutputTokens: 600,
         maxRetries: 0,
+        abortSignal,
       }),
     );
     return chatTextResponse(

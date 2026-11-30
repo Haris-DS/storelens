@@ -44,12 +44,13 @@ let googleCache: { at: number; ids: string[] } | null = null;
 
 async function googleModelIds(): Promise<string[]> {
   const e = env();
-  const preferred = [
-    e.AI_PROVIDER === 'google' || !e.AI_PROVIDER ? e.AI_MODEL : undefined,
-    DEFAULT_MODEL.google,
-  ].filter((x): x is string => Boolean(x));
-  if (googleCache && Date.now() - googleCache.at < 3_600_000)
-    return [...new Set([...preferred, ...googleCache.ids])];
+  // An explicit AI_MODEL goes first; otherwise the discovered order (Flash-Lite first) is used
+  // and the built-in default is only a fallback when discovery returns nothing.
+  const explicit = (e.AI_PROVIDER === 'google' || !e.AI_PROVIDER) && e.AI_MODEL ? [e.AI_MODEL] : [];
+  const ordered = (ids: string[]) => [
+    ...new Set([...explicit, ...(ids.length ? ids : [DEFAULT_MODEL.google])]),
+  ];
+  if (googleCache && Date.now() - googleCache.at < 3_600_000) return ordered(googleCache.ids);
   let ids: string[] = [];
   try {
     const res = await fetch(
@@ -72,10 +73,11 @@ async function googleModelIds(): Promise<string[]> {
             /^gemini-[\d.]+-flash/.test(n) &&
             !/(image|tts|audio|live|embedding|thinking|exp)/i.test(n),
         )
-        // Newest first; full Flash before Flash-Lite within a version.
+        // Flash-Lite first, newest first: on the free tier the full Flash models are the ones
+        // that hit "high demand"; the lighter ones usually still answer.
         .sort(
           (a, b) =>
-            version(b) - version(a) || Number(a.includes('lite')) - Number(b.includes('lite')),
+            Number(b.includes('lite')) - Number(a.includes('lite')) || version(b) - version(a),
         )
         .slice(0, 4);
     }
@@ -83,7 +85,7 @@ async function googleModelIds(): Promise<string[]> {
     /* fall back to the defaults */
   }
   googleCache = { at: Date.now(), ids };
-  return [...new Set([...preferred, ...ids])];
+  return ordered(ids);
 }
 
 export interface AiCandidate {
@@ -120,13 +122,19 @@ export function mayUsePrivateData(provider: AiProvider): boolean {
  * Run with the first model that answers: overloaded / rate-limited / retired models are skipped
  * and the next one (another Gemini model, then Groq or Claude) is tried.
  */
-export async function withFallback<T>(fn: (m: AiCandidate) => Promise<T>): Promise<T> {
+export async function withFallback<T>(
+  fn: (m: AiCandidate & { abortSignal: AbortSignal }) => Promise<T>,
+  { perAttemptMs = 12_000, budgetMs = 50_000 } = {},
+): Promise<T> {
   const models = await aiModels();
   if (!models.length) throw new Error('No AI provider configured');
+  const started = Date.now();
   let last: unknown;
   for (const m of models) {
+    const left = budgetMs - (Date.now() - started);
+    if (left < 3_000) break; // stay inside the serverless time limit
     try {
-      return await fn(m);
+      return await fn({ ...m, abortSignal: AbortSignal.timeout(Math.min(perAttemptMs, left)) });
     } catch (e) {
       last = e;
       console.warn(
@@ -135,5 +143,5 @@ export async function withFallback<T>(fn: (m: AiCandidate) => Promise<T>): Promi
       );
     }
   }
-  throw last;
+  throw last ?? new Error('AI time budget exhausted');
 }
