@@ -1,108 +1,177 @@
 'use client';
 
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Globe, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
-import { Button, Input, Spinner } from '@storelens/ui';
+import { useRef, useState, type FormEvent } from 'react';
+import { cn } from '@storelens/ui';
 
 interface Props {
   siteKey: string | undefined;
-  /** Compact variant for the header/dashboard. */
+  /** Compact variant for the dashboard. */
   compact?: boolean;
+  /** Visual size of the hero input. */
+  size?: 'lg' | 'md';
+  className?: string;
+}
+
+const URLISH = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i;
+
+/** Client-side check only (the server normalizes and validates authoritatively). */
+export function validateStoreInput(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return 'Enter a website address, like yourstore.com';
+  if (/\s/.test(v)) return 'Website addresses cannot contain spaces.';
+  if (!URLISH.test(v)) return 'That does not look like a website address. Try yourstore.com';
+  return null;
 }
 
 /**
- * Landing form: URL → POST /api/audits → progress page. Turnstile renders only when a site
- * key is configured; otherwise a bypass token is sent, which the server accepts only outside
- * production without a secret.
+ * URL → POST /api/audits → live scan page.
+ *
+ * Bot protection: Cloudflare Turnstile runs invisibly ("interaction-only"): it verifies in the
+ * background and only shows itself if a visitor must solve a challenge. The token is still
+ * required and verified server-side before any crawl. Without a site key (local dev) a bypass
+ * token is sent, which the server accepts only outside production.
  */
-export function AuditForm({ siteKey, compact = false }: Props) {
+export function AuditForm({ siteKey, compact = false, size = 'lg', className }: Props) {
   const router = useRouter();
   const [url, setUrl] = useState('');
-  const [token, setToken] = useState<string | null>(siteKey ? null : 'dev-bypass');
-  const [submitting, setSubmitting] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const tokenRef = useRef<string | null>(siteKey ? null : 'dev-bypass');
+  const [phase, setPhase] = useState<'idle' | 'verifying' | 'submitting'>('idle');
   const [error, setError] = useState<string | null>(null);
+
+  const inputError = touched ? validateStoreInput(url) : null;
+  const busy = phase !== 'idle';
+
+  /** The invisible check usually finishes before the visitor clicks; wait briefly if not. */
+  async function waitForToken(ms: number): Promise<string | null> {
+    const start = Date.now();
+    while (!tokenRef.current && Date.now() - start < ms) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return tokenRef.current;
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    setTouched(true);
     setError(null);
+    if (validateStoreInput(url)) return;
+    setPhase('verifying');
+    const token = await waitForToken(8_000);
     if (!token) {
-      setError('Please wait for the verification to finish.');
+      setPhase('idle');
+      setError('We could not verify your browser. Please complete the check below and try again.');
       return;
     }
-    setSubmitting(true);
+    setPhase('submitting');
     try {
       const res = await fetch('/api/audits', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url, turnstileToken: token }),
+        body: JSON.stringify({ url: url.trim(), turnstileToken: token }),
       });
       const data = (await res.json()) as { auditId?: string; error?: { message: string } };
       if (!res.ok || !data.auditId) {
         setError(data.error?.message ?? 'Something went wrong. Please try again.');
-        setSubmitting(false);
+        setPhase('idle');
         return;
       }
       router.push(`/audits/${data.auditId}`);
     } catch {
-      setError('Network error. Please try again.');
-      setSubmitting(false);
+      setError('Network error. Please check your connection and try again.');
+      setPhase('idle');
     }
   }
 
+  const large = size === 'lg' && !compact;
+
   return (
-    <form onSubmit={onSubmit} className="w-full" noValidate>
-      <div className={compact ? 'flex gap-2' : 'flex flex-col gap-2 sm:flex-row'}>
-        <label htmlFor="store-url" className="sr-only">
-          Your store URL
-        </label>
-        <Input
-          id="store-url"
-          name="url"
-          type="url"
-          inputMode="url"
-          autoComplete="url"
-          placeholder="yourstore.com"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          required
-          className={compact ? '' : 'h-12 text-base'}
-          disabled={submitting}
-        />
-        <Button
+    <form onSubmit={onSubmit} className={cn('w-full', className)} noValidate>
+      <div
+        className={cn(
+          'group flex flex-col gap-2 rounded-2xl border bg-card p-1.5 shadow-elevated transition-colors sm:flex-row sm:items-center',
+          inputError || error
+            ? 'border-destructive/60'
+            : 'border-border focus-within:border-primary/60',
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3">
+          <Globe className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <label htmlFor="store-url" className="sr-only">
+            Your store URL
+          </label>
+          <input
+            id="store-url"
+            name="url"
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="https://yourstore.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onBlur={() => url && setTouched(true)}
+            aria-invalid={Boolean(inputError)}
+            aria-describedby={inputError || error ? 'store-url-error' : undefined}
+            disabled={busy}
+            className={cn(
+              'w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground/70 disabled:opacity-60',
+              large ? 'h-12' : 'h-10',
+            )}
+          />
+        </div>
+        <button
           type="submit"
-          size={compact ? 'default' : 'lg'}
-          disabled={submitting || url.trim().length < 4}
-          className="shrink-0"
+          disabled={busy}
+          className={cn(
+            'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-[transform,background-color] hover:bg-primary/90 active:scale-[0.98] disabled:opacity-80',
+            large ? 'h-12' : 'h-10',
+          )}
         >
-          {submitting ? <Spinner /> : null}
-          {submitting ? 'Starting…' : 'Audit my store'}
-          {!submitting && <ArrowRight className="h-4 w-4" />}
-        </Button>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {phase === 'verifying'
+            ? 'Verifying…'
+            : phase === 'submitting'
+              ? 'Starting audit…'
+              : 'Run free audit'}
+          {!busy ? <ArrowRight className="h-4 w-4" aria-hidden /> : null}
+        </button>
       </div>
+
+      {inputError || error ? (
+        <p id="store-url-error" role="alert" className="mt-2 px-1 text-sm text-destructive">
+          {error ?? inputError}
+        </p>
+      ) : null}
+
       {siteKey ? (
-        <div className="mt-3">
+        // Invisible unless Cloudflare decides a visitor must interact; then it appears here.
+        <div className="mt-2 empty:hidden [&_iframe]:max-w-full">
           <Turnstile
             siteKey={siteKey}
-            onSuccess={setToken}
-            onExpire={() => setToken(null)}
-            onError={() => setToken(null)}
-            options={{ size: 'flexible', theme: 'auto' }}
+            onSuccess={(t) => {
+              tokenRef.current = t;
+            }}
+            onExpire={() => {
+              tokenRef.current = null;
+            }}
+            onError={() => {
+              tokenRef.current = null;
+            }}
+            options={{ appearance: 'interaction-only', size: 'flexible', theme: 'auto' }}
           />
         </div>
       ) : null}
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
+
+      {!compact ? (
+        <p className="mt-3 px-1 text-xs text-muted-foreground">
+          Free · no signup · about 2 minutes · we only read public pages
         </p>
       ) : null}
-      {!compact && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Free · no signup to start · takes about 2 minutes. We only read public pages of your
-          store.
-        </p>
-      )}
     </form>
   );
 }

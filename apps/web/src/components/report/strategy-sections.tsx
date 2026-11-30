@@ -269,7 +269,7 @@ export function AudienceSection({ profile }: { profile: AudienceProfile | null }
     <SectionShell
       id="audience"
       icon={<Users className="h-5 w-5" aria-hidden />}
-      eyebrow="02 · Audience & demographics"
+      eyebrow="Audience & demographics"
       title="Who this store is selling to"
       subtitle="Built from what the store itself shows: language, currency, prices, products, copy and installed apps. These are evidence-based hypotheses, not measured visitor demographics."
     >
@@ -432,7 +432,7 @@ export function RoadmapSection({ strategy }: { strategy: CroStrategy }) {
     <SectionShell
       id="roadmap"
       icon={<CalendarDays className="h-5 w-5" aria-hidden />}
-      eyebrow="04 · 14-day CRO roadmap"
+      eyebrow="14-day CRO roadmap"
       title="Two weeks, in order of impact"
     >
       <ol className="relative space-y-4 border-l border-border pl-6">
@@ -482,7 +482,7 @@ export function TestsSection({ strategy }: { strategy: CroStrategy }) {
     <SectionShell
       id="tests"
       icon={<FlaskConical className="h-5 w-5" aria-hidden />}
-      eyebrow="05 · A/B testing recommendations"
+      eyebrow="A/B testing recommendations"
       title="Experiments worth running"
       subtitle="For changes where the outcome is uncertain. Technical and speed fixes should simply be shipped."
     >
@@ -522,7 +522,7 @@ export function MeasurementSection({ strategy }: { strategy: CroStrategy }) {
     <SectionShell
       id="measurement"
       icon={<LineChart className="h-5 w-5" aria-hidden />}
-      eyebrow="07 · Measurement & tracking"
+      eyebrow="Measurement & tracking"
       title="How to prove the fixes worked"
     >
       <Card>

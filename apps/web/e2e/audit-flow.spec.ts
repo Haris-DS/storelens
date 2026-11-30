@@ -11,16 +11,19 @@ const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
 test.describe('audit flow', () => {
   test('submit a store URL, watch progress and open the report', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/isn.t converting/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing you conversions/);
 
     await page.getByLabel('Your store URL').fill(STORE_URL);
-    await page.getByRole('button', { name: /audit my store/i }).click();
+    await page.getByRole('button', { name: /run free audit/i }).click();
 
     // Progress screen
     await expect(page).toHaveURL(/\/audits\/[a-z0-9]+$/);
     await expect(page.getByRole('heading', { name: FIXTURE_HOST })).toBeVisible();
     await expect(page.getByRole('progressbar')).toBeVisible();
-    await expect(page.getByText('Checking the URL')).toBeVisible();
+    // The pipeline list is shown (unless the audit already finished and redirected).
+    await expect(
+      page.getByText('Audit pipeline').or(page.getByRole('heading', { name: /top \d+ issues/i })),
+    ).toBeVisible();
 
     // The worker finishes within the 3-minute budget; the page redirects to the report.
     await page.waitForURL(/\/audits\/[a-z0-9]+\/report$/, { timeout: 200_000 });
@@ -28,7 +31,9 @@ test.describe('audit flow', () => {
     // Teaser: scores + top findings + email gate.
     await expect(page.getByRole('heading', { level: 1 })).toContainText(FIXTURE_HOST);
     await expect(page.getByLabel(/overall score/i)).toBeVisible();
-    await expect(page.getByText(/Product Page/)).toBeVisible();
+    await expect(
+      page.getByText('Product page, cart & checkout, trust and AOV checks'),
+    ).toBeVisible();
     const findings = page.locator('article');
     await expect(findings).toHaveCount(3);
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
@@ -77,7 +82,7 @@ test.describe('audit flow', () => {
     const token = await shareTokenFor(page, auditId);
     await page.goto(`/r/${token}`);
     await expect(page.getByText(/shared read-only report/i)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /all findings by category/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /every issue, prioritized/i })).toBeVisible();
     expect(await page.locator('article').count()).toBeGreaterThan(3);
 
     // Print layout: expanded fix steps, report-ready marker for the PDF job.

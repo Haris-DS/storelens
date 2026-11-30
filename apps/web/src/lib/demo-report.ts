@@ -1,0 +1,239 @@
+import { ALL_CHECKS } from '@storelens/checks';
+import { buildAudienceProfile, buildSiteSignals, type CapturedPage } from '@storelens/analytics';
+import {
+  computeCategoryScores,
+  computeOverallScore,
+  computePriorityScore,
+  renderFixGuide,
+  type FindingStatus,
+} from '@storelens/shared';
+import type { CaptureInsights } from './audience';
+import {
+  buildReportData,
+  type AuditRowLike,
+  type FindingRowLike,
+  type ReportData,
+} from './report-data';
+
+/**
+ * LIVE DEMO DATA — a sample audit of a FICTIONAL store ("Harbor & Pine", harbor-and-pine.example).
+ *
+ * Built from the real check library (titles, "why it matters", fix guides), the real scoring
+ * functions and the real audience/SEO/analytics builders, so the demo exercises exactly the UI
+ * and logic a real audit uses. Only the statuses, evidence notes and page snippets below are
+ * invented, and every demo surface labels them as sample data. Never shown for a real store.
+ */
+
+export const DEMO_DOMAIN = 'harbor-and-pine.example';
+const DEMO_URL = `https://${DEMO_DOMAIN}`;
+
+/** Which checks the sample store fails (with a sample observation); everything else passes. */
+const SAMPLE: Record<string, { status: FindingStatus; note: string }> = {
+  'pdp.atc_above_fold_mobile': {
+    status: 'fail',
+    note: 'On a 390px screen the Add to cart button starts 1,140px down, below three image slides.',
+  },
+  'home.value_prop_above_fold': {
+    status: 'fail',
+    note: 'The first screen shows a lifestyle image and “New season” — no statement of what the store sells or why to buy here.',
+  },
+  'pdp.shipping_returns_near_atc': {
+    status: 'fail',
+    note: 'Shipping cost and the 30-day returns policy only appear in the footer.',
+  },
+  'pdp.trust_badges': {
+    status: 'fail',
+    note: 'No guarantee, secure-payment cue or payment icons near the button.',
+  },
+  'cart.free_shipping_bar': {
+    status: 'fail',
+    note: 'The cart drawer does not show progress toward the £75 free-shipping threshold.',
+  },
+  'global.lcp_mobile': {
+    status: 'fail',
+    note: 'Mobile Largest Contentful Paint 4.1 s (field data, 75th percentile) — the hero image is 1.8 MB.',
+  },
+  'cart.upsell': { status: 'fail', note: 'The cart drawer offers no complementary add-on.' },
+  'pdp.bundle_or_volume_discount': {
+    status: 'fail',
+    note: 'No bundle or quantity-break offer on the product page.',
+  },
+  'pdp.delivery_estimate': { status: 'fail', note: 'No delivery date or window near the button.' },
+  'pdp.reviews_near_title': {
+    status: 'warning',
+    note: 'Stars are shown, but 600px below the title, under the description.',
+  },
+  'global.search_visible': { status: 'warning', note: 'Search is hidden behind the mobile menu.' },
+  'collection.filters_sort': {
+    status: 'warning',
+    note: 'Sorting exists but there are no size or colour filters.',
+  },
+  'global.cls': {
+    status: 'warning',
+    note: 'Layout shifts by 0.14 when the announcement bar loads.',
+  },
+  'global.page_weight': {
+    status: 'warning',
+    note: 'Home page transfers 4.6 MB with 31 third-party scripts.',
+  },
+  'aov.post_purchase_upsell': {
+    status: 'not_detectable',
+    note: 'Post-purchase offers run inside checkout, which a crawler cannot reach.',
+  },
+  'pdp.description_structure': {
+    status: 'not_detectable',
+    note: 'The description could not be read reliably on the sample page.',
+  },
+};
+
+function demoRows(): {
+  rows: FindingRowLike[];
+  categoryScores: ReturnType<typeof computeCategoryScores>;
+  overall: number | null;
+} {
+  const vars = {
+    storeName: 'Harbor & Pine',
+    themeName: 'Dawn',
+    productName: 'Everyday Linen Shirt',
+    freeShippingThreshold: '£75',
+    currency: '£',
+  };
+  const rows: FindingRowLike[] = ALL_CHECKS.map((check, i) => {
+    const m = check.meta;
+    const sample = SAMPLE[m.id];
+    const status: FindingStatus = sample?.status ?? 'pass';
+    const confidence = status === 'not_detectable' ? 0 : status === 'warning' ? 0.8 : 0.95;
+    return {
+      id: `demo-${i}`,
+      checkId: m.id,
+      category: m.category,
+      pageType: m.pageType,
+      device: m.devices.includes('mobile') ? 'mobile' : 'desktop',
+      status,
+      impact: m.defaultImpact,
+      effort: m.defaultEffort,
+      confidence,
+      priorityScore:
+        status === 'fail' || status === 'warning'
+          ? computePriorityScore(m.defaultImpact, m.defaultEffort, confidence)
+          : 0,
+      title: m.title,
+      summary: sample?.note ?? null,
+      whyItMatters: m.whyItMatters,
+      personalizedTitle: null,
+      personalizedWhy: null,
+      evidence: sample
+        ? [
+            {
+              kind: 'note',
+              pageType: m.pageType,
+              pageUrl: `${DEMO_URL}/`,
+              note: `Sample observation: ${sample.note}`,
+            },
+          ]
+        : [],
+      fixGuide: renderFixGuide(m.fixGuide, vars),
+      isAov: m.category === 'aov_levers',
+    };
+  });
+  const categoryScores = computeCategoryScores(rows);
+  return { rows, categoryScores, overall: computeOverallScore(categoryScores) };
+}
+
+const HOME_HTML = `<html lang="en-GB"><head>
+<title>Harbor &amp; Pine — Linen clothing made to last</title>
+<meta name="description" content="Breathable linen shirts, trousers and dresses. Free UK delivery over £75 and 30-day returns.">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-DEMO0001"></script>
+<script src="https://static.klaviyo.com/onsite/js/klaviyo.js"></script>
+</head><body></body></html>`;
+
+const PRODUCT_HTML = `<html lang="en-GB"><head>
+<link rel="canonical" href="${DEMO_URL}/products/everyday-linen-shirt">
+<meta property="og:title" content="Everyday Linen Shirt">
+</head><body></body></html>`;
+
+function demoInsights(): CaptureInsights {
+  const pages: CapturedPage[] = [
+    {
+      pageType: 'home',
+      url: `${DEMO_URL}/`,
+      title: 'Harbor & Pine — Linen clothing made to last',
+      html: HOME_HTML,
+      lang: 'en-GB',
+      headings: [
+        { level: 1, text: 'New season' },
+        { level: 1, text: 'Linen, made to last' },
+      ],
+      jsonLd: [],
+      images: [{ alt: 'Model in linen shirt' }, { alt: '' }],
+    },
+    {
+      pageType: 'product',
+      url: `${DEMO_URL}/products/everyday-linen-shirt`,
+      title: 'Everyday Linen Shirt – Harbor & Pine',
+      html: PRODUCT_HTML,
+      lang: 'en-GB',
+      headings: [{ level: 1, text: 'Everyday Linen Shirt' }],
+      jsonLd: [{ '@type': 'Product', name: 'Everyday Linen Shirt' }],
+      images: [{ alt: 'Front' }, { alt: 'Back' }, { alt: '' }, { alt: '' }, { alt: 'Detail' }],
+    },
+  ];
+  return {
+    signals: buildSiteSignals(pages),
+    audience: buildAudienceProfile({
+      domain: DEMO_DOMAIN,
+      platform: 'shopify',
+      currency: 'GBP',
+      country: 'GB',
+      locale: 'en-GB',
+      texts: [
+        'Linen shirts, linen trousers and dresses for women and men. Sustainable, organic linen, ethically made. Free UK delivery over £75. Gift wrapping available — the perfect gift for her or for him. Shirts, dresses, outfit ideas, shoes coming soon.',
+      ],
+      products: [
+        {
+          title: 'Everyday Linen Shirt',
+          price: 68,
+          compareAtPrice: null,
+          productType: 'Shirts',
+          vendor: 'Harbor & Pine',
+        },
+      ],
+      apps: ['Judge.me', 'Klaviyo'],
+    }),
+  };
+}
+
+/** The complete demo report as the dashboard consumes it (viewer = share: full, read-only). */
+export function loadDemoReport(now: Date = new Date()): {
+  data: ReportData;
+  insights: CaptureInsights;
+} {
+  const { rows, categoryScores, overall } = demoRows();
+  const row: AuditRowLike = {
+    id: 'demo',
+    status: 'done',
+    createdAt: now,
+    finishedAt: now,
+    overallScore: overall,
+    isLimited: false,
+    shareToken: 'demo',
+    pdfStatus: null,
+    pdfUrl: null,
+    userId: null,
+    categoryScores,
+    store: {
+      id: 'demo',
+      url: DEMO_URL,
+      domain: DEMO_DOMAIN,
+      platform: 'shopify',
+      themeName: 'Dawn',
+    },
+    findings: rows,
+  };
+  const data = buildReportData(row, 'share');
+  // The demo has no share link or PDF of its own.
+  return {
+    data: { ...data, audit: { ...data.audit, shareToken: null, pdfUrl: null } },
+    insights: demoInsights(),
+  };
+}

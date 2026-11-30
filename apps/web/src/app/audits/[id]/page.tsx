@@ -13,7 +13,7 @@ export default async function AuditProgressPage({ params }: { params: Promise<{ 
   const status = await getAuditStatus(id);
   if (!status) notFound();
   return (
-    <Container className="py-10 sm:py-14">
+    <Container className="max-w-7xl py-8 sm:py-12">
       <AuditProgress initial={status} />
     </Container>
   );

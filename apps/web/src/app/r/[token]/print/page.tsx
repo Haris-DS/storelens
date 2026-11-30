@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ReportView } from '@/components/report/report-view';
 import { AutoPrint } from '@/components/report/auto-print';
-import { loadAudienceProfile } from '@/lib/audience';
+import { loadCaptureInsights } from '@/lib/audience';
 import { loadReport } from '@/lib/report';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export default async function PrintReportPage({
   const { download } = await searchParams;
   const data = await loadReport({ shareToken: token });
   if (!data || data.audit.status !== 'done') notFound();
-  const audience = await loadAudienceProfile(data.audit.id);
+  const insights = await loadCaptureInsights(data.audit.id);
   const date = (data.audit.finishedAt ?? data.audit.createdAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -57,7 +57,7 @@ export default async function PrintReportPage({
         </div>
       </div>
       {download === '1' ? <AutoPrint /> : null}
-      <ReportView data={data} audience={audience} print />
+      <ReportView data={data} insights={insights} print />
       <footer className="mt-10 border-t border-border pt-4 text-xs text-muted-foreground">
         Findings are based on public pages captured at audit time on mobile (390×844) and desktop
         (1440×900). Checks we could not verify are listed as “not detectable” rather than guessed.

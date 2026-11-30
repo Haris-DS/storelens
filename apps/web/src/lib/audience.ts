@@ -1,8 +1,11 @@
 import 'server-only';
 import {
   buildAudienceProfile,
+  buildSiteSignals,
   type AudienceProfile,
   type AudienceSignals,
+  type CapturedPage,
+  type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
 import { env } from './env';
@@ -18,11 +21,18 @@ const MAX_TEXT_CHARS = 6000;
 
 /** Minimal shape read from a stored PageCapture JSON (validated loosely: older captures vary). */
 interface CaptureLike {
+  pageType?: string;
+  url?: string;
   dom?: {
     title?: string;
     lang?: string;
     bodyText?: string;
-    headings?: Array<{ text?: string }>;
+    html?: string;
+    headings?: Array<{ level?: number; text?: string }>;
+    jsonLd?: unknown[];
+    scriptHosts?: string[];
+    scriptSrcs?: string[];
+    elements?: Array<{ tag?: string; visible?: boolean; alt?: string }>;
     shopify?: { currency?: string; country?: string; locale?: string };
   };
   product?: {
@@ -109,7 +119,37 @@ export function signalsFromCaptures(
   };
 }
 
-export async function loadAudienceProfile(auditId: string): Promise<AudienceProfile | null> {
+/** Pure: captures → the page shape the SEO/analytics signal checks read (exported for tests). */
+export function pagesFromCaptures(
+  captures: Array<CaptureLike & { pageType: string }>,
+): CapturedPage[] {
+  return captures.map((c) => ({
+    pageType: c.pageType,
+    url: c.url ?? '',
+    title: c.dom?.title ?? null,
+    html: c.dom?.html ?? null,
+    lang: c.dom?.lang ?? null,
+    headings: (c.dom?.headings ?? []).map((h) => ({ level: h.level ?? 0, text: h.text ?? '' })),
+    jsonLd: c.dom?.jsonLd ?? [],
+    scriptHosts: c.dom?.scriptHosts ?? [],
+    scriptSrcs: c.dom?.scriptSrcs ?? [],
+    images: (c.dom?.elements ?? [])
+      .filter((e) => e.tag === 'img' && e.visible !== false)
+      .map((e) => ({ alt: e.alt ?? null })),
+  }));
+}
+
+export interface CaptureInsights {
+  audience: AudienceProfile;
+  signals: SiteSignals;
+}
+
+/**
+ * Audience hypotheses + SEO/analytics signals for a finished audit, from one read of the stored
+ * page captures. Null when the audit is not finished or no capture could be read (old audits
+ * whose storage expired) — the report then says the data is unavailable instead of guessing.
+ */
+export async function loadCaptureInsights(auditId: string): Promise<CaptureInsights | null> {
   const audit = await db().audit.findUnique({
     where: { id: auditId },
     select: {
@@ -117,7 +157,7 @@ export async function loadAudienceProfile(auditId: string): Promise<AudienceProf
       store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
       pages: {
         where: { pageType: { in: [...PAGE_PRIORITY] }, captureKey: { not: null } },
-        select: { pageType: true, device: true, captureKey: true },
+        select: { pageType: true, device: true, captureKey: true, url: true },
       },
     },
   });
@@ -128,8 +168,17 @@ export async function loadAudienceProfile(auditId: string): Promise<AudienceProf
       audit.pages.find((p) => p.pageType === t && p.device === 'mobile') ??
       audit.pages.find((p) => p.pageType === t),
   ).filter((p): p is NonNullable<typeof p> => Boolean(p?.captureKey));
-  const captures = (
-    await Promise.all(chosen.map((p) => fetchCapture(p.captureKey as string)))
-  ).filter((c): c is CaptureLike => c !== null);
-  return buildAudienceProfile(signalsFromCaptures(audit.store, captures));
+  type Located = CaptureLike & { pageType: string; url: string };
+  const fetched = await Promise.all(
+    chosen.map(async (p): Promise<Located | null> => {
+      const c = await fetchCapture(p.captureKey as string);
+      return c ? { ...c, pageType: String(p.pageType), url: c.url ?? p.url } : null;
+    }),
+  );
+  const captures = fetched.filter((c): c is Located => c !== null);
+  if (captures.length === 0) return null;
+  return {
+    audience: buildAudienceProfile(signalsFromCaptures(audit.store, captures)),
+    signals: buildSiteSignals(pagesFromCaptures(captures)),
+  };
 }
