@@ -35,14 +35,22 @@ const FAQ: Array<[string, string]> = [
 export function Faq() {
   return (
     <div>
-      <h2 className="text-center text-3xl font-semibold tracking-tight">Questions, answered</h2>
-      <div className="mt-8 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elevated">
+      <div className="text-center">
+        <span className="eyebrow">FAQ</span>
+        <h2 className="font-heading mt-4 text-4xl sm:text-5xl">
+          Questions, <span className="text-glow">answered</span>
+        </h2>
+      </div>
+      <div className="mt-10 space-y-3">
         {FAQ.map(([q, a]) => (
-          <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+          <details
+            key={q}
+            className="glass group rounded-2xl px-5 py-4 transition-colors open:border-primary/50 [&_summary::-webkit-details-marker]:hidden"
+          >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left font-medium">
               {q}
               <ChevronDown
-                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                className="h-4 w-4 shrink-0 text-primary transition-transform group-open:rotate-180"
                 aria-hidden
               />
             </summary>

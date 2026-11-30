@@ -26,6 +26,8 @@ export async function PricingSection() {
         : null,
     highlights: p.highlights,
     highlighted: p.highlighted,
+    limits: p.limits,
+    features: p.features,
   }));
   let viewer: Parameters<typeof PricingCards>[0]['viewer'] = { signedIn: false };
   if (user) {

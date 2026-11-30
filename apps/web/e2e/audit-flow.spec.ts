@@ -11,7 +11,7 @@ const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
 test.describe('audit flow', () => {
   test('submit a store URL, watch progress and open the report', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing you conversions/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing your store sales/);
 
     await page.getByLabel('Your store URL').fill(STORE_URL);
     await page.getByRole('button', { name: /run free audit/i }).click();

@@ -28,16 +28,13 @@ export function AnalyticsPreview() {
     ['sessions', 'conversionRate', 'aov', 'revenue'].includes(k.key),
   );
   return (
-    <section id="analytics-preview" className="scroll-mt-16 border-b border-border/70">
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+    <section id="analytics-preview" className="relative scroll-mt-16 py-10">
+      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">
-              Measure the impact
-            </p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-              From audit to growth,{' '}
-              <span className="font-display font-normal italic text-gold">on one screen.</span>
+            <span className="eyebrow">Measure the impact</span>
+            <h2 className="font-heading mt-4 text-4xl leading-[1.02] sm:text-5xl">
+              From audit to growth, <span className="text-glow">on one screen</span>
             </h2>
             <p className="mt-3 text-muted-foreground">
               Track conversion rate, funnel drop-off and device performance before and after each
