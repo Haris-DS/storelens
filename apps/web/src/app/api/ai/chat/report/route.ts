@@ -49,8 +49,15 @@ Audit data:
 ${context}`;
   const modelMessages = await convertToModelMessages(messages);
   try {
-    const { text } = await withFallback(({ model }) =>
-      generateText({ model, system, messages: modelMessages, maxOutputTokens: 700, maxRetries: 0 }),
+    const { text } = await withFallback(({ model, abortSignal }) =>
+      generateText({
+        model,
+        system,
+        messages: modelMessages,
+        maxOutputTokens: 700,
+        maxRetries: 0,
+        abortSignal,
+      }),
     );
     return chatTextResponse(text);
   } catch (e) {
