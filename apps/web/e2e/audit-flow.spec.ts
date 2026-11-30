@@ -56,7 +56,9 @@ test.describe('audit flow', () => {
     expect(pdf.status()).toBe(403);
 
     // The lead form is present.
-    await expect(page.getByRole('heading', { name: /hire our shopify cro developer/i })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /hire our shopify cro developer/i }),
+    ).toBeVisible();
   });
 
   test('cached audits are reused within 24h and the share/print pages render', async ({
