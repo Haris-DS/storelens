@@ -35,3 +35,5 @@ export {
 } from './demo';
 export type { AllocationTotals, DemoQuery, SegmentSpec } from './demo';
 export * from './audience';
+export * from './site-signals';
+export * from './lenses';

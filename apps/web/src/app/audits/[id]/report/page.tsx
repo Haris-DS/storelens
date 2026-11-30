@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Container } from '@storelens/ui';
 import { ReportView } from '@/components/report/report-view';
-import { loadAudienceProfile } from '@/lib/audience';
+import { loadCaptureInsights } from '@/lib/audience';
 import { loadReport } from '@/lib/report';
 
 export const dynamic = 'force-dynamic';
@@ -22,10 +22,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const data = await loadReport({ auditId: id });
   if (!data) notFound();
   if (data.audit.status !== 'done') redirect(`/audits/${id}`);
-  const audience = await loadAudienceProfile(id);
+  const insights = await loadCaptureInsights(id);
   return (
-    <Container className="py-8 sm:py-12">
-      <ReportView data={data} audience={audience} />
+    <Container className="max-w-7xl py-8 sm:py-10">
+      <ReportView data={data} insights={insights} />
     </Container>
   );
 }
