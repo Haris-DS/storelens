@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import { Menu } from 'lucide-react';
 import { AccountNav } from './account-nav';
 import { Brand } from './brand';
@@ -36,12 +37,9 @@ export function SiteHeader() {
         <div className="flex items-center gap-1.5">
           <AccountNav />
           <ThemeToggle />
-          <Link
-            href="/#audit"
-            className="btn-glow ml-1 hidden h-9 items-center rounded-full px-4 text-sm font-semibold sm:inline-flex"
-          >
+          <AuditLink className="btn-glow ml-1 hidden h-9 items-center rounded-full px-4 text-sm font-semibold sm:inline-flex">
             Run free audit
-          </Link>
+          </AuditLink>
           <details className="group relative xl:hidden">
             <summary
               className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
@@ -62,12 +60,9 @@ export function SiteHeader() {
                   {n.label}
                 </Link>
               ))}
-              <Link
-                href="/#audit"
-                className="btn-glow mt-1 rounded-xl px-3 py-2 text-center text-sm font-semibold"
-              >
+              <AuditLink className="btn-glow mt-1 rounded-xl px-3 py-2 text-center text-sm font-semibold">
                 Run free audit
-              </Link>
+              </AuditLink>
             </nav>
           </details>
         </div>

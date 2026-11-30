@@ -202,6 +202,8 @@
   }
   html {
     color-scheme: light;
+    /* In-page links (How it works, Features, Pricing…) glide instead of jumping. */
+    scroll-behavior: smooth;
   }
   html.dark {
     color-scheme: dark;
@@ -355,6 +357,9 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  html {
+    scroll-behavior: auto;
   }
 }
 

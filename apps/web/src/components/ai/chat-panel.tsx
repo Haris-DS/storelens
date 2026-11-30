@@ -6,34 +6,77 @@ import { ArrowUp, Bot, CheckCircle2, Loader2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { cn } from '@storelens/ui';
 
-/** Render assistant text with light formatting (paragraphs, bullet lines, **bold**). */
+const BULLET = /^\s*([-*•]|\d+\.)\s+/;
+const HEADING = /^\s*#{1,6}\s+/;
+
+/** Inline formatting: **bold** and `code`. */
+function inline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, j) =>
+    part.startsWith('**') && part.endsWith('**') ? (
+      <strong key={j}>{part.slice(2, -2)}</strong>
+    ) : part.startsWith('`') && part.endsWith('`') ? (
+      <code key={j} className="rounded bg-background/60 px-1 text-[0.85em]">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      <span key={j}>{part}</span>
+    ),
+  );
+}
+
+type Block =
+  | { kind: 'heading'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'para'; lines: string[] };
+
+/** Group lines into headings (#…), bullet lists and paragraphs. */
+function toBlocks(text: string): Block[] {
+  const out: Block[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    const last = out[out.length - 1];
+    if (!line.trim()) {
+      out.push({ kind: 'para', lines: [] });
+    } else if (HEADING.test(line)) {
+      out.push({ kind: 'heading', text: line.replace(HEADING, '') });
+    } else if (BULLET.test(line)) {
+      if (last?.kind === 'list') last.items.push(line.replace(BULLET, ''));
+      else out.push({ kind: 'list', items: [line.replace(BULLET, '')] });
+    } else if (last?.kind === 'para') {
+      last.lines.push(line);
+    } else {
+      out.push({ kind: 'para', lines: [line] });
+    }
+  }
+  return out.filter((b) => b.kind !== 'para' || b.lines.length > 0);
+}
+
+/** Render assistant text: headings, bullet lists, paragraphs, **bold** and `code`. */
 function RichText({ text }: { text: string }) {
-  const blocks = text.split(/\n{2,}/);
   return (
     <div className="space-y-2">
-      {blocks.map((b, i) => {
-        const lines = b.split('\n');
-        const bullet = lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l));
-        const fmt = (l: string) =>
-          l
-            .split(/(\*\*[^*]+\*\*)/g)
-            .map((part, j) =>
-              part.startsWith('**') && part.endsWith('**') ? (
-                <strong key={j}>{part.slice(2, -2)}</strong>
-              ) : (
-                <span key={j}>{part}</span>
-              ),
-            );
-        return bullet ? (
+      {toBlocks(text).map((b, i) =>
+        b.kind === 'heading' ? (
+          <p key={i} className="pt-1 font-semibold">
+            {inline(b.text)}
+          </p>
+        ) : b.kind === 'list' ? (
           <ul key={i} className="list-disc space-y-1 pl-5">
-            {lines.map((l, j) => (
-              <li key={j}>{fmt(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>
+            {b.items.map((item, j) => (
+              <li key={j}>{inline(item)}</li>
             ))}
           </ul>
         ) : (
-          <p key={i}>{fmt(b)}</p>
-        );
-      })}
+          <p key={i}>
+            {b.lines.map((l, j) => (
+              <span key={j}>
+                {j > 0 ? <br /> : null}
+                {inline(l)}
+              </span>
+            ))}
+          </p>
+        ),
+      )}
     </div>
   );
 }

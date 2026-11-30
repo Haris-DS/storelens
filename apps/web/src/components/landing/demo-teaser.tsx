@@ -106,7 +106,7 @@ export function DemoTeaser({ issues }: { issues: TeaserIssue[] }) {
                     <span className="text-muted-foreground">{i.why}</span>
                   </p>
                   <p>
-                    <span className="font-medium">Fix: </span>
+                    <span className="font-medium">What to change: </span>
                     <span className="text-muted-foreground">{i.fix}</span>
                   </p>
                 </div>

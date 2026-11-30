@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Lock } from 'lucide-react';
 
 const LOCKED = [
-  'Every issue, with evidence and step-by-step fixes',
+  'Every issue, with evidence and what to change',
   'Analytics & SEO scores and intelligence',
   'CRO and performance deep dives',
   'Audience demographics & country playbooks',

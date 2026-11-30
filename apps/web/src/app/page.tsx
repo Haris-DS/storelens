@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import {
   ArrowRight,
   BarChart3,
@@ -372,7 +373,7 @@ export default function HomePage() {
                   Not a screenshot. <span className="text-glow">The real report.</span>
                 </>
               }
-              lede="Explore the same dashboard you get for your own store: severity filters, evidence, why each issue matters, the fix and its effort. The sample store is fictional; the checks, scoring and fix guides are the real ones."
+              lede="Explore the same dashboard you get for your own store: severity filters, evidence, why each issue matters, what to change and its impact. The sample store is fictional; the checks and scoring are the real ones."
             />
             <ul className="mt-6 space-y-2.5 text-sm">
               {[
@@ -457,12 +458,9 @@ export default function HomePage() {
             Free first audit · about 2 minutes · public pages only.
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Link
-              href="#audit"
-              className="btn-glow inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold"
-            >
+            <AuditLink className="btn-glow inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold">
               Run free audit <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
+            </AuditLink>
             <Link
               href="/login?mode=signup"
               className="btn-ghost inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold"
