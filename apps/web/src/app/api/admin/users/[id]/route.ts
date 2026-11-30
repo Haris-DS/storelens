@@ -1,0 +1,54 @@
+import { NextResponse } from 'next/server';
+import { AdminUserUpdateSchema } from '@storelens/shared';
+import { adminOrNull } from '@/lib/admin-billing';
+import { db } from '@/lib/db';
+import { apiError, handle, parseBody } from '@/lib/request';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * PATCH /api/admin/users/:id — suspend/activate an account and set (or remove) its
+ * subscription manually. Manual changes are recorded with the admin's id; no payment is
+ * implied — this is how plans are granted before online payments exist.
+ */
+export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  return handle(async () => {
+    const admin = await adminOrNull();
+    if (!admin) return apiError(404, 'NOT_FOUND', 'Not found.');
+    const { id } = await ctx.params;
+    const input = await parseBody(req, AdminUserUpdateSchema);
+    const prisma = db();
+    const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!user) return apiError(404, 'NOT_FOUND', 'User not found.');
+    if (input.status === 'suspended' && user.id === admin.id)
+      return apiError(400, 'SELF_SUSPEND', 'You cannot suspend your own account.');
+
+    if (input.status) await prisma.user.update({ where: { id }, data: { status: input.status } });
+
+    if (input.subscription === null) {
+      await prisma.subscription.deleteMany({ where: { userId: id } });
+    } else if (input.subscription) {
+      const s = input.subscription;
+      if (s.status === 'trialing' && !s.trialEndsAt)
+        return apiError(400, 'TRIAL_END_REQUIRED', 'A trial needs an end date.');
+      const plan = await prisma.plan.findUnique({ where: { id: s.planId }, select: { id: true } });
+      if (!plan) return apiError(400, 'PLAN_NOT_FOUND', 'Unknown plan.');
+      const data = {
+        planId: s.planId,
+        status: s.status,
+        interval: s.interval,
+        trialEndsAt: s.trialEndsAt ? new Date(s.trialEndsAt) : null,
+        currentPeriodEnd: s.currentPeriodEnd ? new Date(s.currentPeriodEnd) : null,
+        notes: s.notes,
+        updatedByAdminId: admin.id,
+      };
+      await prisma.subscription.upsert({
+        where: { userId: id },
+        create: { userId: id, currentPeriodStart: new Date(), ...data },
+        update: data,
+      });
+    }
+    return NextResponse.json({ ok: true });
+  });
+}

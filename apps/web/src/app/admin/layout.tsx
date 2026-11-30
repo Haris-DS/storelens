@@ -7,6 +7,10 @@ export const dynamic = 'force-dynamic';
 
 const NAV = [
   { href: '/admin', label: 'Overview' },
+  { href: '/admin/users', label: 'Users' },
+  { href: '/admin/requests', label: 'Plan requests' },
+  { href: '/admin/plans', label: 'Plans & pricing' },
+  { href: '/admin/settings', label: 'Settings' },
   { href: '/admin/audits', label: 'Audits' },
   { href: '/admin/failed', label: 'Failed audits' },
   { href: '/admin/leads', label: 'Leads' },
@@ -16,7 +20,7 @@ const NAV = [
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await requireAdmin();
   return (
-    <Container className="py-8">
+    <Container className="max-w-7xl py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Admin</h1>
         <nav className="flex flex-wrap gap-1 text-sm">

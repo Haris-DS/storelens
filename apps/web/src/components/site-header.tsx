@@ -23,6 +23,9 @@ export async function SiteHeader() {
             <Link href="/#lenses" className={navLink}>
               What we analyze
             </Link>
+            <Link href="/pricing" className={navLink}>
+              Pricing
+            </Link>
           </nav>
         </div>
         <nav className="flex items-center gap-1" aria-label="Account">
@@ -30,6 +33,9 @@ export async function SiteHeader() {
             <>
               <Link href="/dashboard" className={navLink}>
                 My audits
+              </Link>
+              <Link href="/account" className={`${navLink} hidden sm:inline-block`}>
+                Account
               </Link>
               {user.role === 'admin' ? (
                 <Link href="/admin" className={`${navLink} hidden sm:inline-block`}>

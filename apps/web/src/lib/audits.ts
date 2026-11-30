@@ -9,6 +9,7 @@ import {
   InvalidStoreUrlError,
   STALE_AUDIT_MS,
   auditRateLimitDecision,
+  checkAuditAllowance,
   normalizeStoreUrl,
   type AuditErrorCode,
   type AuditStatusView,
@@ -16,6 +17,7 @@ import {
 import { randomToken } from '@storelens/shared/server';
 import { parseJsonColumnOr } from '@storelens/db';
 import { hasValidClaim, newClaimToken, setClaimCookie } from './claim';
+import { entitlementsFor, usageSince } from './billing';
 import { db } from './db';
 import { enqueueAudit } from './queue';
 import { ApiError } from './request';
@@ -36,6 +38,37 @@ export interface CreateAuditResult {
 }
 
 const ACTIVE_STATUSES = ['queued', 'crawling', 'analyzing', 'scoring'] as const;
+
+/**
+ * Suspended accounts cannot audit; everyone else is held to their plan's monthly audits and
+ * stores (see @storelens/shared billing). Throws a 403/402-style ApiError with an upgrade hint.
+ */
+async function enforcePlanAllowance(userId: string, domain: string): Promise<void> {
+  const prisma = db();
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, status: true },
+  });
+  if (!user) return;
+  if (user.status === 'suspended')
+    throw new ApiError(
+      403,
+      'ACCOUNT_SUSPENDED',
+      'Your account is suspended. Please contact support.',
+    );
+  const ent = await entitlementsFor(user);
+  if (!ent) return;
+  const [usage, store] = await Promise.all([
+    usageSince(userId, ent.periodStart),
+    prisma.store.findUnique({ where: { domain }, select: { id: true } }),
+  ]);
+  const decision = checkAuditAllowance(
+    ent,
+    { auditsThisPeriod: usage.audits, storesThisPeriod: usage.storeIds.size },
+    !store || !usage.storeIds.has(store.id),
+  );
+  if (!decision.ok) throw new ApiError(402, decision.code, decision.message);
+}
 
 export type CacheReuse = 'reuse' | 'claim' | 'assign' | 'skip';
 
@@ -151,6 +184,10 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
       return { auditId: pick.audit.id, cached: true };
     }
   }
+
+  // Plan allowance (signed-in customers): only a newly created audit counts against it.
+  if (params.userId && !params.isAdmin)
+    await enforcePlanAllowance(params.userId, normalized.domain);
 
   const store = await prisma.store.upsert({
     where: { domain: normalized.domain },

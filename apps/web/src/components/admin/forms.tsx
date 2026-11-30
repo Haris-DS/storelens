@@ -1,0 +1,532 @@
+'use client';
+
+import { CheckCircle2, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import type { PlanFeatures, PlanLimits } from '@storelens/shared';
+import { FEATURE_LABELS } from '@storelens/shared';
+
+const INPUT =
+  'h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus:border-primary/60';
+const LABEL = 'mb-1 block text-xs font-medium text-muted-foreground';
+
+async function send(url: string, method: string, body: unknown): Promise<string | null> {
+  const res = await fetch(url, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return null;
+  const d = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string; details?: { fieldErrors?: Record<string, string[]> } };
+  };
+  const fe = d.error?.details?.fieldErrors;
+  return (
+    (fe && Object.entries(fe).map(([k, v]) => `${k}: ${v[0]}`)[0]) ??
+    d.error?.message ??
+    'Request failed.'
+  );
+}
+
+function useSubmit() {
+  const router = useRouter();
+  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  async function run(fn: () => Promise<string | null>) {
+    setState('saving');
+    setError(null);
+    const err = await fn();
+    if (err) {
+      setError(err);
+      setState('idle');
+    } else {
+      setState('saved');
+      router.refresh();
+      setTimeout(() => setState('idle'), 1500);
+    }
+  }
+  return { state, error, run };
+}
+
+function SaveRow({
+  state,
+  error,
+  label = 'Save',
+}: {
+  state: string;
+  error: string | null;
+  label?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="submit"
+        disabled={state === 'saving'}
+        className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+      >
+        {state === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {label}
+      </button>
+      {state === 'saved' ? (
+        <span className="flex items-center gap-1 text-sm text-success-foreground dark:text-success">
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> Saved
+        </span>
+      ) : null}
+      {error ? (
+        <span role="alert" className="text-sm text-destructive">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="block">
+      <span className={LABEL}>{label}</span>
+      {children}
+      {hint ? <span className="mt-1 block text-[11px] text-muted-foreground">{hint}</span> : null}
+    </label>
+  );
+}
+
+const toMajor = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixed(2));
+const toCents = (v: string) => (v.trim() === '' ? null : Math.round(Number(v) * 100));
+const toLimit = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))));
+const fromLimit = (n: number | null) => (n == null ? '' : String(n));
+const isoDay = (d: string | null) => (d ? d.slice(0, 10) : '');
+const dayToIso = (d: string) => (d ? new Date(`${d}T23:59:59Z`).toISOString() : null);
+
+// ---------------------------------------------------------------------------------------------
+
+export interface PlanEditorValue {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  priceMonthlyCents: number | null;
+  priceYearlyCents: number | null;
+  currency: string;
+  limits: PlanLimits;
+  features: PlanFeatures;
+  highlights: string[];
+  highlighted: boolean;
+  active: boolean;
+}
+
+/** Edit one plan. Prices in major units (49.00); empty = "Pricing coming soon". Empty limit = unlimited. */
+export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
+  const { state, error, run } = useSubmit();
+  const [v, setV] = useState({
+    name: plan.name,
+    tagline: plan.tagline,
+    description: plan.description,
+    monthly: toMajor(plan.priceMonthlyCents),
+    yearly: toMajor(plan.priceYearlyCents),
+    currency: plan.currency,
+    audits: fromLimit(plan.limits.auditsPerMonth),
+    stores: fromLimit(plan.limits.storesPerMonth),
+    history: fromLimit(plan.limits.historyDays),
+    features: plan.features,
+    highlights: plan.highlights.join('\n'),
+    highlighted: plan.highlighted,
+    active: plan.active,
+  });
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) =>
+    setV({ ...v, [k]: e.target.value });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void run(() =>
+      send(`/api/admin/plans/${plan.id}`, 'PUT', {
+        name: v.name,
+        tagline: v.tagline,
+        description: v.description,
+        priceMonthlyCents: toCents(v.monthly),
+        priceYearlyCents: toCents(v.yearly),
+        currency: v.currency.toUpperCase(),
+        limits: {
+          auditsPerMonth: toLimit(v.audits),
+          storesPerMonth: toLimit(v.stores),
+          historyDays: toLimit(v.history),
+        },
+        features: v.features,
+        highlights: v.highlights
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        highlighted: v.highlighted,
+        active: v.active,
+      }),
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Name">
+          <input className={INPUT} value={v.name} onChange={set('name')} />
+        </Field>
+        <Field label="Tagline">
+          <input className={INPUT} value={v.tagline} onChange={set('tagline')} />
+        </Field>
+        <Field label="Currency" hint="3-letter code, e.g. USD">
+          <input className={INPUT} value={v.currency} onChange={set('currency')} maxLength={3} />
+        </Field>
+      </div>
+      <Field label="Description">
+        <input className={INPUT} value={v.description} onChange={set('description')} />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Monthly price" hint="Empty = “Pricing coming soon”">
+          <input
+            className={INPUT}
+            inputMode="decimal"
+            value={v.monthly}
+            onChange={set('monthly')}
+            placeholder="e.g. 49.00"
+          />
+        </Field>
+        <Field label="Yearly price" hint="Empty = not offered yet">
+          <input
+            className={INPUT}
+            inputMode="decimal"
+            value={v.yearly}
+            onChange={set('yearly')}
+            placeholder="e.g. 490.00"
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Audits / month" hint="Empty = unlimited">
+          <input className={INPUT} inputMode="numeric" value={v.audits} onChange={set('audits')} />
+        </Field>
+        <Field label="Stores / month" hint="Empty = unlimited">
+          <input className={INPUT} inputMode="numeric" value={v.stores} onChange={set('stores')} />
+        </Field>
+        <Field label="History (days)" hint="Empty = unlimited">
+          <input
+            className={INPUT}
+            inputMode="numeric"
+            value={v.history}
+            onChange={set('history')}
+          />
+        </Field>
+      </div>
+      <fieldset>
+        <legend className={LABEL}>Features</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(Object.keys(FEATURE_LABELS) as Array<keyof PlanFeatures>).map((k) => (
+            <label key={k} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={v.features[k]}
+                onChange={(e) => setV({ ...v, features: { ...v.features, [k]: e.target.checked } })}
+                className="h-4 w-4 accent-[var(--primary)]"
+              />
+              {FEATURE_LABELS[k]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Field label="Pricing card bullets" hint="One per line. Only list features that exist.">
+        <textarea
+          className={`${INPUT} h-32 py-2`}
+          value={v.highlights}
+          onChange={set('highlights')}
+        />
+      </Field>
+      <div className="flex flex-wrap gap-5 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={v.highlighted}
+            onChange={(e) => setV({ ...v, highlighted: e.target.checked })}
+            className="h-4 w-4 accent-[var(--primary)]"
+          />{' '}
+          Highlight as “Most popular”
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={v.active}
+            onChange={(e) => setV({ ...v, active: e.target.checked })}
+            className="h-4 w-4 accent-[var(--primary)]"
+          />{' '}
+          Visible on pricing page
+        </label>
+      </div>
+      <SaveRow state={state} error={error} label="Save plan" />
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export interface UserEditorValue {
+  id: string;
+  status: 'active' | 'suspended';
+  isSelf: boolean;
+  subscription: {
+    planId: string;
+    status: string;
+    interval: 'month' | 'year';
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+    notes: string | null;
+  } | null;
+  plans: Array<{ id: string; name: string }>;
+}
+
+/** Account status + manual subscription management for one user. */
+export function UserEditor({ user }: { user: UserEditorValue }) {
+  const { state, error, run } = useSubmit();
+  const [status, setStatus] = useState(user.status);
+  const [hasSub, setHasSub] = useState(Boolean(user.subscription));
+  const [sub, setSub] = useState({
+    planId: user.subscription?.planId ?? user.plans[0]?.id ?? 'basic',
+    status: user.subscription?.status ?? 'active',
+    interval: user.subscription?.interval ?? 'month',
+    trialEndsAt: isoDay(user.subscription?.trialEndsAt ?? null),
+    currentPeriodEnd: isoDay(user.subscription?.currentPeriodEnd ?? null),
+    notes: user.subscription?.notes ?? '',
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void run(() =>
+      send(`/api/admin/users/${user.id}`, 'PATCH', {
+        status,
+        subscription: hasSub
+          ? {
+              planId: sub.planId,
+              status: sub.status,
+              interval: sub.interval,
+              trialEndsAt: dayToIso(sub.trialEndsAt),
+              currentPeriodEnd: dayToIso(sub.currentPeriodEnd),
+              notes: sub.notes.trim() || null,
+            }
+          : null,
+      }),
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      <Field label="Account status">
+        <select
+          className={INPUT}
+          value={status}
+          onChange={(e) => setStatus(e.target.value as 'active' | 'suspended')}
+          disabled={user.isSelf}
+        >
+          <option value="active">Active</option>
+          <option value="suspended">Suspended (cannot run audits)</option>
+        </select>
+      </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={hasSub}
+          onChange={(e) => setHasSub(e.target.checked)}
+          className="h-4 w-4 accent-[var(--primary)]"
+        />
+        Has a subscription (unchecked = free tier)
+      </label>
+      {hasSub ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Plan">
+            <select
+              className={INPUT}
+              value={sub.planId}
+              onChange={(e) => setSub({ ...sub, planId: e.target.value })}
+            >
+              {user.plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Status">
+            <select
+              className={INPUT}
+              value={sub.status}
+              onChange={(e) => setSub({ ...sub, status: e.target.value })}
+            >
+              {['trialing', 'active', 'past_due', 'canceled', 'expired'].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Billing">
+            <select
+              className={INPUT}
+              value={sub.interval}
+              onChange={(e) => setSub({ ...sub, interval: e.target.value as 'month' | 'year' })}
+            >
+              <option value="month">Monthly</option>
+              <option value="year">Yearly</option>
+            </select>
+          </Field>
+          <Field label="Trial ends" hint="Required for trialing">
+            <input
+              type="date"
+              className={INPUT}
+              value={sub.trialEndsAt}
+              onChange={(e) => setSub({ ...sub, trialEndsAt: e.target.value })}
+            />
+          </Field>
+          <Field label="Current period ends" hint="Empty = open-ended">
+            <input
+              type="date"
+              className={INPUT}
+              value={sub.currentPeriodEnd}
+              onChange={(e) => setSub({ ...sub, currentPeriodEnd: e.target.value })}
+            />
+          </Field>
+          <Field label="Notes">
+            <input
+              className={INPUT}
+              value={sub.notes}
+              onChange={(e) => setSub({ ...sub, notes: e.target.value })}
+            />
+          </Field>
+        </div>
+      ) : null}
+      <SaveRow state={state} error={error} label="Save changes" />
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function RequestActions({ id }: { id: string }) {
+  const { state, error, run } = useSubmit();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={state === 'saving'}
+        onClick={() =>
+          void run(() => send(`/api/admin/plan-requests/${id}`, 'POST', { decision: 'approve' }))
+        }
+        className="h-8 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+      >
+        Approve & activate
+      </button>
+      <button
+        type="button"
+        disabled={state === 'saving'}
+        onClick={() =>
+          void run(() => send(`/api/admin/plan-requests/${id}`, 'POST', { decision: 'reject' }))
+        }
+        className="h-8 rounded-lg border border-border px-3 text-xs hover:bg-muted disabled:opacity-60"
+      >
+        Reject
+      </button>
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function SettingsForm({
+  signup,
+  freeTier,
+  plans,
+}: {
+  signup: { planId: string | null; trialDays: number };
+  freeTier: PlanLimits;
+  plans: Array<{ id: string; name: string }>;
+}) {
+  const { state, error, run } = useSubmit();
+  const [v, setV] = useState({
+    planId: signup.planId ?? '',
+    trialDays: String(signup.trialDays),
+    audits: fromLimit(freeTier.auditsPerMonth),
+    stores: fromLimit(freeTier.storesPerMonth),
+    history: fromLimit(freeTier.historyDays),
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void run(() =>
+      send('/api/admin/settings', 'PUT', {
+        signup: {
+          planId: v.planId || null,
+          trialDays: Math.max(0, Math.round(Number(v.trialDays) || 0)),
+        },
+        freeTier: {
+          auditsPerMonth: toLimit(v.audits),
+          storesPerMonth: toLimit(v.stores),
+          historyDays: toLimit(v.history),
+        },
+      }),
+    );
+  }
+  return (
+    <form onSubmit={submit} className="space-y-6">
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Free trial for new accounts</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Trial plan">
+            <select
+              className={INPUT}
+              value={v.planId}
+              onChange={(e) => setV({ ...v, planId: e.target.value })}
+            >
+              <option value="">No trial (start on free tier)</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Trial length (days)">
+            <input
+              className={INPUT}
+              inputMode="numeric"
+              value={v.trialDays}
+              onChange={(e) => setV({ ...v, trialDays: e.target.value })}
+            />
+          </Field>
+        </div>
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Free tier (no current plan)</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Audits / month" hint="Empty = unlimited">
+            <input
+              className={INPUT}
+              inputMode="numeric"
+              value={v.audits}
+              onChange={(e) => setV({ ...v, audits: e.target.value })}
+            />
+          </Field>
+          <Field label="Stores / month" hint="Empty = unlimited">
+            <input
+              className={INPUT}
+              inputMode="numeric"
+              value={v.stores}
+              onChange={(e) => setV({ ...v, stores: e.target.value })}
+            />
+          </Field>
+          <Field label="History (days)" hint="Empty = unlimited">
+            <input
+              className={INPUT}
+              inputMode="numeric"
+              value={v.history}
+              onChange={(e) => setV({ ...v, history: e.target.value })}
+            />
+          </Field>
+        </div>
+      </fieldset>
+      <SaveRow state={state} error={error} label="Save settings" />
+    </form>
+  );
+}

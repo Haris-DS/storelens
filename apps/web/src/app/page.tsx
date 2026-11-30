@@ -21,6 +21,8 @@ import { ALL_CHECKS } from '@storelens/checks';
 import { AuditForm } from '@/components/audit-form';
 import { AnalyticsPreview } from '@/components/landing/analytics-preview';
 import { DemoTeaser, type TeaserIssue } from '@/components/landing/demo-teaser';
+import { Faq } from '@/components/landing/faq';
+import { PricingSection } from '@/components/pricing/pricing-section';
 import { HeroConsole } from '@/components/landing/hero-console';
 import { HeroLines } from '@/components/landing/hero-lines';
 import { loadDemoReport } from '@/lib/demo-report';
@@ -102,6 +104,8 @@ const LENSES = [
     ],
   },
 ];
+
+export const dynamic = 'force-dynamic';
 
 export default function HomePage() {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
@@ -337,6 +341,33 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section id="pricing" className="scroll-mt-16 border-b border-border/70">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">Pricing</p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
+              Plans that grow{' '}
+              <span className="font-display font-normal italic text-gold">with your store.</span>
+            </h2>
+            <p className="mt-3 text-muted-foreground">
+              Every plan includes the full evidence-based audit. Higher plans add audience, market
+              and revenue intelligence, PDF reports and more audits.
+            </p>
+          </div>
+          <div className="mt-10">
+            <PricingSection />
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="scroll-mt-16 border-b border-border/70 bg-surface-2">
+        <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+          <Faq />
         </div>
       </section>
 

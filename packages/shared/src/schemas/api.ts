@@ -59,3 +59,26 @@ export const ApiErrorSchema = z.object({
   }),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** Password policy for email+password accounts (hashing is done by Supabase Auth). */
+export const PasswordSchema = z
+  .string()
+  .min(10, 'Use at least 10 characters')
+  .max(128, 'Use at most 128 characters')
+  .refine((p) => /[A-Za-z]/.test(p) && /[0-9]/.test(p), 'Use letters and at least one number');
+
+export const PasswordLoginInputSchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(1).max(128),
+  next: z.string().max(500).refine(isSafeRedirectPath).optional(),
+});
+
+export const SignupInputSchema = z.object({
+  email: z.email().max(254),
+  password: PasswordSchema,
+  next: z.string().max(500).refine(isSafeRedirectPath).optional(),
+});
+
+export const PasswordResetRequestSchema = z.object({ email: z.email().max(254) });
+
+export const PasswordChangeSchema = z.object({ password: PasswordSchema });

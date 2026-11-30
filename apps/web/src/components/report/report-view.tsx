@@ -17,6 +17,7 @@ import {
 import { DemographicsSection, MarketsSection } from './audience-markets';
 import { EmailGate } from './email-gate';
 import { IssuesExplorer } from './issues-explorer';
+import { PlanLocked } from './plan-locked';
 import { LeadForm } from './lead-form';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
@@ -82,7 +83,9 @@ export function ReportView({ data, insights = null, print = false, demo = false 
         { id: 'seo', label: 'SEO' },
         { id: 'audience', label: 'Demographics' },
         { id: 'markets', label: 'Markets' },
-        ...(canTrack ? [{ id: 'revenue' as const, label: 'Revenue estimate' }] : []),
+        ...(canTrack && data.features.revenueEstimates
+          ? [{ id: 'revenue' as const, label: 'Revenue estimate' }]
+          : []),
         { id: 'roadmap', label: '14-day roadmap' },
         { id: 'tests', label: 'A/B tests' },
         { id: 'measurement', label: 'Measurement' },
@@ -178,12 +181,30 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           />
         ) : null}
         <SeoIntelligence signals={insights?.signals ?? null} />
-        <DemographicsSection profile={insights?.audience ?? null} />
-        <MarketsSection markets={insights?.markets ?? null} />
+        {data.features.demographics ? (
+          <DemographicsSection profile={insights?.audience ?? null} />
+        ) : (
+          <PlanLocked
+            id="audience"
+            feature="demographics"
+            title="Who this store sells to — and how to convert them"
+            description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Included in Premium and Ultra."
+          />
+        )}
+        {data.features.markets ? (
+          <MarketsSection markets={insights?.markets ?? null} />
+        ) : (
+          <PlanLocked
+            id="markets"
+            feature="markets"
+            title="Converting shoppers by country"
+            description="The payment methods shoppers in this store’s market expect (checked against what the store shows) and that country’s conversion practices. Included in Premium and Ultra."
+          />
+        )}
 
         {!data.gated ? (
           <>
-            {canTrack ? (
+            {canTrack && data.features.revenueEstimates ? (
               <div id="revenue" className="scroll-mt-24">
                 <RevenueSection data={data} print={print} canEdit={canTrack} />
               </div>

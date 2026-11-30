@@ -5,3 +5,4 @@ export * from './fix-guide';
 export * from './url';
 export * from './revenue';
 export * from './rate-limit';
+export * from './billing';

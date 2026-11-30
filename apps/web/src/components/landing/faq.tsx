@@ -1,0 +1,55 @@
+import { ChevronDown } from 'lucide-react';
+
+/** Answers reflect how the product actually works today. */
+const FAQ: Array<[string, string]> = [
+  [
+    'What does StoreLens actually check?',
+    'A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run 41 conversion, trust, UX, speed and order-value checks, read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.',
+  ],
+  [
+    'Do you need access to my Shopify admin?',
+    'No. The audit only reads public pages, like a shopper would. Nothing is installed on your store.',
+  ],
+  [
+    'Are the demographics real visitor data?',
+    'No — and we say so in the report. Without your analytics we can only form evidence-based hypotheses (from your prices, products, copy, language and apps), each with a confidence level. Real visitor demographics require analytics access.',
+  ],
+  [
+    'Will you tell me how much revenue I am losing?',
+    'Only as an estimate, and only from metrics you enter yourself (sessions, conversion rate, order value) combined with published study ranges. We never present an estimate as a measured loss.',
+  ],
+  [
+    'Does StoreLens change my theme or write code?',
+    'No. StoreLens tells you what to fix, why it matters, where it is and how important it is. Implementation stays with you, your developer or your CRO specialist.',
+  ],
+  [
+    'What if a check cannot be verified?',
+    'It is marked “not verifiable” and left out of the score instead of being guessed.',
+  ],
+  [
+    'How do I pay?',
+    'Online card payments are coming soon. Until then, choosing a plan sends us a request and we activate it for you. You are never charged automatically.',
+  ],
+];
+
+export function Faq() {
+  return (
+    <div>
+      <h2 className="text-center text-3xl font-semibold tracking-tight">Questions, answered</h2>
+      <div className="mt-8 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elevated">
+        {FAQ.map(([q, a]) => (
+          <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left font-medium">
+              {q}
+              <ChevronDown
+                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+}

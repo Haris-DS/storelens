@@ -1,0 +1,37 @@
+import { NextResponse } from 'next/server';
+import { SignupInputSchema } from '@storelens/shared';
+import { env } from '@/lib/env';
+import { ApiError, handle, parseBody } from '@/lib/request';
+import { createServerSupabase } from '@/lib/supabase';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * POST /api/auth/signup — create an email + password account. Supabase sends a confirmation
+ * email; the account (and its trial) is created in our database on first confirmed sign-in.
+ * The response never reveals whether the email already had an account.
+ */
+export function POST(req: Request): Promise<Response> {
+  return handle(async () => {
+    const input = await parseBody(req, SignupInputSchema);
+    const supabase = await createServerSupabase();
+    if (!supabase) throw new ApiError(503, 'AUTH_NOT_CONFIGURED', 'Sign-up is not available yet.');
+    const callback = new URL('/auth/callback', env().NEXT_PUBLIC_APP_URL);
+    callback.searchParams.set('next', input.next ?? '/dashboard');
+    const { error } = await supabase.auth.signUp({
+      email: input.email,
+      password: input.password,
+      options: { emailRedirectTo: callback.toString() },
+    });
+    if (error && /rate limit|too many/i.test(error.message))
+      throw new ApiError(
+        429,
+        'RATE_LIMITED',
+        'Too many attempts. Please wait a minute and try again.',
+      );
+    if (error && /password/i.test(error.message))
+      throw new ApiError(400, 'WEAK_PASSWORD', error.message);
+    return NextResponse.json({ ok: true });
+  });
+}
