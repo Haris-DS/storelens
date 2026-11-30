@@ -12,19 +12,22 @@ export interface TurnstileResult {
 let warnedAboutTestKeys = false;
 
 /**
- * Is the captcha actually protecting production? Cloudflare's test keys always pass (or always
- * fail) and show a "for testing only" banner — they are a development convenience, not
- * protection. Production treats them like a missing key.
+ * Cloudflare's test keys always pass and render a "for testing only" banner — they keep the
+ * anonymous audit flow working but provide no bot protection. Production accepts them (so a
+ * missing real widget never takes the public audit offline) and logs a warning once; swap in
+ * real keys via TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.
  */
-export function turnstileConfigProblem(): string | null {
+export function turnstileUsesTestKeys(): boolean {
   const { TURNSTILE_SECRET_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY } = env();
+  return (
+    isTurnstileTestKey(TURNSTILE_SECRET_KEY) || isTurnstileTestKey(NEXT_PUBLIC_TURNSTILE_SITE_KEY)
+  );
+}
+
+/** Only a *missing* secret disables anonymous audits in production. */
+export function turnstileConfigProblem(): string | null {
   if (!isProduction()) return null;
-  if (!TURNSTILE_SECRET_KEY) return 'captcha_not_configured';
-  if (
-    isTurnstileTestKey(TURNSTILE_SECRET_KEY) ||
-    isTurnstileTestKey(NEXT_PUBLIC_TURNSTILE_SITE_KEY)
-  )
-    return 'captcha_test_keys_in_production';
+  if (!env().TURNSTILE_SECRET_KEY) return 'captcha_not_configured';
   return null;
 }
 
@@ -38,14 +41,12 @@ export async function verifyTurnstile(
   remoteIp: string | null,
 ): Promise<TurnstileResult> {
   const problem = turnstileConfigProblem();
-  if (problem) {
-    if (!warnedAboutTestKeys) {
-      warnedAboutTestKeys = true;
-      console.error(
-        `[turnstile] refusing anonymous audits: ${problem}. Set production keys in TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.`,
-      );
-    }
-    return { ok: false, reason: problem };
+  if (problem) return { ok: false, reason: problem };
+  if (isProduction() && turnstileUsesTestKeys() && !warnedAboutTestKeys) {
+    warnedAboutTestKeys = true;
+    console.warn(
+      '[turnstile] production is running Cloudflare TEST keys: anonymous audits work but are not bot-protected. Set real keys in TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.',
+    );
   }
   const secret = env().TURNSTILE_SECRET_KEY;
   if (!secret) return { ok: true }; // development/test only (see turnstileConfigProblem)

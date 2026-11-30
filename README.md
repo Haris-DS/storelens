@@ -76,7 +76,7 @@ pnpm --filter @storelens/web build        # production build (needs DATABASE_URL
 pnpm --filter @storelens/web e2e          # Playwright E2E against a running stack — see apps/web/e2e/README.md
 ```
 
-Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it **and refuses Cloudflare's test keys** (`1x…AA`, `2x…AB`, `3x…FF`), which provide no protection. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
+Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it. Cloudflare's test keys (`1x…AA`, `2x…AB`, `3x…FF`) are accepted so the public audit keeps working, but they provide no bot protection and show a “for testing only” banner — the server logs a warning. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
 
 Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt). Limited responses are `429` with a `Retry-After` header.
 

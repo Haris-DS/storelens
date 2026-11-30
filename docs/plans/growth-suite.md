@@ -42,8 +42,8 @@ Status: **Phase 0 in progress (2026-11-30).** Brief: enhance the live StoreLens 
 
 - `packages/shared/src/rate-limit.ts` + test: `AUDIT_RATE_LIMITS` (anonymous 3/day, account 25/day, per-IP burst 6/10 min) and pure `auditRateLimitDecision()`.
 - `apps/web/src/lib/audits.ts`: apply burst (all requests), anonymous daily (existing), account daily (new; admins exempt); 429 with `Retry-After`.
-- `apps/web/src/lib/turnstile.ts`: `isTurnstileTestKey()`; production refuses Cloudflare test keys (`captcha_not_configured`) and logs a warning at first use. Env names stay `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`.
-- Deployment: real Turnstile widget for `storelens-beige.vercel.app` → keys set on Vercel → deploy together with the guard (no window where anonymous audits break).
+- `apps/web/src/lib/turnstile.ts`: `isTurnstileTestKey()` / `turnstileUsesTestKeys()`; production keeps accepting Cloudflare test keys (owner decision 2026-11-30: never take the public audit offline) but logs a warning; only a missing secret refuses anonymous audits. Env names stay `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`; real keys replace the test ones when the owner creates the widget.
+- Deployment: shipped with the test keys still in place; the real widget for `storelens-beige.vercel.app` is swapped in via Vercel env vars whenever available (no code change needed).
 
 ### 3.2 Phase 1 — platform adapter, demo data, dashboards
 
