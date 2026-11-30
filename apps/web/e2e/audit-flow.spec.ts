@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const FIXTURE_HOST = process.env.E2E_FIXTURE_HOST ?? 'fixture-store.com';
 const FIXTURE_PORT = process.env.FIXTURE_PORT ?? '4010';
@@ -11,14 +11,14 @@ const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
 test.describe('audit flow', () => {
   test('submit a store URL, watch progress and open the report', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('why visitors leave');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/isn.t converting/);
 
     await page.getByLabel('Your store URL').fill(STORE_URL);
     await page.getByRole('button', { name: /audit my store/i }).click();
 
     // Progress screen
     await expect(page).toHaveURL(/\/audits\/[a-z0-9]+$/);
-    await expect(page.getByText(FIXTURE_HOST)).toBeVisible();
+    await expect(page.getByRole('heading', { name: FIXTURE_HOST })).toBeVisible();
     await expect(page.getByRole('progressbar')).toBeVisible();
     await expect(page.getByText('Checking the URL')).toBeVisible();
 
@@ -34,10 +34,11 @@ test.describe('audit flow', () => {
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
 
     // Evidence and fix steps render on a finding card.
-    await findings
+    // Teaser cards start expanded ("Hide the fix"); expand only if collapsed.
+    const toggle = findings
       .first()
-      .getByRole('button', { name: /show me how to fix/i })
-      .click();
+      .getByRole('button', { name: /show me how to fix|hide the fix/i });
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
     await expect(findings.first().getByText(/What to change:/)).toBeVisible();
 
     // Gated users cannot export a PDF yet (toolbar hidden) — the API also refuses.
@@ -54,18 +55,23 @@ test.describe('audit flow', () => {
     page,
     request,
   }) => {
-    const res = await request.post('/api/audits', {
+    // This request context has no claim on the previous test's audit, so it must NOT be handed
+    // that audit (it could not open the report): a fresh audit is created for it instead.
+    const first = await request.post('/api/audits', {
       data: { url: STORE_URL, turnstileToken: 'dev-bypass' },
     });
-    expect([200, 201]).toContain(res.status());
-    const { auditId, cached } = (await res.json()) as { auditId: string; cached: boolean };
-    expect(cached).toBe(true); // the previous test created it
-
-    const status = await request.get(`/api/audits/${auditId}`);
-    expect(status.ok()).toBe(true);
-    const body = (await status.json()) as { status: string; store: { platform: string } };
+    expect([200, 201]).toContain(first.status());
+    const { auditId } = (await first.json()) as { auditId: string; cached: boolean };
+    const body = await waitForAudit(request, auditId);
     expect(body.status).toBe('done');
     expect(body.store.platform).toBe('shopify');
+
+    // Same requester again within 24h: the cached audit (which it can open) is reused.
+    const again = await request.post('/api/audits', {
+      data: { url: STORE_URL, turnstileToken: 'dev-bypass' },
+    });
+    expect(again.status()).toBe(200);
+    expect(await again.json()).toEqual({ auditId, cached: true });
 
     // Share link = full read-only report with all findings.
     const token = await shareTokenFor(page, auditId);
@@ -98,6 +104,23 @@ test.describe('audit flow', () => {
     expect(results).toContain(429);
   });
 });
+
+interface AuditStatusBody {
+  status: string;
+  store: { platform: string };
+}
+
+/** Poll the progress endpoint until the worker finishes (3-minute job budget). */
+async function waitForAudit(request: APIRequestContext, auditId: string): Promise<AuditStatusBody> {
+  const deadline = Date.now() + 200_000;
+  for (;;) {
+    const res = await request.get(`/api/audits/${auditId}`);
+    expect(res.ok()).toBe(true);
+    const body = (await res.json()) as AuditStatusBody;
+    if (body.status === 'done' || body.status === 'failed' || Date.now() > deadline) return body;
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+}
 
 /** The share token is not exposed in the API; read it from the toolbar's copy link on an unlocked view or via the admin-less fallback: the progress JSON does not include it, so use the DOM of the report page when unlocked. For teaser viewers we fetch it through the print route guard by trying the dashboard… simplest: the e2e stack exposes it through the worker's local storage capture JSON. */
 async function shareTokenFor(page: Page, auditId: string): Promise<string> {

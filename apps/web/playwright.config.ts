@@ -16,8 +16,20 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  // Chromium only: CI installs Chromium (WebKit was never installed, so the old iPhone project
+  // could not launch). Each project gets its own client IP so the audit rate limits of one run
+  // (anonymous 3/day, burst 6/10 min — keyed by IP) do not leak into the other.
   projects: [
-    { name: 'mobile', use: { ...devices['iPhone 14'] } },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'mobile',
+      use: { ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.10' } },
+    },
+    {
+      name: 'desktop',
+      use: {
+        ...devices['Desktop Chrome'],
+        extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.20' },
+      },
+    },
   ],
 });
