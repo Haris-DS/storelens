@@ -19,8 +19,10 @@ import {
 import { buildLenses, type CategoryScoreMap } from '@storelens/analytics';
 import { ALL_CHECKS } from '@storelens/checks';
 import { AuditForm } from '@/components/audit-form';
+import { AnalyticsPreview } from '@/components/landing/analytics-preview';
 import { DemoTeaser, type TeaserIssue } from '@/components/landing/demo-teaser';
 import { HeroConsole } from '@/components/landing/hero-console';
+import { HeroLines } from '@/components/landing/hero-lines';
 import { loadDemoReport } from '@/lib/demo-report';
 import { buildIssueItems, sortIssues, SEVERITY_META } from '@/lib/report-model';
 
@@ -147,6 +149,7 @@ export default function HomePage() {
           className="pointer-events-none absolute inset-0 -z-10 bg-grid opacity-70 [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]"
           aria-hidden
         />
+        <HeroLines />
         <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
           <div className="animate-fade-up">
             <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -252,6 +255,9 @@ export default function HomePage() {
           <DemoTeaser issues={teaser} />
         </div>
       </section>
+
+      {/* Sample analytics */}
+      <AnalyticsPreview />
 
       {/* Lenses */}
       <section id="lenses" className="scroll-mt-16 border-b border-border/70">

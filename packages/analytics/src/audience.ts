@@ -42,6 +42,8 @@ export interface AudienceStatement {
   statement: string;
   confidence: Confidence;
   evidence: string[];
+  /** Concrete changes that serve this audience (what to do on the store). */
+  actions?: string[];
 }
 
 export interface AudienceProfile {
@@ -650,7 +652,9 @@ export function buildAudienceProfile(s: AudienceSignals): AudienceProfile {
     lifeStage(s),
     interests(s),
     ...motivations(s),
-  ].filter((h): h is AudienceStatement => h !== null);
+  ]
+    .filter((h): h is AudienceStatement => h !== null)
+    .map((h) => ({ ...h, actions: actionsFor(h, s) }));
 
   // Summary from the structured parts (not by re-parsing sentences).
   const interestLabels = interestMatches(s).map((r) => r.label.toLowerCase());
@@ -667,4 +671,158 @@ export function buildAudienceProfile(s: AudienceSignals): AudienceProfile {
       : null;
 
   return { observed, hypotheses, unknowns: UNKNOWNS, summary };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Actions: what to change on the store for each hypothesis (CRO practice, not store facts)
+
+const BAND_ACTIONS: Record<'impulse' | 'mid-market' | 'considered' | 'premium', string[]> = {
+  impulse: [
+    'Keep the path to cart to one or two taps: quick-add on collection cards and a sticky add-to-cart bar on mobile.',
+    'Lift order value with bundles and quantity breaks (“2 for …”), since single items are low-ticket.',
+    'Set the free-shipping threshold just above two items so shoppers add a second one.',
+  ],
+  'mid-market': [
+    'Put the star rating and review count directly under the product title.',
+    'Show shipping cost, delivery date and the returns window right next to the button.',
+    'Use compare-at prices only for genuine reductions; fake anchors erode trust with comparison shoppers.',
+  ],
+  considered: [
+    'Answer research questions on the page: specs, size/fit guidance, materials, care, comparison table.',
+    'Show photo and video reviews plus a guarantee near the button.',
+    'Offer instalments next to the price for higher-ticket items.',
+    'Expect a longer purchase cycle: abandoned-cart and browse-abandonment emails matter more here.',
+  ],
+  premium: [
+    'Invest in rich media: video, zoom and lifestyle imagery that justify the price.',
+    'Lead with brand story, materials and craftsmanship rather than discounts.',
+    'Add premium service cues: free express shipping, gift packaging, live chat.',
+    'Avoid frequent sitewide discounting — it lowers perceived value for this buyer.',
+  ],
+};
+
+const INTEREST_ACTIONS: Record<string, string[]> = {
+  'Fashion & apparel': [
+    'Add a size guide and fit notes (“model is 6′1″ wearing M”) beside the size picker.',
+    'Cross-sell complete-the-look items on the product page.',
+    'Show every colour as swatches with sold-out sizes greyed out.',
+  ],
+  'Beauty & skincare': [
+    'List key ingredients and who the product is for (skin type, concern) above the fold.',
+    'Use before/after or result reviews where genuine.',
+    'Offer a routine bundle and a subscribe-and-save option.',
+  ],
+  'Health & wellness': [
+    'Back claims with evidence and certifications; avoid vague promises.',
+    'Offer subscribe-and-save for repeat purchases.',
+    'Answer dosage/usage questions in an FAQ on the product page.',
+  ],
+  'Fitness & outdoors': [
+    'Lead with performance specs (weight, materials, durability) and use-case photos.',
+    'Show warranty and returns terms prominently.',
+    'Cross-sell accessories used together.',
+  ],
+  'Home & living': [
+    'Show dimensions, materials and in-room photos; consider a room-scale image.',
+    'State delivery method and lead time for bulky items.',
+    'Offer coordinating items as a set.',
+  ],
+  'Jewellery & accessories': [
+    'State materials (e.g. 925 silver, 14k gold-plated) and sizing clearly.',
+    'Offer gift packaging and personalisation.',
+    'Use close-up and on-body imagery for scale.',
+  ],
+  Pets: [
+    'Help shoppers choose by size/breed/age.',
+    'List ingredients and safety information.',
+    'Offer auto-replenishment for consumables.',
+  ],
+  'Tech & gadgets': [
+    'Show compatibility, specs and what is in the box.',
+    'Display warranty and support options.',
+    'Bundle with chargers/cases.',
+  ],
+};
+
+const MOTIVATION_ACTIONS: Record<string, string[]> = {
+  gifting: [
+    'Add gift wrap, gift message and gift receipts on the product page.',
+    'Show order-by dates for occasions (Christmas, Mother’s Day).',
+    'Create gift guides by budget and recipient.',
+  ],
+  values: [
+    'Show certifications, materials and sourcing on the product page — specifics beat adjectives.',
+    'Publish impact numbers only when verified.',
+    'Explain packaging and end-of-life/recycling.',
+  ],
+  replenishment: [
+    'Offer subscribe-and-save on the product page.',
+    'Send replenishment reminders timed to usage.',
+    'Sell 2–3 unit bundles at a small discount.',
+  ],
+  problem_solution: [
+    'Lead with outcomes: results reviews, before/after where genuine.',
+    'Place a money-back guarantee next to the button.',
+    'Add an FAQ that answers the top objections.',
+  ],
+};
+
+function actionsFor(h: AudienceStatement, s: AudienceSignals): string[] {
+  switch (h.key) {
+    case 'geography':
+      return [
+        'Show prices, delivery times and returns in the local currency and format.',
+        'Offer the payment methods this market prefers (see Markets).',
+        'Name the local carrier and a delivery date (“Delivered by Royal Mail in 1–2 days”).',
+      ];
+    case 'price_band': {
+      const band = priceBandOf(s);
+      return band ? BAND_ACTIONS[band] : [];
+    }
+    case 'price_sensitivity':
+      return [
+        'Show savings in money, not only percentages (“Save £12”).',
+        'Prefer tiered offers (“Spend £75, save 10%”) to sitewide discounts — they raise order value.',
+        'Show instalment amounts next to the price.',
+        'Use bundles as a price anchor.',
+      ];
+    case 'gender':
+      return /women|female/.test(h.statement)
+        ? [
+            'Show products on models of different sizes and add a size guide beside the variant picker.',
+            'Surface photo reviews from similar customers.',
+            'Add gift messaging for people buying for her.',
+          ]
+        : /men|male/.test(h.statement)
+          ? [
+              'Put concise specs and fit details first.',
+              'Minimise checkout steps: express pay, few form fields.',
+              'Run “gifts for him” guides around holidays.',
+            ]
+          : ['Give the homepage clear Women/Men paths.', 'Use mixed imagery on unisex products.'];
+    case 'life_stage':
+      return /children/.test(h.statement)
+        ? [
+            'Show age ranges, safety and certification information near the title.',
+            'Offer easy exchanges for sizing.',
+            'Add gift wrap and delivery-date guarantees.',
+          ]
+        : /over ~45/.test(h.statement)
+          ? [
+              'Use larger body text (16px+) and strong contrast.',
+              'Show a phone number and live help.',
+              'Keep checkout short and state guarantees clearly.',
+            ]
+          : [
+              'Optimise mobile speed first.',
+              'Use creator/UGC video on product pages.',
+              'Offer instalments and student discounts.',
+            ];
+    case 'interests': {
+      const labels = interestMatches(s).map((r) => r.label);
+      return labels.flatMap((l) => INTEREST_ACTIONS[l] ?? []).slice(0, 4);
+    }
+    default:
+      return MOTIVATION_ACTIONS[h.key] ?? [];
+  }
 }
