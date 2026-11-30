@@ -87,7 +87,7 @@ test.describe('audit flow', () => {
 
     // Print layout: expanded fix steps, report-ready marker for the PDF job.
     await page.goto(`/r/${token}/print`);
-    await expect(page.locator('[data-report-ready="true"]')).toBeVisible();
+    await expect(page.locator('[data-report-ready="true"]').first()).toBeVisible();
     await expect(page.getByText(/How to fix it/).first()).toBeVisible();
   });
 
