@@ -1,7 +1,8 @@
-import { convertToModelMessages, streamText, type UIMessage } from 'ai';
+import { convertToModelMessages, generateText, type UIMessage } from 'ai';
 import { z } from 'zod';
 import { reportContext } from '@/lib/ai/brief';
-import { primaryModel } from '@/lib/ai/provider';
+import { aiConfigured, withFallback } from '@/lib/ai/provider';
+import { chatTextResponse } from '@/lib/ai/respond';
 import { CRO_RULES } from '@/lib/ai/rules';
 import { loadCaptureInsights } from '@/lib/audience';
 import { allowRequest } from '@/lib/memory-rate-limit';
@@ -23,8 +24,8 @@ const Body = z.object({
  * only what this viewer may see (free reports: top issues only; never fix steps).
  */
 export async function POST(req: Request): Promise<Response> {
-  const m = primaryModel();
-  if (!m) return apiError(409, 'AI_DISABLED', 'The AI assistant is not available yet.');
+  if (!aiConfigured())
+    return apiError(409, 'AI_DISABLED', 'The AI assistant is not available yet.');
   if (!allowRequest(`chat-report:${ipHashFor(req) ?? 'anon'}`, 30, 10 * 60 * 1000))
     return apiError(429, 'RATE_LIMITED', 'Too many messages. Please wait a few minutes.');
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -36,20 +37,24 @@ export async function POST(req: Request): Promise<Response> {
 
   const messages = (parsed.data.messages as UIMessage[]).slice(-12);
   const context = reportContext(data, await loadCaptureInsights(data.audit.id));
-  const result = streamText({
-    model: m.model,
-    system: `${CRO_RULES}
+  const system = `${CRO_RULES}
 
 You are the StoreLens report assistant for ${data.store.domain}. Answer the owner's questions about their audit using only this data. If they ask how to implement a fix, explain what and why, then offer StoreLens's Shopify CRO developer (they can use the "Get this fixed" form in the report).${
-      data.gated || data.limited
-        ? ' This is a free report: if they ask about issues or scores that are not listed, say the full report (paid plan) covers them.'
-        : ''
-    }
+    data.gated || data.limited
+      ? ' This is a free report: if they ask about issues or scores that are not listed, say the full report (paid plan) covers them.'
+      : ''
+  }
 
 Audit data:
-${context}`,
-    messages: await convertToModelMessages(messages),
-    maxOutputTokens: 700,
-  });
-  return result.toUIMessageStreamResponse();
+${context}`;
+  const modelMessages = await convertToModelMessages(messages);
+  try {
+    const { text } = await withFallback(({ model }) =>
+      generateText({ model, system, messages: modelMessages, maxOutputTokens: 700, maxRetries: 0 }),
+    );
+    return chatTextResponse(text);
+  } catch (e) {
+    console.error('[ai] report chat failed', (e as Error).message);
+    return apiError(503, 'AI_BUSY', 'The assistant is busy. Please try again in a minute.');
+  }
 }

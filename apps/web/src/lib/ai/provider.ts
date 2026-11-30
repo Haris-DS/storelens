@@ -39,27 +39,76 @@ export function aiConfigured(): boolean {
   );
 }
 
-function build(p: AiProvider, primary: boolean): LanguageModel {
+/** Google models usable for chat, discovered from the key's model list (cached per instance). */
+let googleCache: { at: number; ids: string[] } | null = null;
+
+async function googleModelIds(): Promise<string[]> {
   const e = env();
-  const id =
-    primary && e.AI_MODEL
-      ? e.AI_MODEL
-      : p === 'anthropic'
-        ? e.ANTHROPIC_FAST_MODEL
-        : DEFAULT_MODEL[p];
-  if (p === 'google')
-    return createGoogleGenerativeAI({ apiKey: e.GOOGLE_GENERATIVE_AI_API_KEY })(id);
-  if (p === 'groq') return createGroq({ apiKey: e.GROQ_API_KEY })(id);
-  return createAnthropic({ apiKey: e.ANTHROPIC_API_KEY })(id);
+  const preferred = [
+    e.AI_PROVIDER === 'google' || !e.AI_PROVIDER ? e.AI_MODEL : undefined,
+    DEFAULT_MODEL.google,
+  ].filter((x): x is string => Boolean(x));
+  if (googleCache && Date.now() - googleCache.at < 3_600_000)
+    return [...new Set([...preferred, ...googleCache.ids])];
+  let ids: string[] = [];
+  try {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+      {
+        headers: { 'x-goog-api-key': e.GOOGLE_GENERATIVE_AI_API_KEY ?? '' },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (res.ok) {
+      const d = (await res.json()) as {
+        models?: Array<{ name: string; supportedGenerationMethods?: string[] }>;
+      };
+      const version = (n: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
+      ids = (d.models ?? [])
+        .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+        .map((m) => m.name.replace(/^models\//, ''))
+        .filter(
+          (n) =>
+            /^gemini-[\d.]+-flash/.test(n) &&
+            !/(image|tts|audio|live|embedding|thinking|exp)/i.test(n),
+        )
+        // Newest first; full Flash before Flash-Lite within a version.
+        .sort(
+          (a, b) =>
+            version(b) - version(a) || Number(a.includes('lite')) - Number(b.includes('lite')),
+        )
+        .slice(0, 4);
+    }
+  } catch {
+    /* fall back to the defaults */
+  }
+  googleCache = { at: Date.now(), ids };
+  return [...new Set([...preferred, ...ids])];
 }
 
-/** Models in fallback order (primary first). */
-export function aiModels(): Array<{ provider: AiProvider; model: LanguageModel }> {
-  return configured().map((p, i) => ({ provider: p, model: build(p, i === 0) }));
+export interface AiCandidate {
+  provider: AiProvider;
+  id: string;
+  model: LanguageModel;
 }
 
-export function primaryModel(): { provider: AiProvider; model: LanguageModel } | null {
-  return aiModels()[0] ?? null;
+/** Every usable model in fallback order: primary provider first, then the others. */
+export async function aiModels(): Promise<AiCandidate[]> {
+  const e = env();
+  const out: AiCandidate[] = [];
+  for (const p of configured()) {
+    if (p === 'google') {
+      const google = createGoogleGenerativeAI({ apiKey: e.GOOGLE_GENERATIVE_AI_API_KEY });
+      for (const id of await googleModelIds()) out.push({ provider: p, id, model: google(id) });
+    } else if (p === 'groq') {
+      const id = e.AI_PROVIDER === 'groq' && e.AI_MODEL ? e.AI_MODEL : DEFAULT_MODEL.groq;
+      out.push({ provider: p, id, model: createGroq({ apiKey: e.GROQ_API_KEY })(id) });
+    } else {
+      const id = e.AI_PROVIDER === 'anthropic' && e.AI_MODEL ? e.AI_MODEL : e.ANTHROPIC_FAST_MODEL;
+      out.push({ provider: p, id, model: createAnthropic({ apiKey: e.ANTHROPIC_API_KEY })(id) });
+    }
+  }
+  return out;
 }
 
 /** May private store data (Shopify revenue, orders) be sent to this provider? */
@@ -67,11 +116,12 @@ export function mayUsePrivateData(provider: AiProvider): boolean {
   return provider === 'anthropic' || env().AI_ALLOW_PRIVATE_DATA;
 }
 
-/** Run with the primary model, falling back to the next provider on errors (e.g. rate limits). */
-export async function withFallback<T>(
-  fn: (m: { provider: AiProvider; model: LanguageModel }) => Promise<T>,
-): Promise<T> {
-  const models = aiModels();
+/**
+ * Run with the first model that answers: overloaded / rate-limited / retired models are skipped
+ * and the next one (another Gemini model, then Groq or Claude) is tried.
+ */
+export async function withFallback<T>(fn: (m: AiCandidate) => Promise<T>): Promise<T> {
+  const models = await aiModels();
   if (!models.length) throw new Error('No AI provider configured');
   let last: unknown;
   for (const m of models) {
@@ -79,7 +129,10 @@ export async function withFallback<T>(
       return await fn(m);
     } catch (e) {
       last = e;
-      console.warn(`[ai] ${m.provider} failed, trying next`, (e as Error).message);
+      console.warn(
+        `[ai] ${m.provider}/${m.id} failed, trying next:`,
+        (e as Error).message.slice(0, 160),
+      );
     }
   }
   throw last;
