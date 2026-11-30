@@ -9,7 +9,7 @@ export type AiProvider = 'google' | 'groq' | 'anthropic';
 
 const DEFAULT_MODEL: Record<AiProvider, string> = {
   // Free tier on Google AI Studio; strong at structured output and tool calls.
-  google: 'gemini-2.5-flash',
+  google: 'gemini-3.8-flash',
   // Free tier on Groq; very fast open model.
   groq: 'llama-3.3-70b-versatile',
   anthropic: 'claude-haiku-5-5',
