@@ -73,7 +73,7 @@ export async function generateBrief(
       output: Output.object({ schema: AiBriefSchema }),
       system: `${CRO_RULES}\n\nYou are the StoreLens CRO analyst. Write a brief for the store owner based only on the audit data.`,
       prompt: `Audit data:\n${context}\n\nWrite the CRO brief. Priorities must come from the findings above, in order of revenue impact. The next step should invite the owner to have StoreLens's Shopify CRO developer fix the top priorities.`,
-      maxRetries: 1,
+      maxRetries: 0,
     });
     return AiBriefSchema.parse(output);
   });
