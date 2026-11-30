@@ -55,11 +55,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     data: { user },
   } = await supabase.auth.getUser();
   if (user?.email) {
-    const synced = await syncUser(
-      user.id,
-      user.email,
-      (user.user_metadata as { full_name?: string } | null)?.full_name ?? null,
-    );
+    const synced = await syncUser(user.id, user.email, user.user_metadata);
     await claimAuditsForUser(synced.id);
   }
   return NextResponse.redirect(new URL(next, appUrl));

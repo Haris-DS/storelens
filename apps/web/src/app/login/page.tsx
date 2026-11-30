@@ -1,31 +1,21 @@
-import { safeRedirectPath } from '@storelens/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { ArrowRight, CheckCircle2, LogOut } from 'lucide-react';
-import { BrandMark } from '@/components/brand';
-import { LoginForm } from '@/components/login-form';
+import { Suspense } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import { AuthCard } from '@/components/auth-card';
 import { ServiceIcon } from '@/components/service-icon';
-import { currentUser } from '@/lib/auth';
 import { AVAILABLE_SERVICES, COMING_SOON_SERVICES } from '@/lib/services';
-import { authConfigured } from '@/lib/supabase';
 
-export const metadata: Metadata = { title: 'Sign in' };
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Sign in or create an account' };
 
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ next?: string; error?: string; mode?: string }>;
-}) {
-  const { next, error, mode } = await searchParams;
-  const user = await currentUser().catch(() => null);
-  const safeNext = safeRedirectPath(next, '/dashboard');
-  // Only bounce signed-in users when they were sent here on the way to a page (?next=…).
-  // Clicking "Sign in" always shows this page, with a clear "already signed in" notice.
-  if (user && next) redirect(safeNext);
-  const signup = mode === 'signup';
-
+/**
+ * Static page (opens instantly): the auth card reads ?mode / ?next / ?error and the session in
+ * the browser. Sign-in state never depends on a server render here.
+ */
+export default function LoginPage() {
+  const configured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
   return (
     <div className="relative overflow-hidden">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-aurora" aria-hidden />
@@ -36,61 +26,9 @@ export default async function LoginPage({
       <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
         {/* Form */}
         <div className="mx-auto w-full max-w-md lg:mx-0">
-          <div className="glass rim rounded-3xl p-6 sm:p-8">
-            <BrandMark size={40} />
-            <h1 className="font-heading mt-5 text-4xl leading-none">
-              {signup ? (
-                <>
-                  Create your <span className="text-glow">account</span>
-                </>
-              ) : (
-                <>
-                  Welcome <span className="text-glow">back</span>
-                </>
-              )}
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {signup
-                ? 'Start with a free trial. No card needed — payments are not switched on yet.'
-                : 'Sign in to see your audits, reports and plan.'}
-            </p>
-
-            {user ? (
-              <div className="mt-6 rounded-2xl border border-primary/30 bg-primary/10 p-4 text-sm">
-                <p>
-                  You’re already signed in as <strong>{user.email}</strong>.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Link
-                    href="/dashboard"
-                    className="btn-glow inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold"
-                  >
-                    Go to my audits <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
-                  <form action="/auth/signout" method="post">
-                    <button
-                      type="submit"
-                      className="btn-ghost inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm"
-                    >
-                      <LogOut className="h-3.5 w-3.5" aria-hidden /> Sign out
-                    </button>
-                  </form>
-                </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  To use a different account, sign out first.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-6">
-                <LoginForm
-                  next={safeNext}
-                  configured={authConfigured()}
-                  initialError={error ?? null}
-                  initialMode={signup ? 'signup' : 'signin'}
-                />
-              </div>
-            )}
-          </div>
+          <Suspense fallback={<div className="glass rim h-[520px] rounded-3xl" />}>
+            <AuthCard configured={configured} />
+          </Suspense>
           <p className="mt-5 text-center text-xs text-muted-foreground">
             By continuing you agree to our{' '}
             <Link href="/terms" className="underline underline-offset-2">

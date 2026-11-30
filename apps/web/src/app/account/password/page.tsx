@@ -1,23 +1,27 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { loadAccountOverview } from '@/lib/account';
-import { currentUser } from '@/lib/auth';
-import { AccountView } from '@/components/account/account-view';
+import { AppShell } from '@/components/app-shell';
+import { PasswordForm } from '@/components/account/password-form';
+import { loadWorkspace } from '@/lib/workspace';
 
-export const metadata: Metadata = { title: 'Set a new password' };
+export const metadata: Metadata = { title: 'Security' };
 export const dynamic = 'force-dynamic';
 
-/** Landing page of password-reset links (the link signs the user in first). */
+/** Change password; also the landing page of password-reset links (the link signs in first). */
 export default async function AccountPasswordPage() {
-  const user = await currentUser();
-  if (!user) redirect('/login?next=/account/password');
-  const overview = await loadAccountOverview(user);
+  const ws = await loadWorkspace('/account/password');
   return (
-    <AccountView
-      email={user.email}
-      suspended={user.status === 'suspended'}
-      overview={overview}
-      focusPassword
-    />
+    <AppShell
+      active="security"
+      name={ws.profile.name}
+      email={ws.user.email}
+      planLabel={ws.planLabel}
+      isAdmin={ws.user.role === 'admin'}
+      title="Security"
+      description="Set a new password. Passwords are stored hashed by our auth provider, never by StoreLens."
+    >
+      <section className="glass max-w-xl rounded-2xl p-6">
+        <PasswordForm autoFocus />
+      </section>
+    </AppShell>
   );
 }

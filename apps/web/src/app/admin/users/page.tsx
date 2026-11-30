@@ -20,13 +20,13 @@ export default async function AdminUsersPage({
     <div className="space-y-4">
       <form className="flex max-w-md gap-2" action="/admin/users">
         <label htmlFor="user-q" className="sr-only">
-          Search by email
+          Search users
         </label>
         <input
           id="user-q"
           name="q"
           defaultValue={q ?? ''}
-          placeholder="Search by email"
+          placeholder="Search email, name, phone or store"
           className="h-9 flex-1 rounded-lg border border-input bg-card px-3 text-sm"
         />
         <button className="h-9 rounded-lg border border-border px-3 text-sm hover:bg-muted">
@@ -50,8 +50,14 @@ export default async function AdminUsersPage({
               <tr key={u.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
                 <td className="px-4 py-2.5">
                   <Link href={`/admin/users/${u.id}`} className="font-medium hover:underline">
-                    {u.email}
+                    {u.name ?? u.email}
                   </Link>
+                  {u.name ? <div className="text-xs text-muted-foreground">{u.email}</div> : null}
+                  {u.storeUrl ? (
+                    <div className="text-xs text-muted-foreground">
+                      {u.storeUrl.replace(/^https?:\/\//, '')}
+                    </div>
+                  ) : null}
                   {u.role === 'admin' ? (
                     <span className="ml-2 rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">
                       admin

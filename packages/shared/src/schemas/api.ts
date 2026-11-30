@@ -73,11 +73,35 @@ export const PasswordLoginInputSchema = z.object({
   next: z.string().max(500).refine(isSafeRedirectPath).optional(),
 });
 
-export const SignupInputSchema = z.object({
+/** Customer profile collected at sign-up (also stored as Supabase user metadata). */
+export const PhoneSchema = z
+  .string()
+  .trim()
+  .min(7, 'Enter a valid phone number')
+  .max(24, 'Phone number is too long')
+  .regex(/^\+?[0-9][0-9 ()./-]{5,22}$/, 'Use digits, spaces and an optional leading +');
+
+export const ProfileSchema = z.object({
+  firstName: z.string().trim().min(1, 'Enter your first name').max(60),
+  lastName: z.string().trim().min(1, 'Enter your last name').max(60),
+  phone: PhoneSchema,
+  storeUrl: z
+    .string()
+    .trim()
+    .min(4, 'Enter your store URL')
+    .max(300)
+    .regex(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i, 'Enter a valid store URL'),
+});
+export type Profile = z.infer<typeof ProfileSchema>;
+
+export const SignupInputSchema = ProfileSchema.extend({
   email: z.email().max(254),
   password: PasswordSchema,
   next: z.string().max(500).refine(isSafeRedirectPath).optional(),
 });
+
+/** Profile edits from the account page (same rules as sign-up). */
+export const ProfileUpdateSchema = ProfileSchema;
 
 export const PasswordResetRequestSchema = z.object({ email: z.email().max(254) });
 

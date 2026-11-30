@@ -3,6 +3,7 @@ import { PlanUpdateSchema } from '@storelens/shared';
 import { adminOrNull } from '@/lib/admin-billing';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
+import { paymentsEnabled, syncPlanToStripe } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,17 @@ export function PUT(req: Request, ctx: { params: Promise<{ id: string }> }): Pro
       .plan.update({ where: { id }, data: input })
       .catch(() => null);
     if (!plan) return apiError(404, 'NOT_FOUND', 'Plan not found.');
-    return NextResponse.json({ ok: true, updatedAt: plan.updatedAt.toISOString() });
+    // Publish the (possibly new) prices to Stripe so checkout charges exactly what is shown.
+    let stripe: 'synced' | 'off' | string = 'off';
+    if (paymentsEnabled()) {
+      try {
+        await syncPlanToStripe(plan.id);
+        stripe = 'synced';
+      } catch (e) {
+        console.error('[stripe] plan sync failed', e);
+        stripe = `Saved, but Stripe sync failed: ${(e as Error).message}`;
+      }
+    }
+    return NextResponse.json({ ok: true, updatedAt: plan.updatedAt.toISOString(), stripe });
   });
 }

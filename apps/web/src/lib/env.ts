@@ -25,6 +25,9 @@ const ServerEnvSchema = z.object({
   ADMIN_NOTIFY_EMAIL: z.string().optional(),
   STORAGE_PUBLIC_URL: z.string().optional(),
   SENTRY_DSN: z.string().optional(),
+  /** Stripe (card payments). Unset = plans are requested and activated by an admin instead. */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof ServerEnvSchema>;

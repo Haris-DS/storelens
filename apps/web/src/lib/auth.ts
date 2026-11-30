@@ -27,21 +27,36 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
-  return syncUser(
-    user.id,
-    user.email,
-    (user.user_metadata as { full_name?: string; name?: string } | null)?.full_name ?? null,
-  );
+  return syncUser(user.id, user.email, user.user_metadata);
 });
 
-export async function syncUser(
-  id: string,
-  email: string,
-  name: string | null,
-): Promise<CurrentUser> {
+/** Profile fields saved in Supabase user metadata at sign-up. */
+export function profileFromMetadata(meta: unknown): {
+  name: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  storeUrl: string | null;
+} {
+  const m = (meta && typeof meta === 'object' ? meta : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null);
+  const firstName = str(m.first_name);
+  const lastName = str(m.last_name);
+  return {
+    name:
+      str(m.full_name) ?? str(m.name) ?? ([firstName, lastName].filter(Boolean).join(' ') || null),
+    firstName,
+    lastName,
+    phone: str(m.phone),
+    storeUrl: str(m.store_url),
+  };
+}
+
+export async function syncUser(id: string, email: string, meta: unknown): Promise<CurrentUser> {
   const prisma = db();
   const lower = email.toLowerCase();
   const shouldBeAdmin = adminEmails().has(lower);
+  const profile = profileFromMetadata(meta);
   const existing = await prisma.user.findUnique({ where: { id } });
   const user =
     existing ??
@@ -49,23 +64,36 @@ export async function syncUser(
       data: {
         id,
         email: lower,
-        name,
+        ...profile,
         role: shouldBeAdmin ? 'admin' : 'user',
         ownedOrganizations: {
-          create: { name: name ? `${name}’s workspace` : 'Personal workspace' },
+          create: {
+            name: profile.name ? `${profile.name}’s workspace` : 'Personal workspace',
+          },
         },
       },
     }));
   // New customer accounts start the configured trial (admins need no plan).
   if (!existing && !shouldBeAdmin) await startSignupTrial(id).catch(() => undefined);
-  if (existing && shouldBeAdmin && existing.role !== 'admin') {
-    await prisma.user.update({ where: { id }, data: { role: 'admin' } });
-    return { id, email: lower, role: 'admin', status: existing.status };
+
+  // Keep the mirror current: role bootstrap, email changes, and profile fields that were
+  // missing (e.g. accounts created before sign-up collected them).
+  const patch: Record<string, string> = {};
+  if (existing) {
+    if (shouldBeAdmin && existing.role !== 'admin') patch.role = 'admin';
+    if (existing.email !== lower) patch.email = lower;
+    for (const k of ['name', 'firstName', 'lastName', 'phone', 'storeUrl'] as const) {
+      const v = profile[k];
+      if (v && !existing[k]) patch[k] = v;
+    }
+    if (Object.keys(patch).length) await prisma.user.update({ where: { id }, data: patch });
   }
-  if (existing && existing.email !== lower) {
-    await prisma.user.update({ where: { id }, data: { email: lower } });
-  }
-  return { id: user.id, email: lower, role: user.role, status: user.status };
+  return {
+    id: user.id,
+    email: lower,
+    role: (patch.role as UserRole | undefined) ?? user.role,
+    status: user.status,
+  };
 }
 
 export async function requireUser(): Promise<CurrentUser> {

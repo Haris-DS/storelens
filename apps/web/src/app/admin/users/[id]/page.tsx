@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { UserEditor } from '@/components/admin/forms';
 import { requireAdmin } from '@/lib/admin';
+import { formatPrice } from '@/lib/billing';
 import { db } from '@/lib/db';
 
 export const metadata = { title: 'Admin · User' };
@@ -27,6 +28,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
             store: { select: { domain: true } },
           },
         },
+        payments: { orderBy: { createdAt: 'desc' }, take: 10 },
         planRequests: {
           orderBy: { createdAt: 'desc' },
           take: 5,
@@ -44,7 +46,40 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
         ← All users
       </Link>
       <div>
-        <h2 className="text-xl font-semibold">{user.email}</h2>
+        <h2 className="text-xl font-semibold">
+          {[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.email}
+        </h2>
+        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <div>
+            <dt className="inline text-muted-foreground">Email: </dt>
+            <dd className="inline">{user.email}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted-foreground">Phone: </dt>
+            <dd className="inline">{user.phone ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted-foreground">Store: </dt>
+            <dd className="inline">
+              {user.storeUrl ? (
+                <a
+                  href={user.storeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  {user.storeUrl.replace(/^https?:\/\//, '')}
+                </a>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="inline text-muted-foreground">Stripe: </dt>
+            <dd className="inline">{user.stripeCustomerId ?? 'no card on file'}</dd>
+          </div>
+        </dl>
         <p className="text-sm text-muted-foreground">
           {user.role} · joined{' '}
           {user.createdAt.toLocaleDateString('en-US', {
@@ -92,6 +127,24 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
               ))}
               {user.audits.length === 0 ? (
                 <li className="text-muted-foreground">No audits yet.</li>
+              ) : null}
+            </ul>
+          </section>
+          <section className="rounded-2xl border border-border bg-card p-5">
+            <h3 className="mb-3 text-sm font-semibold">Payments</h3>
+            <ul className="space-y-1.5 text-sm">
+              {user.payments.map((p) => (
+                <li key={p.id} className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    {p.createdAt.toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatPrice(p.amountCents, p.currency)} · {p.status}
+                  </span>
+                </li>
+              ))}
+              {user.payments.length === 0 ? (
+                <li className="text-muted-foreground">No payments.</li>
               ) : null}
             </ul>
           </section>

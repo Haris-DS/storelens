@@ -82,7 +82,7 @@ export function TrustSection() {
                 className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/20 opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
                 aria-hidden
               />
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary)_55%,var(--gold))] text-white shadow-[0_10px_30px_-10px_var(--beam)]">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[0_10px_30px_-10px_var(--beam)]">
                 <Icon className="h-5 w-5" aria-hidden />
               </span>
               <h3 className="font-heading mt-5 text-2xl leading-none">{title}</h3>
