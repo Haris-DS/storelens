@@ -31,10 +31,14 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (code) {
     const res = await supabase.auth.exchangeCodeForSession(code);
     error = res.error?.message ?? null;
-  } else if (tokenHash && (type === 'magiclink' || type === 'email' || type === 'signup')) {
+  } else if (
+    tokenHash &&
+    (type === 'magiclink' || type === 'email' || type === 'signup' || type === 'recovery')
+  ) {
+    // `recovery` = password-reset link: signs the user in, then `next` is /account/password.
     const res = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
-      type: type === 'signup' ? 'signup' : 'email',
+      type: type === 'signup' ? 'signup' : type === 'recovery' ? 'recovery' : 'email',
     });
     error = res.error?.message ?? null;
   } else {

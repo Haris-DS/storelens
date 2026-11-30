@@ -71,7 +71,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
           {copied ? 'Link copied' : 'Copy share link'}
         </Button>
       ) : null}
-      {unlocked && token ? (
+      {unlocked && token && data.features.pdfExport ? (
         // Instant PDF: opens the print layout and the browser's "Save as PDF" dialog. Works
         // even when the background worker (which renders hosted PDFs) is offline.
         <a

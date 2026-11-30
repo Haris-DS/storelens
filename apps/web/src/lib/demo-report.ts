@@ -14,6 +14,7 @@ import {
 } from '@storelens/shared';
 import type { CaptureInsights } from './audience';
 import {
+  ALL_FEATURES,
   buildReportData,
   type AuditRowLike,
   type FindingRowLike,
@@ -242,7 +243,8 @@ export function loadDemoReport(now: Date = new Date()): {
     },
     findings: rows,
   };
-  const data = buildReportData(row, 'share');
+  // The demo shows every feature (it is a showcase, not a plan).
+  const data = buildReportData(row, 'share', { features: ALL_FEATURES });
   // The demo has no share link or PDF of its own.
   return {
     data: { ...data, audit: { ...data.audit, shareToken: null, pdfUrl: null } },

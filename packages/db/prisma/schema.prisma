@@ -21,6 +21,34 @@ enum UserRole {
   admin
 }
 
+/// Account state managed by admins. Suspended accounts cannot run audits or use the app.
+enum UserStatus {
+  active
+  suspended
+}
+
+/// Subscription lifecycle. `trialing`/`active` grant the plan's entitlements; payment-related
+/// states are set by the (future) Stripe webhook or by an admin — never simulated.
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  expired
+}
+
+enum BillingInterval {
+  month
+  year
+}
+
+enum PlanRequestStatus {
+  pending
+  approved
+  rejected
+  canceled
+}
+
 enum Platform {
   shopify
   woocommerce
@@ -172,13 +200,16 @@ enum StoreVertical {
 /// Mirrors a Supabase Auth user. `id` is the Supabase user id (uuid). Rows are upserted
 /// lazily on the first authenticated request (ADR-001).
 model User {
-  id        String   @id
-  email     String   @unique
+  id        String     @id
+  email     String     @unique
   name      String?
-  role      UserRole @default(user)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  role      UserRole   @default(user)
+  status    UserStatus @default(active)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 
+  subscription       Subscription?
+  planRequests       PlanRequest[]
   ownedOrganizations Organization[]    @relation("OrganizationOwner")
   audits             Audit[]
   findingProgress    FindingProgress[]
@@ -208,24 +239,24 @@ model Organization {
 // ---------------------------------------------------------------------------
 
 model Store {
-  id                String   @id @default(cuid())
+  id                String         @id @default(cuid())
   /// Null for stores only audited anonymously; set when an audit is claimed.
   orgId             String?
   /// Canonical origin, e.g. https://www.example.com
   url               String
   /// Store identity: lowercase hostname without leading "www." (unique).
-  domain            String   @unique
-  platform          Platform @default(unknown)
+  domain            String         @unique
+  platform          Platform       @default(unknown)
   shopifyShopDomain String?
   themeName         String?
   /// DetectedApp[] (see @storelens/shared PlatformInfo)
-  detectedApps      Json     @default("[]")
+  detectedApps      Json           @default("[]")
   currency          String?
   /// Phase 2 (A5): detected from the catalogue; `verticalSignal` records why.
   vertical          StoreVertical?
   verticalSignal    Json?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   org         Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
   audits      Audit[]
@@ -255,18 +286,18 @@ model StoreMetrics {
 }
 
 model Audit {
-  id      String      @id @default(cuid())
-  storeId String
+  id            String      @id @default(cuid())
+  storeId       String
   /// User who claimed the audit through the email gate (or created it while logged in).
-  userId  String?
+  userId        String?
   /// Phase 2 (A3): `deep` audits crawl the product catalogue; spawned from a standard audit.
-  kind          AuditKind @default(standard)
+  kind          AuditKind   @default(standard)
   parentAuditId String?
-  status  AuditStatus @default(queued)
+  status        AuditStatus @default(queued)
   /// 0–100
-  progress Int        @default(0)
+  progress      Int         @default(0)
   /// AuditStep[] — live pipeline progress for the UI.
-  steps    Json       @default("[]")
+  steps         Json        @default("[]")
 
   errorCode    String?
   errorMessage String?
@@ -310,10 +341,10 @@ model Audit {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  parent      Audit?       @relation("AuditParent", fields: [parentAuditId], references: [id], onDelete: SetNull)
-  children    Audit[]      @relation("AuditParent")
+  store       Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user        User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent      Audit?            @relation("AuditParent", fields: [parentAuditId], references: [id], onDelete: SetNull)
+  children    Audit[]           @relation("AuditParent")
   pages       AuditPage[]
   findings    Finding[]
   insights    Insight[]
@@ -331,21 +362,21 @@ model Audit {
 }
 
 model AuditPage {
-  id         String   @id @default(cuid())
-  auditId    String
-  pageType   PageType
-  device     Device
-  url        String
-  finalUrl   String?
-  title      String?
-  httpStatus Int?
+  id             String   @id @default(cuid())
+  auditId        String
+  pageType       PageType
+  device         Device
+  url            String
+  finalUrl       String?
+  title          String?
+  httpStatus     Int?
   /// { fullPage: StoredImage | null, aboveFold: StoredImage | null }
   screenshotUrls Json
   /// Storage key of the full PageCapture JSON (DOM snapshot etc.), kept out of the row.
-  captureKey String?
+  captureKey     String?
   /// { loadTimeMs, requestCount, transferBytes, thirdPartyScriptCount, consoleErrorCount, ... }
-  metrics    Json
-  createdAt  DateTime @default(now())
+  metrics        Json
+  createdAt      DateTime @default(now())
 
   audit    Audit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
   insights Insight[]
@@ -391,31 +422,31 @@ model CheckDefinition {
 }
 
 model Finding {
-  id           String        @id @default(cuid())
-  auditId      String
-  checkId      String
-  checkVersion Int
-  category     CheckCategory
-  pageType     PageType
-  device       Device?
-  status       FindingStatus
-  impact       Int
-  effort       Int
-  confidence   Float
-  priorityScore Float
-  title        String
-  summary      String?
-  whyItMatters String
+  id                     String        @id @default(cuid())
+  auditId                String
+  checkId                String
+  checkVersion           Int
+  category               CheckCategory
+  pageType               PageType
+  device                 Device?
+  status                 FindingStatus
+  impact                 Int
+  effort                 Int
+  confidence             Float
+  priorityScore          Float
+  title                  String
+  summary                String?
+  whyItMatters           String
   /// Evidence[] — never empty unless status = not_detectable.
-  evidence     Json
+  evidence               Json
   /// Rendered FixGuide (templates already substituted).
-  fixGuide     Json
-  personalizedTitle String?
-  personalizedWhy   String?
+  fixGuide               Json
+  personalizedTitle      String?
+  personalizedWhy        String?
   /// Phase 2 (B1): RevenueEstimate JSON (see @storelens/shared), computed from StoreMetrics.
   estimatedRevenueImpact Json?
-  isAov        Boolean       @default(false)
-  createdAt    DateTime      @default(now())
+  isAov                  Boolean       @default(false)
+  createdAt              DateTime      @default(now())
 
   audit    Audit             @relation(fields: [auditId], references: [id], onDelete: Cascade)
   check    CheckDefinition   @relation(fields: [checkId], references: [id])
@@ -468,20 +499,20 @@ model Insight {
 /// Split-test plan (B2). `plan` is an ExperimentPlan (zod). Results arrive with the
 /// split-testing engine in Release 3.0.
 model Experiment {
-  id           String           @id @default(cuid())
-  storeId      String
-  auditId      String?
-  userId       String?
-  title        String
-  status       ExperimentStatus @default(idea)
+  id            String           @id @default(cuid())
+  storeId       String
+  auditId       String?
+  userId        String?
+  title         String
+  status        ExperimentStatus @default(idea)
   primaryMetric ExperimentMetric
   /// ICE score = impact × confidence × ease (1–1000), denormalised for sorting.
-  iceScore     Int
-  plan         Json
-  externalTool String?
-  notes        String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  iceScore      Int
+  plan          Json
+  externalTool  String?
+  notes         String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   store Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
   audit Audit? @relation(fields: [auditId], references: [id], onDelete: SetNull)
@@ -603,4 +634,89 @@ model LlmCache {
   createdAt     DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Plans & subscriptions (commercial layer). Prices, limits and features are data, edited in
+// the admin dashboard — never hard-coded. Payment integration (Stripe) is prepared via the
+// stripe* columns but not active: no payment is simulated.
+// ---------------------------------------------------------------------------
+
+model Plan {
+  /// Stable key: basic | premium | ultra
+  id                   String   @id
+  name                 String
+  tagline              String
+  description          String
+  sortOrder            Int      @default(0)
+  /// Minor units (cents). Null = price not set yet (shown as "Pricing coming soon").
+  priceMonthlyCents    Int?
+  priceYearlyCents     Int?
+  currency             String   @default("USD")
+  /// PlanLimits from @storelens/shared (auditsPerMonth, storesPerMonth, historyDays; null = unlimited)
+  limits               Json
+  /// PlanFeatures from @storelens/shared (feature switches enforced in the app)
+  features             Json
+  /// Marketing bullet points shown on the pricing card (string[]).
+  highlights           Json     @default("[]")
+  highlighted          Boolean  @default(false)
+  active               Boolean  @default(true)
+  stripePriceMonthlyId String?
+  stripePriceYearlyId  String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  subscriptions Subscription[]
+  requests      PlanRequest[]
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  planId               String
+  status               SubscriptionStatus
+  interval             BillingInterval    @default(month)
+  trialEndsAt          DateTime?
+  currentPeriodStart   DateTime           @default(now())
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?            @unique
+  /// Last admin who changed it manually (audit trail).
+  updatedByAdminId     String?
+  notes                String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([planId, status])
+}
+
+/// A customer's request to change plan. Before payments exist, an admin approves it; with
+/// Stripe, checkout completion will approve it.
+model PlanRequest {
+  id          String            @id @default(cuid())
+  userId      String
+  planId      String
+  interval    BillingInterval   @default(month)
+  status      PlanRequestStatus @default(pending)
+  message     String?
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+/// Platform-wide settings editable by admins (trial length, signup plan, free tier limits).
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }

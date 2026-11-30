@@ -3,7 +3,10 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Badge, Card, CardContent, Container, buttonVariants } from '@storelens/ui';
 import { AuditForm } from '@/components/audit-form';
+import { PlanSummary } from '@/components/account/plan-summary';
+import { loadAccountOverview } from '@/lib/account';
 import { currentUser } from '@/lib/auth';
+import { daysAgo } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { isEnabled } from '@/lib/features';
 
@@ -23,8 +26,14 @@ export default async function DashboardPage() {
   const user = await currentUser();
   if (!user) redirect('/login?next=/dashboard');
 
+  const overview = await loadAccountOverview(user);
+  const historyDays = overview?.ent.limits.historyDays ?? null;
   const audits = await db().audit.findMany({
-    where: { userId: user.id },
+    where: {
+      userId: user.id,
+      // Plan history window (null = unlimited).
+      ...(historyDays != null ? { createdAt: { gte: daysAgo(historyDays) } } : {}),
+    },
     orderBy: { createdAt: 'desc' },
     take: 50,
     include: {
@@ -34,7 +43,7 @@ export default async function DashboardPage() {
   });
 
   return (
-    <Container className="py-10">
+    <Container className="max-w-6xl py-10">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">My audits</h1>
@@ -54,6 +63,21 @@ export default async function DashboardPage() {
           <AuditForm siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} compact />
         </div>
       </div>
+
+      {overview ? (
+        <div className="mt-8">
+          <PlanSummary
+            ent={overview.ent}
+            usage={overview.usage}
+            pendingRequest={overview.pendingRequest}
+          />
+        </div>
+      ) : null}
+      {user.status === 'suspended' ? (
+        <p className="mt-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+          Your account is suspended, so new audits are disabled. Please contact support.
+        </p>
+      ) : null}
 
       <div className="mt-8 space-y-3">
         {audits.length === 0 ? (

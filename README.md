@@ -104,6 +104,24 @@ pnpm --filter @storelens/scripts acceptance stores.txt    # Phase 1 acceptance: 
 pnpm --filter @storelens/checks catalog                   # regenerate docs/checks-catalog.md
 ```
 
+## Accounts, plans and the administrator
+
+- Customers sign up with email + password (or a magic link). New accounts start the trial configured in
+  **Admin → Settings**; after it ends they fall back to the free tier.
+- Plans (Basic / Premium / Ultra), their monthly/yearly prices, limits and features are edited in
+  **Admin → Plans & pricing**. Empty prices show "Pricing coming soon". No payment provider is
+  connected yet: customers _request_ a plan and an administrator approves it in **Admin → Plan
+  requests**. Nothing is charged and no payment is simulated.
+- Create the administrator once per environment. Pass the credentials from your secret manager or
+  shell — never commit them:
+
+```bash
+ADMIN_BOOTSTRAP_EMAIL=… ADMIN_INITIAL_PASSWORD=… pnpm --filter @storelens/scripts create-admin
+```
+
+Add `--reset-password` to overwrite an existing password. Also put the email in `ADMIN_EMAILS` for
+the web deployment. Supabase Auth hashes the password; StoreLens never stores it.
+
 ## Services and environment variables
 
 Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.
@@ -115,7 +133,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 | Anthropic Claude                              | LLM checks + fix-guide personalization                  | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL`, `LLM_PROVIDER`, `LLM_MAX_COST_CENTS_PER_AUDIT`                                                    |
 | Google PageSpeed Insights                     | Lighthouse + CrUX performance data                      | `PAGESPEED_API_KEY`                                                                                                                                               |
 | S3-compatible storage (Supabase Storage / R2) | screenshots, evidence crops, PDFs                       | `STORAGE_DRIVER`, `STORAGE_BUCKET_URL`, `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL`, `STORAGE_LOCAL_DIR` |
-| Supabase Auth                                 | magic link + Google sign-in                             | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS`                                           |
+| Supabase Auth                                 | email/password, magic link, password reset              | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_EMAILS`                                           |
 | Resend                                        | report-ready and lead emails                            | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                                                              |
 | Cloudflare Turnstile                          | bot protection on the audit form                        | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                                                          |
 | Sentry                                        | error monitoring                                        | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                       |

@@ -7,6 +7,7 @@
   "scripts": {
     "seed": "tsx seed/index.ts",
     "run-audit": "tsx run-audit.ts",
+    "create-admin": "tsx create-admin.ts",
     "acceptance": "tsx acceptance.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

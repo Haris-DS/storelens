@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManageAudit } from '@/lib/access';
+import { featuresForOwner } from '@/lib/billing';
 import { db } from '@/lib/db';
 import { enqueuePdf } from '@/lib/queue';
 import { apiError, handle } from '@/lib/request';
@@ -18,9 +19,12 @@ export function POST(_req: Request, ctx: { params: Promise<{ id: string }> }): P
     const prisma = db();
     const audit = await prisma.audit.findUnique({
       where: { id },
-      select: { status: true, pdfStatus: true, pdfUrl: true },
+      select: { status: true, pdfStatus: true, pdfUrl: true, userId: true },
     });
     if (!audit) return apiError(404, 'NOT_FOUND', 'Audit not found.');
+    // PDF export is a plan feature of the audit owner (admins always allowed).
+    if (access.role !== 'admin' && !(await featuresForOwner(audit.userId)).pdfExport)
+      return apiError(402, 'PLAN_FEATURE', 'PDF export is included in Premium and Ultra plans.');
     if (audit.status !== 'done')
       return apiError(409, 'NOT_READY', 'The audit has not finished yet.');
     if (audit.pdfStatus === 'ready' && audit.pdfUrl)

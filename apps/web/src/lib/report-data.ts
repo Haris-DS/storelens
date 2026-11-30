@@ -14,6 +14,7 @@ import {
   type CheckCategory,
   type FindingView,
   type MetricsSource,
+  type PlanFeatures,
   type Platform,
   type RevenueEstimate,
 } from '@storelens/shared';
@@ -59,6 +60,8 @@ export interface ReportData {
   metrics: StoreMetricsView | null;
   /** Phase 2 (B1): revenue summary; null until metrics exist. */
   revenue: RevenueSummary | null;
+  /** Plan features of the audit owner (what this report may show). */
+  features: PlanFeatures;
 }
 
 export interface StoreMetricsView {
@@ -218,7 +221,22 @@ export interface BuildReportOptions {
    * are shared by domain, so anyone can audit any store. Resolved by `isStoreOwner` (access.ts).
    */
   storeOwner?: boolean;
+  /** Plan features of the audit's owner; defaults to the free set. */
+  features?: PlanFeatures;
 }
+
+export const FREE_FEATURES: PlanFeatures = {
+  pdfExport: false,
+  demographics: false,
+  markets: false,
+  revenueEstimates: false,
+};
+export const ALL_FEATURES: PlanFeatures = {
+  pdfExport: true,
+  demographics: true,
+  markets: true,
+  revenueEstimates: true,
+};
 
 export function buildReportData(
   audit: AuditRowLike,
@@ -279,5 +297,6 @@ export function buildReportData(
     hiddenCount: gated ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
     revenue: summarizeRevenue(findings, metrics),
+    features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
   };
 }

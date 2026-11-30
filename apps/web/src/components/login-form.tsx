@@ -1,118 +1,265 @@
 'use client';
 
-import { Mail } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, Mail } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { Button, Input } from '@storelens/ui';
+import { cn } from '@storelens/ui';
 
 const ERRORS: Record<string, string> = {
-  link_invalid: 'That sign-in link is invalid or has expired. Request a new one below.',
+  link_invalid: 'That link is invalid or has expired. Request a new one below.',
   not_configured: 'Sign-in is not configured on this deployment yet.',
   oauth_failed: 'Google sign-in failed. Please try again or use email.',
 };
 
+type Mode = 'signin' | 'signup' | 'forgot' | 'link';
+
+const INPUT =
+  'h-11 w-full rounded-xl border border-input bg-card px-3.5 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/60';
+
+async function post(
+  url: string,
+  body: unknown,
+): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { ok: res.ok, data };
+}
+
+function errorMessage(data: Record<string, unknown>, fallback: string): string {
+  const e = data.error as
+    { message?: string; details?: { fieldErrors?: Record<string, string[]> } } | undefined;
+  const field = e?.details?.fieldErrors
+    ? Object.values(e.details.fieldErrors).flat()[0]
+    : undefined;
+  return field ?? e?.message ?? fallback;
+}
+
+/**
+ * Sign in with email + password (default), create an account, reset a forgotten password, or
+ * use a one-time email link. Passwords are handled by Supabase Auth (hashed there, never here).
+ */
 export function LoginForm({
   next,
   configured,
   initialError,
+  initialMode = 'signin',
 }: {
   next: string;
   configured: boolean;
   initialError: string | null;
+  initialMode?: Mode;
 }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
-  const [message, setMessage] = useState<string | null>(
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
     initialError ? (ERRORS[initialError] ?? 'Something went wrong.') : null,
   );
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setState('sending');
-    setMessage(null);
-    const res = await fetch('/api/auth/magic-link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, next }),
-    });
-    if (res.ok) setState('sent');
-    else {
-      const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      setMessage(data.error?.message ?? 'Could not send the link.');
-      setState('error');
-    }
-  }
-
   if (!configured)
     return (
-      <p className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
+      <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
         {ERRORS['not_configured']}
       </p>
     );
 
-  if (state === 'sent') {
-    return (
-      <div className="flex items-start gap-3 rounded-lg border border-success/40 bg-success/10 p-4 text-sm">
-        <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <p>
-          Check <strong>{email}</strong> for your sign-in link. It may take a minute.
-        </p>
-      </div>
-    );
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (mode === 'signin') {
+        const r = await post('/api/auth/password', { email, password, next });
+        if (!r.ok) return setError(errorMessage(r.data, 'Could not sign in.'));
+        router.replace(typeof r.data.next === 'string' ? r.data.next : next);
+        router.refresh();
+        return;
+      }
+      if (mode === 'signup') {
+        const r = await post('/api/auth/signup', { email, password, next });
+        if (!r.ok) return setError(errorMessage(r.data, 'Could not create the account.'));
+        return setDone(`Check ${email} to confirm your account, then sign in.`);
+      }
+      if (mode === 'forgot') {
+        const r = await post('/api/auth/reset', { email });
+        if (!r.ok) return setError(errorMessage(r.data, 'Could not send the reset email.'));
+        return setDone(`If an account exists for ${email}, a reset link is on its way.`);
+      }
+      const r = await post('/api/auth/magic-link', { email, next });
+      if (!r.ok) return setError(errorMessage(r.data, 'Could not send the link.'));
+      setDone(`Check ${email} for your sign-in link. It may take a minute.`);
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return (
-    <div className="space-y-4">
-      <form onSubmit={submit} className="space-y-2">
-        <label htmlFor="login-email" className="text-sm font-medium">
-          Email address
-        </label>
-        <Input
-          id="login-email"
-          type="email"
-          required
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@yourstore.com"
-          disabled={state === 'sending'}
-        />
-        <Button type="submit" className="w-full" disabled={state === 'sending' || !email}>
-          {state === 'sending' ? 'Sending…' : 'Email me a sign-in link'}
-        </Button>
-      </form>
-      <div className="relative text-center text-xs text-muted-foreground">
-        <span className="bg-background px-2">or</span>
-        <div className="absolute inset-x-0 top-1/2 -z-10 border-t border-border" />
+  if (done)
+    return (
+      <div className="flex items-start gap-3 rounded-xl border border-success/40 bg-success/10 p-4 text-sm">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+        <div>
+          <p>{done}</p>
+          <button
+            type="button"
+            className="mt-2 text-primary underline-offset-2 hover:underline"
+            onClick={() => {
+              setDone(null);
+              setMode('signin');
+            }}
+          >
+            Back to sign in
+          </button>
+        </div>
       </div>
-      <a
-        href={`/auth/google?next=${encodeURIComponent(next)}`}
-        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-muted"
-      >
-        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-          <path
-            fill="#EA4335"
-            d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.3l7.8 6C12.3 13.5 17.7 9.5 24 9.5z"
-          />
-          <path
-            fill="#4285F4"
-            d="M46.5 24.5c0-1.6-.1-2.8-.4-4H24v7.6h12.8c-.3 2.1-1.7 5.3-4.8 7.4l7.4 5.7c4.4-4.1 7.1-10 7.1-16.7z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.8-6z"
-          />
-          <path
-            fill="#34A853"
-            d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2 1.4-4.7 2.4-8.5 2.4-6.3 0-11.7-4-13.6-9.8l-7.8 6C6.5 42.6 14.6 48 24 48z"
-          />
-        </svg>
-        Continue with Google
-      </a>
-      {message ? (
-        <p role="alert" className="text-sm text-destructive">
-          {message}
-        </p>
+    );
+
+  const showPassword = mode === 'signin' || mode === 'signup';
+  const cta = {
+    signin: 'Sign in',
+    signup: 'Create account',
+    forgot: 'Send reset link',
+    link: 'Email me a sign-in link',
+  }[mode];
+
+  return (
+    <div className="space-y-5">
+      {mode === 'signin' || mode === 'signup' ? (
+        <div
+          role="tablist"
+          aria-label="Account"
+          className="grid grid-cols-2 rounded-xl bg-muted p-1 text-sm"
+        >
+          {(['signin', 'signup'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+              className={cn(
+                'rounded-lg py-2 transition-colors',
+                mode === m ? 'bg-card font-medium shadow-sm' : 'text-muted-foreground',
+              )}
+            >
+              {m === 'signin' ? 'Sign in' : 'Create account'}
+            </button>
+          ))}
+        </div>
       ) : null}
+
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <div>
+          <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium">
+            Email
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@yourstore.com"
+            disabled={busy}
+            className={INPUT}
+          />
+        </div>
+        {showPassword ? (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="login-password" className="text-sm font-medium">
+                Password
+              </label>
+              {mode === 'signin' ? (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setMode('forgot');
+                    setError(null);
+                  }}
+                >
+                  Forgot password?
+                </button>
+              ) : null}
+            </div>
+            <input
+              id="login-password"
+              type="password"
+              required
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+              className={INPUT}
+              aria-describedby={mode === 'signup' ? 'password-help' : undefined}
+            />
+            {mode === 'signup' ? (
+              <p id="password-help" className="mt-1.5 text-xs text-muted-foreground">
+                At least 10 characters, with letters and a number.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          disabled={busy || !email || (showPassword && !password)}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+        >
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : mode === 'link' ? (
+            <Mail className="h-4 w-4" aria-hidden />
+          ) : (
+            <KeyRound className="h-4 w-4" aria-hidden />
+          )}
+          {cta}
+        </button>
+      </form>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        {mode !== 'link' ? (
+          <button
+            type="button"
+            className="hover:text-foreground"
+            onClick={() => {
+              setMode('link');
+              setError(null);
+            }}
+          >
+            Use a one-time email link instead
+          </button>
+        ) : null}
+        {mode === 'link' || mode === 'forgot' ? (
+          <button
+            type="button"
+            className="hover:text-foreground"
+            onClick={() => {
+              setMode('signin');
+              setError(null);
+            }}
+          >
+            Sign in with a password
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

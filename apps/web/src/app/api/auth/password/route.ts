@@ -1,0 +1,48 @@
+import { NextResponse } from 'next/server';
+import { PasswordLoginInputSchema } from '@storelens/shared';
+import { syncUser } from '@/lib/auth';
+import { claimAuditsForUser } from '@/lib/claim-audits';
+import { ApiError, handle, parseBody } from '@/lib/request';
+import { createServerSupabase } from '@/lib/supabase';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * POST /api/auth/password — email + password sign-in (Supabase Auth verifies the bcrypt hash;
+ * we never see or store passwords). Same generic error for unknown email and wrong password.
+ */
+export function POST(req: Request): Promise<Response> {
+  return handle(async () => {
+    const input = await parseBody(req, PasswordLoginInputSchema);
+    const supabase = await createServerSupabase();
+    if (!supabase) throw new ApiError(503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not available yet.');
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: input.email,
+      password: input.password,
+    });
+    if (error || !data.user?.email) {
+      const tooMany = /rate limit|too many/i.test(error?.message ?? '');
+      const unconfirmed = /not confirmed/i.test(error?.message ?? '');
+      throw new ApiError(
+        tooMany ? 429 : 401,
+        tooMany ? 'RATE_LIMITED' : unconfirmed ? 'EMAIL_NOT_CONFIRMED' : 'INVALID_CREDENTIALS',
+        tooMany
+          ? 'Too many attempts. Please wait a minute and try again.'
+          : unconfirmed
+            ? 'Please confirm your email first — check your inbox for the confirmation link.'
+            : 'Incorrect email or password.',
+      );
+    }
+    const synced = await syncUser(
+      data.user.id,
+      data.user.email,
+      (data.user.user_metadata as { full_name?: string } | null)?.full_name ?? null,
+    );
+    await claimAuditsForUser(synced.id);
+    return NextResponse.json({
+      ok: true,
+      next: input.next ?? (synced.role === 'admin' ? '/admin' : '/dashboard'),
+    });
+  });
+}

@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
-import type { UserRole } from '@storelens/shared';
+import type { UserRole, UserStatus } from '@storelens/shared';
+import { startSignupTrial } from './billing';
 import { db } from './db';
 import { adminEmails } from './env';
 import { createServerSupabase } from './supabase';
@@ -10,6 +11,8 @@ export interface CurrentUser {
   id: string;
   email: string;
   role: UserRole;
+  /** Suspended accounts can sign in (to see why) but cannot run audits or manage stores. */
+  status: UserStatus;
 }
 
 /**
@@ -53,14 +56,16 @@ export async function syncUser(
         },
       },
     }));
+  // New customer accounts start the configured trial (admins need no plan).
+  if (!existing && !shouldBeAdmin) await startSignupTrial(id).catch(() => undefined);
   if (existing && shouldBeAdmin && existing.role !== 'admin') {
     await prisma.user.update({ where: { id }, data: { role: 'admin' } });
-    return { id, email: lower, role: 'admin' };
+    return { id, email: lower, role: 'admin', status: existing.status };
   }
   if (existing && existing.email !== lower) {
     await prisma.user.update({ where: { id }, data: { email: lower } });
   }
-  return { id: user.id, email: lower, role: user.role };
+  return { id: user.id, email: lower, role: user.role, status: user.status };
 }
 
 export async function requireUser(): Promise<CurrentUser> {
