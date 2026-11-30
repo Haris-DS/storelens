@@ -36,7 +36,13 @@ export function apiError(
   message: string,
   details?: unknown,
 ): NextResponse {
-  return NextResponse.json({ error: { code, message, details } }, { status });
+  const headers = new Headers();
+  // Rate-limited responses advertise when to retry (RFC 9110 §10.2.3).
+  const retryAfter = (details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+  if (status === 429 && typeof retryAfter === 'number' && retryAfter > 0) {
+    headers.set('Retry-After', String(Math.ceil(retryAfter)));
+  }
+  return NextResponse.json({ error: { code, message, details } }, { status, headers });
 }
 
 /** Parse a JSON body against a zod schema; throws ApiError(400) on failure. */

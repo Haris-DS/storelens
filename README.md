@@ -8,7 +8,8 @@ Phase 1 (URL audit + report) — implementation complete and deployed on the fre
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (source of truth)
 - [`docs/plans/phase-1.md`](docs/plans/phase-1.md) — Phase 1 implementation plan
-- [`docs/plans/phase-2.md`](docs/plans/phase-2.md) — Phase 2+ roadmap (advanced CRO features) and Release 2.0 implementation plan — proposed, awaiting approval
+- [`docs/plans/phase-2.md`](docs/plans/phase-2.md) — Phase 2 roadmap (revenue estimator shipped; remaining items folded into the Growth Suite plan)
+- [`docs/plans/growth-suite.md`](docs/plans/growth-suite.md) — Growth Suite: discovery, gap analysis and phased proposal (data connections, analytics & demographics dashboards, 70+ checks, recommendations engine, A/B analyzer, mobile audit, report UX)
 - [`docs/adr/`](docs/adr/README.md) — architecture decisions
 - [`docs/checks-catalog.md`](docs/checks-catalog.md) — generated catalog of all checks and fix guides
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deployment guide (Vercel + Railway + Supabase)
@@ -75,7 +76,9 @@ pnpm --filter @storelens/web build        # production build (needs DATABASE_URL
 pnpm --filter @storelens/web e2e          # Playwright E2E against a running stack — see apps/web/e2e/README.md
 ```
 
-Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses to start audits without it. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
+Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it **and refuses Cloudflare's test keys** (`1x…AA`, `2x…AB`, `3x…FF`), which provide no protection. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
+
+Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt). Limited responses are `429` with a `Retry-After` header.
 
 Worker (`apps/worker`):
 
