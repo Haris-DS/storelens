@@ -31,7 +31,8 @@ export interface ReportData {
     finishedAt: Date | null;
     overallScore: number | null;
     isLimited: boolean;
-    shareToken: string;
+    /** Null for gated viewers: the share link opens the full report, so it must not leak. */
+    shareToken: string | null;
     pdfStatus: string | null;
     pdfUrl: string | null;
     userId: string | null;
@@ -198,14 +199,24 @@ function summarizeRevenue(
 }
 
 /** Pure assembly of the report payload, including gating for anonymous creators. */
+export interface BuildReportOptions {
+  /**
+   * Whether this viewer owns the *store's* business data. Owning an audit is not enough: stores
+   * are shared by domain, so anyone can audit any store. Resolved by `isStoreOwner` (access.ts).
+   */
+  storeOwner?: boolean;
+}
+
 export function buildReportData(
   audit: AuditRowLike,
   viewer: Exclude<ViewerRole, 'none'>,
+  options: BuildReportOptions = {},
 ): ReportData {
   // Store metrics (sessions, conversion rate, AOV) are business data the merchant entered:
-  // only the owner and admins see them and the estimates derived from them. Share links and
-  // the PDF render without revenue numbers until an explicit opt-in exists (phase-2.md §6.4).
-  const metrics = viewer === 'owner' || viewer === 'admin' ? (audit.store.metrics ?? null) : null;
+  // only the store's owner and admins see them and the estimates derived from them. Share
+  // links and the PDF render without revenue numbers until an explicit opt-in exists.
+  const metricsVisible = viewer === 'admin' || (viewer === 'owner' && options.storeOwner === true);
+  const metrics = metricsVisible ? (audit.store.metrics ?? null) : null;
   const findings = audit.findings
     .map((row) => toFindingView(row, metrics))
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
@@ -231,9 +242,10 @@ export function buildReportData(
       finishedAt: audit.finishedAt,
       overallScore: audit.overallScore,
       isLimited: audit.isLimited,
-      shareToken: audit.shareToken,
+      // Gated (anonymous, email not given) viewers must not receive links to the full report.
+      shareToken: gated ? null : audit.shareToken,
       pdfStatus: audit.pdfStatus,
-      pdfUrl: audit.pdfUrl,
+      pdfUrl: gated ? null : audit.pdfUrl,
       userId: audit.userId,
     },
     store: {

@@ -1,3 +1,4 @@
+import { safeRedirectPath } from '@storelens/shared';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Container } from '@storelens/ui';
@@ -15,7 +16,7 @@ export default async function LoginPage({
 }) {
   const { next, error } = await searchParams;
   const user = await currentUser();
-  const safeNext = next && /^\/(?!\/)/.test(next) ? next : '/dashboard';
+  const safeNext = safeRedirectPath(next, '/dashboard');
   if (user) redirect(safeNext);
   return (
     <Container className="py-16">

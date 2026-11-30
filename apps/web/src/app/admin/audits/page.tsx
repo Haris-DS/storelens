@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Badge } from '@storelens/ui';
-import { formatCents, formatDate } from '@/lib/admin';
+import { formatCents, formatDate, requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
 
 export const metadata = { title: 'Admin · Audits' };
@@ -20,6 +20,9 @@ export default async function AdminAuditsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  // Defence in depth: the layout also checks, but layouts are not re-run on every
+  // client navigation / RSC request, so each admin page guards itself.
+  await requireAdmin();
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageParam ?? '1', 10) || 1);
   const prisma = db();

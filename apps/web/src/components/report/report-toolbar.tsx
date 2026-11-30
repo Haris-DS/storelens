@@ -17,14 +17,17 @@ export function ReportToolbar({ data }: { data: ReportData }) {
         : 'idle',
   );
   const [pdfUrl, setPdfUrl] = useState<string | null>(data.audit.pdfUrl);
-  const shareUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/r/${data.audit.shareToken}`
-      : `/r/${data.audit.shareToken}`;
+  const token = data.audit.shareToken;
+  const shareUrl = !token
+    ? null
+    : typeof window !== 'undefined'
+      ? `${window.location.origin}/r/${token}`
+      : `/r/${token}`;
   const unlocked = !data.gated;
   const canManage = data.viewer === 'owner' || data.viewer === 'admin';
 
   async function copy() {
+    if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
@@ -62,7 +65,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
 
   return (
     <div className="mt-5 flex flex-wrap gap-2">
-      {unlocked ? (
+      {unlocked && shareUrl ? (
         <Button variant="outline" size="sm" onClick={copy}>
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? 'Link copied' : 'Copy share link'}

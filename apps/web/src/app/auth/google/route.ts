@@ -1,3 +1,4 @@
+import { isSafeRedirectPath } from '@storelens/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 import { env } from '@/lib/env';
 import { createServerSupabase } from '@/lib/supabase';
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const supabase = await createServerSupabase();
   if (!supabase) return NextResponse.redirect(new URL('/login?error=not_configured', appUrl));
   const callback = new URL('/auth/callback', appUrl);
-  if (next && /^\/(?!\/)/.test(next)) callback.searchParams.set('next', next);
+  if (isSafeRedirectPath(next)) callback.searchParams.set('next', next);
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: callback.toString() },

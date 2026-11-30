@@ -116,7 +116,7 @@ describe('buildReportData', () => {
         finding(4, { status: 'pass', check: { uplift, upliftOverride: null } }),
       ],
     };
-    const data = buildReportData(withMetrics, 'owner');
+    const data = buildReportData(withMetrics, 'owner', { storeOwner: true });
     const byId = Object.fromEntries(data.findings.map((f) => [f.id, f]));
     expect(byId.f1?.revenue).toMatchObject({
       lowMonthly: 4000,
@@ -135,7 +135,9 @@ describe('buildReportData', () => {
     expect(data.metrics?.monthlySessions).toBe(50_000);
 
     // Without metrics nothing is estimated and the summary is absent.
-    const without = buildReportData({ ...withMetrics, store: audit.store }, 'owner');
+    const without = buildReportData({ ...withMetrics, store: audit.store }, 'owner', {
+      storeOwner: true,
+    });
     expect(without.findings.every((f) => f.revenue == null)).toBe(true);
     expect(without.revenue).toBeNull();
     // Anonymous creators and share-link viewers never see metrics or totals (business data).
@@ -144,6 +146,30 @@ describe('buildReportData', () => {
     expect(shared.revenue).toBeNull();
     expect(shared.metrics).toBeNull();
     expect(shared.findings.every((f) => f.revenue == null)).toBe(true);
+    // Owning an audit of the store is not owning the store: someone who audited a competitor
+    // never sees that competitor's metrics (P0 cross-tenant fix). Admins always do.
+    const auditOwnerOnly = buildReportData(withMetrics, 'owner');
+    expect(auditOwnerOnly.metrics).toBeNull();
+    expect(auditOwnerOnly.revenue).toBeNull();
+    expect(buildReportData(withMetrics, 'owner', { storeOwner: false }).metrics).toBeNull();
+    expect(buildReportData(withMetrics, 'admin').metrics?.monthlySessions).toBe(50_000);
+  });
+
+  it('never sends gated viewers a link to the full report', () => {
+    const withPdf: AuditRowLike = {
+      ...audit,
+      shareToken: 'SHARE_SECRET_9f3',
+      pdfStatus: 'ready',
+      pdfUrl: 'https://cdn/x.pdf',
+    };
+    const gated = buildReportData(withPdf, 'creator');
+    expect(gated.gated).toBe(true);
+    expect(gated.audit.shareToken).toBeNull();
+    expect(gated.audit.pdfUrl).toBeNull();
+    expect(JSON.stringify(gated)).not.toContain('SHARE_SECRET_9f3');
+    const owner = buildReportData(withPdf, 'owner');
+    expect(owner.audit.shareToken).toBe('SHARE_SECRET_9f3');
+    expect(owner.audit.pdfUrl).toBe('https://cdn/x.pdf');
   });
 
   it('tolerates malformed JSON columns by falling back safely', () => {

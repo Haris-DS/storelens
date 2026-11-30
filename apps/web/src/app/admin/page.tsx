@@ -1,10 +1,13 @@
 import Link from 'next/link';
 import { Card, CardContent } from '@storelens/ui';
-import { formatCents, loadOverviewStats } from '@/lib/admin';
+import { formatCents, loadOverviewStats, requireAdmin } from '@/lib/admin';
 
 export const metadata = { title: 'Admin' };
 
 export default async function AdminOverviewPage() {
+  // Defence in depth: the layout also checks, but layouts are not re-run on every
+  // client navigation / RSC request, so each admin page guards itself.
+  await requireAdmin();
   const s = await loadOverviewStats();
   const stats = [
     { label: 'Audits (7d)', value: String(s.last7), sub: `${s.total} all time` },

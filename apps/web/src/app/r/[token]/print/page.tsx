@@ -43,7 +43,7 @@ export default async function PrintReportPage({ params }: { params: Promise<{ to
         </div>
         <div className="text-right text-xs text-muted-foreground">
           <div>Shareable link</div>
-          <div className="font-mono">{`${process.env.NEXT_PUBLIC_APP_URL ?? ''}/r/${data.audit.shareToken}`}</div>
+          <div className="font-mono">{`${process.env.NEXT_PUBLIC_APP_URL ?? ''}/r/${data.audit.shareToken ?? token}`}</div>
         </div>
       </div>
       <ReportView data={data} print />

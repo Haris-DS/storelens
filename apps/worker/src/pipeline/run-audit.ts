@@ -91,6 +91,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     log.info('audit already done; skipping');
     return { status: 'done' };
   }
+  // The web app gave up on this audit while it waited in the queue (worker offline) and told
+  // the user to re-run it; crawling now would only spend budget on a result nobody waits for.
+  if (audit.status === 'failed' && audit.errorCode === 'STALLED') {
+    log.info('audit marked stalled before pickup; skipping');
+    return { status: 'failed', errorCode: 'STALLED' };
+  }
 
   const tracker = new StepTracker(auditId, repo, (error) =>
     log.warn({ err: error }, 'progress write failed'),

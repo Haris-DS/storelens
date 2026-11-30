@@ -1,4 +1,5 @@
 import 'server-only';
+import { isStoreOwner } from './access';
 import { currentUser } from './auth';
 import { hasValidClaim } from './claim';
 import { db } from './db';
@@ -46,5 +47,6 @@ export async function loadReport(
   if (!audit) return null;
   const viewer = await resolveViewer(audit, 'shareToken' in params);
   if (viewer === 'none') return null;
-  return buildReportData(audit, viewer);
+  const storeOwner = viewer === 'owner' ? await isStoreOwner(audit.storeId) : false;
+  return buildReportData(audit, viewer, { storeOwner });
 }

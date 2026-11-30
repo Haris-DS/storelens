@@ -7,6 +7,7 @@ import {
   AUDIT_RATE_LIMITS,
   AuditStepsSchema,
   InvalidStoreUrlError,
+  STALE_AUDIT_MS,
   auditRateLimitDecision,
   normalizeStoreUrl,
   type AuditErrorCode,
@@ -14,7 +15,7 @@ import {
 } from '@storelens/shared';
 import { randomToken } from '@storelens/shared/server';
 import { parseJsonColumnOr } from '@storelens/db';
-import { newClaimToken, setClaimCookie } from './claim';
+import { hasValidClaim, newClaimToken, setClaimCookie } from './claim';
 import { db } from './db';
 import { enqueueAudit } from './queue';
 import { ApiError } from './request';
@@ -34,6 +35,54 @@ export interface CreateAuditResult {
   cached: boolean;
 }
 
+const ACTIVE_STATUSES = ['queued', 'crawling', 'analyzing', 'scoring'] as const;
+
+export type CacheReuse = 'reuse' | 'claim' | 'assign' | 'skip';
+
+/**
+ * Whether a cached audit can be handed to this requester. Handing out an audit the requester
+ * cannot open sends them to a report that 404s, so in that case a new audit is created
+ * instead (subject to the normal rate limits).
+ * - reuse: they already have access (their own audit, or this browser holds its claim);
+ * - claim: anonymous requester, audit unowned and unclaimed → give this browser the claim;
+ * - assign: signed-in requester, audit unowned and unclaimed → make it theirs;
+ * - skip: belongs to someone else.
+ */
+export function decideCacheReuse(
+  cached: { userId: string | null; claimTokenHash: string | null },
+  requester: { userId: string | null; holdsClaim: boolean },
+): CacheReuse {
+  if (requester.userId && cached.userId === requester.userId) return 'reuse';
+  if (cached.userId) return 'skip';
+  if (requester.holdsClaim) return 'reuse';
+  if (cached.claimTokenHash) return 'skip';
+  return requester.userId ? 'assign' : 'claim';
+}
+
+async function tryReuseCachedAudit(
+  cached: { id: string; userId: string | null; claimTokenHash: string | null },
+  userId: string | null,
+): Promise<boolean> {
+  const holdsClaim = await hasValidClaim(cached.id, cached.claimTokenHash);
+  const decision = decideCacheReuse(cached, { userId, holdsClaim });
+  if (decision === 'reuse') return true;
+  if (decision === 'skip') return false;
+  // Conditional updates: if another request claimed it in between, fall through to a new audit.
+  const unowned = { id: cached.id, userId: null, claimTokenHash: null };
+  if (decision === 'assign') {
+    const res = await db().audit.updateMany({
+      where: unowned,
+      data: { userId, expiresAt: null },
+    });
+    return res.count === 1;
+  }
+  const claim = newClaimToken();
+  const res = await db().audit.updateMany({ where: unowned, data: { claimTokenHash: claim.hash } });
+  if (res.count !== 1) return false;
+  await setClaimCookie(cached.id, claim.token);
+  return true;
+}
+
 /**
  * Create (or reuse) an audit: normalize the URL, apply the anonymous rate limit (ADR-005),
  * honour the 24h cache (PRD §2.3), persist Store + Audit, set the claim cookie, and enqueue.
@@ -51,29 +100,27 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
 
   await enforceAuditRateLimits(params);
 
-  // 24h cache per store (logged-in users may force a re-run).
+  // 24h cache per store (logged-in users may force a re-run). Only finished audits and audits
+  // still within the stall window are reused: a stuck audit must never be handed out again.
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
+    const now = Date.now();
     const cached = await prisma.audit.findFirst({
       where: {
         store: { domain: normalized.domain },
-        status: { in: ['done', 'queued', 'crawling', 'analyzing', 'scoring'] },
-        createdAt: { gte: new Date(Date.now() - AUDIT_CACHE_TTL_MS) },
+        createdAt: { gte: new Date(now - AUDIT_CACHE_TTL_MS) },
+        OR: [
+          { status: 'done' },
+          {
+            status: { in: [...ACTIVE_STATUSES] },
+            createdAt: { gte: new Date(now - STALE_AUDIT_MS) },
+          },
+        ],
       },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, claimTokenHash: true, status: true },
+      select: { id: true, claimTokenHash: true, userId: true },
     });
-    if (cached) {
-      // Give this browser a claim on the cached audit too (so the email gate works), without
-      // replacing an existing owner's claim.
-      if (!cached.claimTokenHash && !params.userId) {
-        const claim = newClaimToken();
-        await prisma.audit.update({
-          where: { id: cached.id },
-          data: { claimTokenHash: claim.hash },
-        });
-        await setClaimCookie(cached.id, claim.token);
-      }
+    if (cached && (await tryReuseCachedAudit(cached, params.userId))) {
       return { auditId: cached.id, cached: true };
     }
   }
@@ -156,8 +203,26 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
 
 /** Status payload for the live progress screen (ADR-004). */
 export async function getAuditStatus(auditId: string): Promise<AuditStatusView | null> {
-  const audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
+  let audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
   if (!audit) return null;
+  // Lazy stall detection: works even when the worker (which would normally finish or fail the
+  // audit) is offline. The progress screen stops polling and shows the STALLED message.
+  if (
+    (ACTIVE_STATUSES as readonly string[]).includes(audit.status) &&
+    Date.now() - audit.createdAt.getTime() > STALE_AUDIT_MS
+  ) {
+    await db().audit.updateMany({
+      where: { id: auditId, status: { in: [...ACTIVE_STATUSES] } },
+      data: {
+        status: 'failed',
+        errorCode: 'STALLED',
+        errorMessage: AUDIT_ERROR_MESSAGES.STALLED,
+        finishedAt: new Date(),
+      },
+    });
+    audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
+    if (!audit) return null;
+  }
   const code = (audit.errorCode as AuditErrorCode | null) ?? null;
   return {
     id: audit.id,

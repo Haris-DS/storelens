@@ -17,6 +17,8 @@ export interface AuditRecord {
   storeUrl: string;
   storeDomain: string;
   status: AuditStatus;
+  /** Set when the audit already failed (e.g. STALLED, marked by the web app). */
+  errorCode?: string | null;
   userId: string | null;
   notifyEmail: string | null;
   shareToken: string;
@@ -76,6 +78,7 @@ export class PrismaAuditRepository implements AuditRepository {
       storeUrl: audit.store.url,
       storeDomain: audit.store.domain,
       status: audit.status,
+      errorCode: audit.errorCode,
       userId: audit.userId,
       notifyEmail: audit.notifyEmail,
       shareToken: audit.shareToken,
