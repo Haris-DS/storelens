@@ -1,12 +1,13 @@
 import 'server-only';
 import type { Prisma } from '@storelens/db';
 import {
-  ANON_RATE_LIMIT,
   ANON_RETENTION_DAYS,
   AUDIT_CACHE_TTL_MS,
   AUDIT_ERROR_MESSAGES,
+  AUDIT_RATE_LIMITS,
   AuditStepsSchema,
   InvalidStoreUrlError,
+  auditRateLimitDecision,
   normalizeStoreUrl,
   type AuditErrorCode,
   type AuditStatusView,
@@ -22,6 +23,8 @@ export interface CreateAuditParams {
   url: string;
   ipHash: string | null;
   userId: string | null;
+  /** Admins are exempt from the per-account daily limit (never from the burst limit). */
+  isAdmin?: boolean;
   notifyEmail?: string;
   force?: boolean;
 }
@@ -46,21 +49,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
   }
   const prisma = db();
 
-  if (!params.userId) {
-    if (!params.ipHash)
-      throw new ApiError(400, 'NO_CLIENT_IP', 'Could not determine your network address.');
-    const since = new Date(Date.now() - ANON_RATE_LIMIT.windowMs);
-    const recent = await prisma.audit.count({
-      where: { ipHash: params.ipHash, createdAt: { gte: since } },
-    });
-    if (recent >= ANON_RATE_LIMIT.max) {
-      throw new ApiError(
-        429,
-        'RATE_LIMITED',
-        `You can run ${ANON_RATE_LIMIT.max} free audits per day. Sign in to run more.`,
-      );
-    }
-  }
+  await enforceAuditRateLimits(params);
 
   // 24h cache per store (logged-in users may force a re-run).
   const allowForce = Boolean(params.userId && params.force);
@@ -131,6 +120,38 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
   }
 
   return { auditId: audit.id, cached: false };
+}
+
+/**
+ * Rate limits (shared policy in @storelens/shared/rate-limit): per-IP burst for everyone,
+ * 3/day for anonymous IPs, 25/day per account (admins exempt). Counts come from the Audit table
+ * (ADR-005) so no extra infrastructure sits on the hot path.
+ */
+async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> {
+  if (!params.ipHash)
+    throw new ApiError(400, 'NO_CLIENT_IP', 'Could not determine your network address.');
+  const prisma = db();
+  const now = Date.now();
+  const burstSince = new Date(now - AUDIT_RATE_LIMITS.ipBurst.windowMs);
+  const daySince = new Date(now - AUDIT_RATE_LIMITS.dayMs);
+  const [ipBurst, daily] = await Promise.all([
+    prisma.audit.count({ where: { ipHash: params.ipHash, createdAt: { gte: burstSince } } }),
+    params.userId
+      ? prisma.audit.count({ where: { userId: params.userId, createdAt: { gte: daySince } } })
+      : prisma.audit.count({
+          where: { ipHash: params.ipHash, userId: null, createdAt: { gte: daySince } },
+        }),
+  ]);
+  const decision = auditRateLimitDecision(
+    params.userId ? { ipBurst, accountDay: daily } : { ipBurst, anonymousDay: daily },
+    { authenticated: Boolean(params.userId), admin: Boolean(params.isAdmin) },
+  );
+  if (!decision.ok) {
+    throw new ApiError(429, decision.code, decision.message, {
+      limit: decision.limit,
+      retryAfterSeconds: decision.retryAfterSeconds,
+    });
+  }
 }
 
 /** Status payload for the live progress screen (ADR-004). */
