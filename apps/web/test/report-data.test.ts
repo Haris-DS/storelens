@@ -157,4 +157,22 @@ describe('buildReportData', () => {
     expect(data.findings[0]?.fixGuide.steps).toHaveLength(1);
     expect(data.categoryScores).toBeNull();
   });
+  it('keeps Shopify fix guides unchanged and rewrites them for WooCommerce stores', () => {
+    const shopify = buildReportData(audit, 'owner');
+    expect(shopify.findings.find((f) => f.id === 'f1')?.fixGuide.steps).toEqual(['s1']);
+
+    const woo = buildReportData(
+      {
+        ...audit,
+        store: { ...audit.store, platform: 'woocommerce' },
+        findings: [finding(1, { checkId: 'pdp.sticky_atc' }), finding(2)],
+      },
+      'owner',
+    );
+    const sticky = woo.findings.find((f) => f.id === 'f1');
+    expect(sticky?.fixGuide.steps.join(' ')).toMatch(/Elementor|WooCommerce/);
+    // No Woo override for an unknown check id: neutral steps, never Shopify menus.
+    expect(woo.findings.find((f) => f.id === 'f2')?.fixGuide.steps[0]).toMatch(/WordPress admin/);
+    expect(sticky && 'platformSpecific' in sticky.fixGuide).toBe(false);
+  });
 });

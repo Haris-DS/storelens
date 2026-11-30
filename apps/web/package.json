@@ -18,8 +18,10 @@
   "dependencies": {
     "@marsidev/react-turnstile": "^1.6.3",
     "@sentry/nextjs": "^11.10.0",
+    "@storelens/analytics": "workspace:*",
     "@storelens/checks": "workspace:*",
     "@storelens/db": "workspace:*",
+    "@storelens/platform": "workspace:*",
     "@storelens/shared": "workspace:*",
     "@storelens/ui": "workspace:*",
     "@supabase/ssr": "^0.12.7",
