@@ -13,7 +13,7 @@ export function SalesChatWidget() {
   const [open, setOpen] = useState(false);
   if (HIDDEN.some((re) => re.test(pathname))) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-40 print:hidden">
+    <div className="fixed bottom-5 right-5 z-40 print:hidden">
       {open ? (
         <div
           role="dialog"
