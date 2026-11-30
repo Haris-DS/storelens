@@ -2,7 +2,7 @@ import { convertToModelMessages, generateText, isStepCount, tool, type UIMessage
 import { z } from 'zod';
 import { MARKET_REGIONS } from '@storelens/analytics/markets';
 import { aiConfigured, withFallback } from '@/lib/ai/provider';
-import { chatTextResponse } from '@/lib/ai/respond';
+import { chatTextResponse, sanitizeChatMessages } from '@/lib/ai/respond';
 import { CRO_RULES } from '@/lib/ai/rules';
 import { formatPrice, getPlans } from '@/lib/billing';
 import { db } from '@/lib/db';
@@ -52,9 +52,10 @@ ${planText || '- Pricing is being finalised.'}
 Markets with tailored advice:
 ${markets}
 Lead capture: if the visitor wants help, a quote, or to have fixes done, ask for their name and email (phone and store URL are optional) and ask for consent to be contacted. Only call saveLead after they have given their details AND agreed to be contacted. Never ask for passwords or payment details.`;
-  const modelMessages = await convertToModelMessages(
-    (parsed.data.messages as UIMessage[]).slice(-12),
-  );
+  const cleaned = sanitizeChatMessages(parsed.data.messages) as UIMessage[];
+  if (!cleaned.length || cleaned[cleaned.length - 1]?.role !== 'user')
+    return apiError(400, 'INVALID_INPUT', 'Send a message.');
+  const modelMessages = await convertToModelMessages(cleaned);
   const tools = {
     saveLead: tool({
       description:

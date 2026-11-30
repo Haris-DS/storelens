@@ -397,6 +397,8 @@ export interface UserEditorValue {
     notes: string | null;
   } | null;
   plans: Array<{ id: string; name: string }>;
+  /** Subscriptions are owner-only: staff admins see account status only. */
+  canEditBilling: boolean;
 }
 
 /** Account status + manual subscription management for one user. */
@@ -418,18 +420,22 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
     void run(() =>
       send(`/api/admin/users/${user.id}`, 'PATCH', {
         status,
-        subscription: hasSub
-          ? {
-              planId: sub.planId,
-              status: sub.status,
-              interval: sub.interval,
-              trialEndsAt: dayToIso(sub.trialEndsAt),
-              currentPeriodEnd: dayToIso(sub.currentPeriodEnd),
-              notes: sub.notes.trim() || null,
-            }
-          : null,
+        ...(user.canEditBilling ? { subscription: subscriptionPayload() } : {}),
       }),
     );
+  }
+
+  function subscriptionPayload() {
+    return hasSub
+      ? {
+          planId: sub.planId,
+          status: sub.status,
+          interval: sub.interval,
+          trialEndsAt: dayToIso(sub.trialEndsAt),
+          currentPeriodEnd: dayToIso(sub.currentPeriodEnd),
+          notes: sub.notes.trim() || null,
+        }
+      : null;
   }
 
   return (
@@ -445,7 +451,12 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
           <option value="suspended">Suspended (cannot run audits)</option>
         </select>
       </Field>
-      <label className="flex items-center gap-2 text-sm">
+      {!user.canEditBilling ? (
+        <p className="text-xs text-muted-foreground">
+          Subscriptions are managed by the super admin.
+        </p>
+      ) : null}
+      <label className={user.canEditBilling ? 'flex items-center gap-2 text-sm' : 'hidden'}>
         <input
           type="checkbox"
           checked={hasSub}
@@ -454,7 +465,7 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
         />
         Has a subscription (unchecked = free tier)
       </label>
-      {hasSub ? (
+      {hasSub && user.canEditBilling ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Plan">
             <select

@@ -30,6 +30,9 @@ export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): P
         return apiError(400, 'ROLE_LOCKED', 'Super admin roles are managed by the environment.');
       await prisma.user.update({ where: { id }, data: { role: input.role } });
     }
+    // Billing state is owner-only: staff admins manage accounts, not subscriptions.
+    if (input.subscription !== undefined && !owner)
+      return apiError(403, 'FORBIDDEN', 'Only a super admin can change subscriptions.');
     if (input.status === 'suspended' && user.id === admin.id)
       return apiError(400, 'SELF_SUSPEND', 'You cannot suspend your own account.');
 

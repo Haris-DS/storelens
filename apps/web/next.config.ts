@@ -16,7 +16,46 @@ loadEnv({
   quiet: true,
 });
 
+/**
+ * Content-Security-Policy: only our own code plus the services the app uses (Cloudflare
+ * Turnstile for bot checks, Supabase auth, Sentry). Inline scripts stay allowed because Next.js
+ * and the theme switcher inject small bootstrap scripts; external script sources are locked.
+ * The pixel loader (/api/shopify/pixels/…) runs on merchants' storefronts, not under this CSP.
+ */
+const dev = process.env.NODE_ENV !== 'production';
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://challenges.cloudflare.com`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://challenges.cloudflare.com${dev ? ' ws: http://localhost:*' : ''}`,
+  'frame-src https://challenges.cloudflare.com',
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(dev ? [] : ['upgrade-insecure-requests']),
+].join('; ');
+
+const SECURITY_HEADERS = [
+  { key: 'Content-Security-Policy', value: CSP },
+  // HTTPS only, for two years, including subdomains.
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()',
+  },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'X-DNS-Prefetch-Control', value: 'off' },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   reactStrictMode: true,
   // Do not write an AGENTS.md into the app on `next dev`; repo guidance lives in docs/.
   agentRules: false,
@@ -47,12 +86,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/(.*)',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-        ],
+        headers: SECURITY_HEADERS,
       },
     ];
   },

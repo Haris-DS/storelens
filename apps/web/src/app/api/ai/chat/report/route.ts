@@ -2,7 +2,7 @@ import { convertToModelMessages, generateText, type UIMessage } from 'ai';
 import { z } from 'zod';
 import { reportContext } from '@/lib/ai/brief';
 import { aiConfigured, withFallback } from '@/lib/ai/provider';
-import { chatTextResponse } from '@/lib/ai/respond';
+import { chatTextResponse, sanitizeChatMessages } from '@/lib/ai/respond';
 import { CRO_RULES } from '@/lib/ai/rules';
 import { loadCaptureInsights } from '@/lib/audience';
 import { allowRequest } from '@/lib/memory-rate-limit';
@@ -35,7 +35,9 @@ export async function POST(req: Request): Promise<Response> {
   const data = await loadReport(auditId ? { auditId } : { shareToken: shareToken as string });
   if (!data || data.audit.status !== 'done') return apiError(404, 'NOT_FOUND', 'Report not found.');
 
-  const messages = (parsed.data.messages as UIMessage[]).slice(-12);
+  const messages = sanitizeChatMessages(parsed.data.messages) as UIMessage[];
+  if (!messages.length || messages[messages.length - 1]?.role !== 'user')
+    return apiError(400, 'INVALID_INPUT', 'Send a message.');
   const context = reportContext(data, await loadCaptureInsights(data.audit.id));
   const system = `${CRO_RULES}
 

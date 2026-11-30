@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import type { UserRole, UserStatus } from '@storelens/shared';
+import { normalizeStoreUrl, type UserRole, type UserStatus } from '@storelens/shared';
 import { startSignupTrial } from './billing';
 import { db } from './db';
 import { bootstrapRole } from './env';
@@ -48,7 +48,16 @@ export function profileFromMetadata(meta: unknown): {
     firstName,
     lastName,
     phone: str(m.phone),
-    storeUrl: str(m.store_url),
+    // Metadata is user-editable through Supabase: keep only a valid public store URL.
+    storeUrl: (() => {
+      const v = str(m.store_url);
+      if (!v) return null;
+      try {
+        return normalizeStoreUrl(v).url;
+      } catch {
+        return null;
+      }
+    })(),
   };
 }
 
