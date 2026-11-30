@@ -1,3 +1,4 @@
+import { MARKET_CODES } from '@storelens/analytics';
 import 'server-only';
 import type { Prisma } from '@storelens/db';
 import {
@@ -30,6 +31,8 @@ export interface CreateAuditParams {
   isAdmin?: boolean;
   notifyEmail?: string;
   force?: boolean;
+  /** Market the store sells to (validated playbook code). */
+  targetMarket?: string;
 }
 
 export interface CreateAuditResult {
@@ -156,6 +159,10 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
 
   // 24h cache per store (logged-in users may force a re-run). Only finished audits and audits
   // still within the stall window are reused: a stuck audit must never be handed out again.
+  const targetMarket =
+    params.targetMarket && MARKET_CODES.includes(params.targetMarket)
+      ? params.targetMarket
+      : undefined;
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
     const now = Date.now();
@@ -181,6 +188,9 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     );
     const pick = pickCachedAudit(withClaims, params.userId);
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
+      // The market only changes the advice shown, so a cached audit adopts the new choice.
+      if (targetMarket)
+        await prisma.audit.update({ where: { id: pick.audit.id }, data: { targetMarket } });
       return { auditId: pick.audit.id, cached: true };
     }
   }
@@ -203,6 +213,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     claimTokenHash: claim?.hash ?? null,
     ipHash: params.ipHash,
     notifyEmail: params.notifyEmail ?? null,
+    targetMarket: targetMarket ?? null,
     expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
     steps: [],
   };

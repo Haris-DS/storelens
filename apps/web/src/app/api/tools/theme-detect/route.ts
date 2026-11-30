@@ -6,6 +6,7 @@ import {
   normalizeStoreUrl,
 } from '@storelens/shared';
 import { apiError, handle, ipHashFor, parseBody } from '@/lib/request';
+import { allowRequest } from '@/lib/memory-rate-limit';
 import { BlockedTargetError, safeGetHtml } from '@/lib/safe-fetch';
 
 export const runtime = 'nodejs';
@@ -13,30 +14,13 @@ export const dynamic = 'force-dynamic';
 
 const InputSchema = z.object({ url: z.string().trim().min(3).max(300) });
 
-/** Best-effort per-instance limiter (serverless instances each keep their own window). */
-const WINDOW_MS = 10 * 60 * 1000;
-const LIMIT = 20;
-const hits = new Map<string, number[]>();
-function allow(key: string): boolean {
-  const now = Date.now();
-  const list = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (list.length >= LIMIT) {
-    hits.set(key, list);
-    return false;
-  }
-  list.push(now);
-  hits.set(key, list);
-  if (hits.size > 5000) hits.clear();
-  return true;
-}
-
 /**
  * POST /api/tools/theme-detect — which Shopify theme does a store use? Fetches the public
  * homepage once (SSRF-guarded) and reads the `Shopify.theme` object every storefront prints.
  */
 export function POST(req: Request): Promise<Response> {
   return handle(async () => {
-    if (!allow(ipHashFor(req) ?? 'anon'))
+    if (!allowRequest(`theme:${ipHashFor(req) ?? 'anon'}`, 20, 10 * 60 * 1000))
       return apiError(429, 'RATE_LIMITED', 'Too many lookups. Please wait a few minutes.');
     const { url } = await parseBody(req, InputSchema);
     let target: ReturnType<typeof normalizeStoreUrl>;

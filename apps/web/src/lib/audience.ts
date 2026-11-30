@@ -165,6 +165,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
     where: { id: auditId },
     select: {
       status: true,
+      targetMarket: true,
       store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
       pages: {
         where: { pageType: { in: [...PAGE_PRIORITY] }, captureKey: { not: null } },
@@ -193,6 +194,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
     audience: buildAudienceProfile(audienceSignals),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
     markets: buildMarketInsights({
+      targetMarket: audit.targetMarket,
       country: audienceSignals.country,
       currency: audienceSignals.currency,
       locale: audienceSignals.locale,

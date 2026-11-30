@@ -1,7 +1,8 @@
 'use client';
 
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ArrowRight, Globe, Loader2 } from 'lucide-react';
+import { ArrowRight, Globe, Loader2, MapPin } from 'lucide-react';
+import { MARKET_REGIONS } from '@storelens/analytics/markets';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { cn } from '@storelens/ui';
@@ -37,12 +38,16 @@ export function validateStoreInput(raw: string): string | null {
 export function AuditForm({ siteKey, compact = false, size = 'lg', className }: Props) {
   const router = useRouter();
   const [url, setUrl] = useState('');
+  // Target market: shoppers in each region pay, trust and buy differently, so the advice
+  // (payments, delivery, trust signals) follows the market the merchant sells to.
+  const [market, setMarket] = useState('');
   const [touched, setTouched] = useState(false);
   const tokenRef = useRef<string | null>(siteKey ? null : 'dev-bypass');
   const [phase, setPhase] = useState<'idle' | 'verifying' | 'submitting'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   const inputError = touched ? validateStoreInput(url) : null;
+  const marketError = touched && !market ? 'Choose the market you mainly sell to.' : null;
   const busy = phase !== 'idle';
 
   /** The invisible check usually finishes before the visitor clicks; wait briefly if not. */
@@ -58,7 +63,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (validateStoreInput(url)) return;
+    if (validateStoreInput(url) || !market) return;
     setPhase('verifying');
     const token = await waitForToken(8_000);
     if (!token) {
@@ -71,7 +76,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
       const res = await fetch('/api/audits', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: url.trim(), turnstileToken: token }),
+        body: JSON.stringify({ url: url.trim(), turnstileToken: token, targetMarket: market }),
       });
       const data = (await res.json()) as { auditId?: string; error?: { message: string } };
       if (!res.ok || !data.auditId) {
@@ -93,7 +98,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
       <div
         className={cn(
           'group flex flex-col gap-2 rounded-2xl border bg-card p-1.5 shadow-elevated transition-colors sm:flex-row sm:items-center',
-          inputError || error
+          inputError || error || marketError
             ? 'border-destructive/60'
             : 'border-border focus-within:border-primary/60',
         )}
@@ -124,6 +129,42 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
             )}
           />
         </div>
+        <div
+          className={cn(
+            'flex items-center gap-2 border-t border-border px-3 sm:border-l sm:border-t-0',
+            marketError && 'text-destructive',
+          )}
+        >
+          <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <label htmlFor="store-market" className="sr-only">
+            Your main market
+          </label>
+          <select
+            id="store-market"
+            name="market"
+            required
+            value={market}
+            onChange={(e) => setMarket(e.target.value)}
+            disabled={busy}
+            aria-invalid={Boolean(marketError)}
+            className={cn(
+              'w-full min-w-0 bg-transparent text-sm outline-none sm:w-44 [&>optgroup]:bg-card [&>option]:bg-card',
+              large ? 'h-12' : 'h-10',
+              !market && 'text-muted-foreground',
+            )}
+          >
+            <option value="">Where do you sell?</option>
+            {MARKET_REGIONS.map((r) => (
+              <optgroup key={r.region} label={r.region}>
+                {r.markets.map((m) => (
+                  <option key={m.code} value={m.code}>
+                    {m.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         <button
           type="submit"
           disabled={busy}
@@ -142,9 +183,9 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
         </button>
       </div>
 
-      {inputError || error ? (
+      {inputError || error || marketError ? (
         <p id="store-url-error" role="alert" className="mt-2 px-1 text-sm text-destructive">
-          {error ?? inputError}
+          {error ?? inputError ?? marketError}
         </p>
       ) : null}
 

@@ -34,10 +34,29 @@ const ServerEnvSchema = z.object({
   SHOPIFY_API_KEY: z.string().optional(),
   SHOPIFY_API_SECRET: z.string().optional(),
   /** Read-only scopes requested at install. */
-  SHOPIFY_SCOPES: z.string().default('read_orders,read_products,read_themes'),
+  SHOPIFY_SCOPES: z.string().default('read_orders,read_products,read_themes,write_script_tags'),
   SHOPIFY_API_VERSION: z.string().default('2025-10'),
   /** Encryption key for stored access tokens (defaults to AUTH_SECRET). */
   SHOPIFY_TOKEN_KEY: z.string().optional(),
+  /**
+   * AI assistants. Provider order: AI_PROVIDER if set, else the first configured of
+   * google (Gemini — free tier) → groq (free tier) → anthropic (Claude).
+   */
+  AI_PROVIDER: z.enum(['google', 'groq', 'anthropic']).optional(),
+  AI_MODEL: z.string().optional(),
+  GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_FAST_MODEL: z.string().default('claude-haiku-5-5'),
+  /**
+   * Free tiers may use prompts to improve the provider's products, so private store data
+   * (Shopify revenue/orders) is only sent to the model when this is true or the provider is
+   * Anthropic (paid API, no training on API data).
+   */
+  AI_ALLOW_PRIVATE_DATA: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type ServerEnv = z.infer<typeof ServerEnvSchema>;

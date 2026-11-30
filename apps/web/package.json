@@ -16,6 +16,10 @@
     "e2e:stack": "tsx e2e/stack.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.112",
+    "@ai-sdk/google": "^4.0.129",
+    "@ai-sdk/groq": "^4.0.89",
+    "@ai-sdk/react": "^4.0.191",
     "@marsidev/react-turnstile": "^1.6.3",
     "@sentry/nextjs": "^11.10.0",
     "@storelens/analytics": "workspace:*",
@@ -26,6 +30,7 @@
     "@storelens/ui": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
+    "ai": "^7.0.186",
     "bullmq": "^6.5.1",
     "ioredis": "^6.0.0",
     "ipaddr.js": "^2.5.0",

@@ -131,6 +131,21 @@ ADMIN_BOOTSTRAP_EMAIL=… ADMIN_INITIAL_PASSWORD=… pnpm --filter @storelens/sc
 Add `--reset-password` to overwrite an existing password. Also put the email in `ADMIN_EMAILS` for
 the web deployment. Supabase Auth hashes the password; StoreLens never stores it.
 
+## CRO intelligence and AI
+
+- **Target market**: the audit form asks where the store sells (USA, Europe, Middle East, Asia…).
+  Payment, delivery, trust and pricing advice follows that market's playbook.
+- **Fixes**: customers see what is wrong, why, where, the evidence and the impact — not the
+  implementation steps. Each issue offers "Get this fixed for you", which sends a lead to the
+  StoreLens CRO developer. Staff still see full fix steps.
+- **AI** (Vercel AI SDK; Gemini free tier by default, Groq as fallback, Claude optional):
+  - _CRO analyst brief_ on every report (cached per audit).
+  - _Report assistant_ that answers questions from the report only.
+  - _Website assistant_ that explains StoreLens, recommends a plan from live prices, and saves
+    leads only after the visitor agrees to be contacted.
+  - Free tiers may use prompts to improve the provider's models, so Shopify sales data is only
+    sent to the model with `AI_ALLOW_PRIVATE_DATA=true` or Claude.
+
 ## Roles
 
 - **Super admin** (platform owner): everything — subscribers, payments and refunds, plans and
@@ -145,6 +160,11 @@ the web deployment. Supabase Auth hashes the password; StoreLens never stores it
 
 Customers connect their store with Shopify OAuth (read-only) on **Account → Store performance** and
 see 30-day revenue, orders, AOV, daily revenue, top products and the live theme.
+
+Each store also has a **control centre** (`/account/shopify/<id>`): settings health for the target
+market (shipping zones, tax-inclusive pricing, currencies, digital wallets), tracking pixels
+(GA4, Meta, TikTok, Clarity — installed through one ScriptTag; checkout purchase events still need
+the official apps or a custom pixel), and quick links into Shopify admin.
 
 1. In the [Shopify Partner dashboard](https://partners.shopify.com) create an app (custom
    distribution for your own clients, or public for the App Store).

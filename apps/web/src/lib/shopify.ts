@@ -2,10 +2,12 @@ import 'server-only';
 import {
   computeStoreSnapshot,
   isValidShopDomain,
+  sanitizePixels,
+  type PixelConfig,
   type ShopifyOrderLite,
   type StoreSnapshot,
 } from '@storelens/shared';
-import { decryptSecret, encryptSecret } from '@storelens/shared/server';
+import { decryptSecret, encryptSecret, randomToken } from '@storelens/shared/server';
 import { db } from './db';
 import { env } from './env';
 
@@ -204,9 +206,14 @@ export async function syncConnection(id: string): Promise<StoreSnapshot | null> 
       truncated: current.truncated,
       previous: previous.truncated ? null : { revenue: prevSnap.revenue, orders: prevSnap.orders },
     });
+    const settings = await fetchSettings(c.shopDomain, token).catch((e) => {
+      console.warn('[shopify] settings read failed', (e as Error).message);
+      return null;
+    });
     await prisma.shopifyConnection.update({
       where: { id },
       data: {
+        ...(settings ? { settings: settings as unknown as object } : {}),
         status: 'active',
         shopName: info.shop.name,
         currency: info.shop.currencyCode,
@@ -268,4 +275,125 @@ export async function revokeConnection(id: string): Promise<void> {
 export function snapshotOf(json: unknown): StoreSnapshot | null {
   if (!json || typeof json !== 'object' || !('daily' in json)) return null;
   return json as StoreSnapshot;
+}
+
+// --- Settings ---------------------------------------------------------------------------------
+
+export interface StoreSettings {
+  currency: string;
+  presentmentCurrencies: string[];
+  shipsToCountries: string[];
+  taxesIncluded: boolean | null;
+  timezone: string | null;
+  /** SHOPIFY_PAY / APPLE_PAY / GOOGLE_PAY / ANDROID_PAY; null when not readable. */
+  wallets: string[] | null;
+  readAt: string;
+}
+
+async function fetchSettings(shop: string, token: string): Promise<StoreSettings> {
+  const base = await gql<{
+    shop: {
+      currencyCode: string;
+      taxesIncluded: boolean | null;
+      shipsToCountries: string[];
+      enabledPresentmentCurrencies: string[];
+      ianaTimezone: string | null;
+    };
+  }>(
+    shop,
+    token,
+    `{ shop { currencyCode taxesIncluded shipsToCountries enabledPresentmentCurrencies ianaTimezone } }`,
+  );
+  // Wallets are a separate query: some API versions / plans don't expose them.
+  const wallets = await gql<{ shop: { paymentSettings: { supportedDigitalWallets: string[] } } }>(
+    shop,
+    token,
+    `{ shop { paymentSettings { supportedDigitalWallets } } }`,
+  )
+    .then((d) => d.shop.paymentSettings.supportedDigitalWallets)
+    .catch(() => null);
+  return {
+    currency: base.shop.currencyCode,
+    presentmentCurrencies: base.shop.enabledPresentmentCurrencies ?? [],
+    shipsToCountries: base.shop.shipsToCountries ?? [],
+    taxesIncluded: base.shop.taxesIncluded,
+    timezone: base.shop.ianaTimezone,
+    wallets,
+    readAt: new Date().toISOString(),
+  };
+}
+
+export function settingsOf(json: unknown): StoreSettings | null {
+  if (!json || typeof json !== 'object' || !('shipsToCountries' in json)) return null;
+  return json as StoreSettings;
+}
+
+// --- Pixels -----------------------------------------------------------------------------------
+
+export function pixelLoaderUrl(pixelKey: string): string {
+  return new URL(`/api/shopify/pixels/${pixelKey}`, env().NEXT_PUBLIC_APP_URL).toString();
+}
+
+export function pixelsOf(json: unknown): PixelConfig {
+  return json && typeof json === 'object'
+    ? sanitizePixels(json as Record<string, unknown>).pixels
+    : {};
+}
+
+/**
+ * Save the store's tracking pixels and install (or remove) the StoreLens loader ScriptTag.
+ * Needs the write_script_tags scope; older connections must reconnect once to grant it.
+ */
+export async function savePixels(id: string, pixels: PixelConfig): Promise<{ installed: boolean }> {
+  const prisma = db();
+  const c = await prisma.shopifyConnection.findUniqueOrThrow({ where: { id } });
+  if (c.status !== 'active') throw new ShopifyApiError('Reconnect the store first.', 409);
+  const token = openToken(c.accessTokenEnc);
+  const any = Object.keys(pixels).length > 0;
+  const pixelKey = c.pixelKey ?? randomToken(18);
+
+  if (!any) {
+    if (c.scriptTagId)
+      await gql(
+        c.shopDomain,
+        token,
+        `mutation($id: ID!) { scriptTagDelete(id: $id) { userErrors { message } } }`,
+        {
+          id: c.scriptTagId,
+        },
+      ).catch(() => undefined);
+    await prisma.shopifyConnection.update({
+      where: { id },
+      data: { pixels: {}, scriptTagId: null, pixelKey },
+    });
+    return { installed: false };
+  }
+
+  if (!/(^|,)\s*write_script_tags\s*(,|$)/.test(c.scopes))
+    throw new ShopifyApiError(
+      'This connection does not allow adding pixels yet. Reconnect the store to grant tracking access.',
+      403,
+    );
+  let scriptTagId = c.scriptTagId;
+  if (!scriptTagId) {
+    const r = await gql<{
+      scriptTagCreate: { scriptTag: { id: string } | null; userErrors: Array<{ message: string }> };
+    }>(
+      c.shopDomain,
+      token,
+      `mutation($input: ScriptTagInput!) { scriptTagCreate(input: $input) { scriptTag { id } userErrors { message } } }`,
+      { input: { src: pixelLoaderUrl(pixelKey), displayScope: 'ONLINE_STORE', cache: false } },
+    );
+    if (!r.scriptTagCreate.scriptTag)
+      throw new ShopifyApiError(
+        r.scriptTagCreate.userErrors[0]?.message ?? 'Could not install the loader.',
+        400,
+      );
+    scriptTagId = r.scriptTagCreate.scriptTag.id;
+  }
+  await prisma.shopifyConnection.update({
+    where: { id },
+    data: { pixels: pixels as unknown as object, pixelKey, scriptTagId },
+  });
+  return { installed: true };
 }

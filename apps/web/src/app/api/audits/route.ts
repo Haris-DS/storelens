@@ -44,6 +44,7 @@ export function POST(req: Request): Promise<Response> {
       isAdmin: isStaff(user?.role),
       notifyEmail: input.notifyEmail,
       force: input.force,
+      targetMarket: input.targetMarket,
     });
     return NextResponse.json(result, { status: result.cached ? 200 : 201 });
   });

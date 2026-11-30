@@ -238,6 +238,11 @@ export interface FindingCardProps {
   /** Print layout: everything expanded, no interactivity. */
   print?: boolean;
   id?: string;
+  /**
+   * When set, the step-by-step fix is hidden: the card shows what to change (one line) and this
+   * call to action instead (e.g. "Get this fixed by our CRO developer").
+   */
+  fixCta?: ReactNode;
 }
 
 /** PRD §9: severity colour, title, one-line "why it matters", evidence, fix expander, status buttons. */
@@ -247,6 +252,7 @@ export function FindingCard({
   defaultOpen = false,
   print = false,
   id,
+  fixCta,
 }: FindingCardProps) {
   const [open, setOpen] = useState(defaultOpen || print);
   const tone = findingTone(finding.status, finding.impact);
@@ -300,7 +306,18 @@ export function FindingCard({
         </section>
       ) : null}
 
-      {actionable ? (
+      {actionable && fixCta ? (
+        <section
+          className="mt-4 flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+          aria-label="Get this fixed"
+        >
+          <p className="text-sm">
+            <span className="font-medium">What to change: </span>
+            {finding.fixGuide.what}
+          </p>
+          <div className="shrink-0">{fixCta}</div>
+        </section>
+      ) : actionable ? (
         print ? (
           <section className="mt-4 rounded-lg bg-muted/40 p-4" aria-label="How to fix">
             <h4 className="mb-3 text-sm font-semibold">How to fix it</h4>

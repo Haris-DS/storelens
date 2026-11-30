@@ -4,6 +4,8 @@ import { Inter } from 'next/font/google';
 import { ThemeProvider } from 'next-themes';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { SalesChatWidget } from '@/components/ai/sales-chat-widget';
+import { aiConfigured } from '@/lib/ai/provider';
 import './globals.css';
 
 // Brand typeface: Inter (Regular 400 / Medium 500 / Bold 700) for interface and headlines.
@@ -43,6 +45,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />
+          {aiConfigured() ? <SalesChatWidget /> : null}
         </ThemeProvider>
       </body>
     </html>

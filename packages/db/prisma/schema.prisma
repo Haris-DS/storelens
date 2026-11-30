@@ -303,6 +303,10 @@ model Audit {
   /// Phase 2 (A3): `deep` audits crawl the product catalogue; spawned from a standard audit.
   kind          AuditKind   @default(standard)
   parentAuditId String?
+  /// Market the merchant sells to (MARKET_PLAYBOOKS code, e.g. GB, AE); drives market advice.
+  targetMarket  String?
+  /// AI CRO analyst brief, cached per variant: { full?: AiBrief, limited?: AiBrief }.
+  aiBrief       Json?
   status        AuditStatus @default(queued)
   /// 0–100
   progress      Int         @default(0)
@@ -791,6 +795,14 @@ model ShopifyConnection {
   themeName      String?
   /// Last computed performance snapshot (see apps/web/src/lib/shopify.ts StoreSnapshot).
   snapshot       Json?
+  /// Store settings read from the Admin API (see StoreSettings in apps/web/src/lib/shopify.ts).
+  settings       Json?
+  /// Tracking pixels managed by StoreLens: { ga4?, meta?, tiktok?, clarity? } (public ids).
+  pixels         Json?
+  /// Public key for the pixel loader script URL (not a secret; identifies the config).
+  pixelKey       String?                 @unique
+  /// Shopify ScriptTag id of the pixel loader, when installed.
+  scriptTagId    String?
   lastSyncedAt   DateTime?
   lastError      String?
   installedAt    DateTime                @default(now())

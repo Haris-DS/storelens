@@ -38,6 +38,8 @@ export interface ReportData {
     pdfStatus: string | null;
     pdfUrl: string | null;
     userId: string | null;
+    /** Market the merchant chose (playbook code), or null when inferred. */
+    targetMarket: string | null;
   };
   store: {
     id: string;
@@ -57,6 +59,8 @@ export interface ReportData {
   gated: boolean;
   /** Free-tier report: top issues and a few scores only, upgrade wall for the rest. */
   limited: boolean;
+  /** Fix steps removed (non-staff viewer): show the hire-a-developer call to action. */
+  fixesHidden: boolean;
   hiddenCount: number;
   /** Phase 2 (B1): the store's traffic & sales inputs, when the merchant has entered them. */
   metrics: StoreMetricsView | null;
@@ -98,6 +102,7 @@ export interface AuditRowLike {
   pdfStatus: string | null;
   pdfUrl: string | null;
   userId: string | null;
+  targetMarket?: string | null;
   categoryScores: unknown;
   store: {
     id: string;
@@ -231,6 +236,8 @@ export interface BuildReportOptions {
    * Undefined (demo, tests) = full report.
    */
   paid?: boolean;
+  /** Show implementation steps to non-staff viewers (demo). Default: hidden. */
+  showFixes?: boolean;
 }
 
 export const FREE_FEATURES: PlanFeatures = {
@@ -256,8 +263,17 @@ export function buildReportData(
   // links and the PDF render without revenue numbers until an explicit opt-in exists.
   const metricsVisible = viewer === 'admin' || (viewer === 'owner' && options.storeOwner === true);
   const metrics = metricsVisible ? (audit.store.metrics ?? null) : null;
+  // Implementation steps are reserved for StoreLens staff: customers see what is wrong, why it
+  // matters, where, the evidence and the impact, and can hire our CRO developer for the fix.
+  // The steps are removed from the data itself, not just hidden in the UI.
+  const fixesHidden = viewer !== 'admin' && options.showFixes !== true;
   const findings = audit.findings
     .map((row) => toFindingView(row, metrics, audit.store.platform))
+    .map((f) =>
+      fixesHidden
+        ? { ...f, fixGuide: { ...f.fixGuide, steps: [], freeOption: '', appOption: '' } }
+        : f,
+    )
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
   const gated = viewer === 'creator';
   // Free-tier report (signed-in owner without a plan, or a share link of one).
@@ -289,6 +305,7 @@ export function buildReportData(
       pdfStatus: audit.pdfStatus,
       pdfUrl: gated ? null : audit.pdfUrl,
       userId: audit.userId,
+      targetMarket: audit.targetMarket ?? null,
     },
     store: {
       id: audit.store.id,
@@ -306,6 +323,7 @@ export function buildReportData(
     viewer,
     gated,
     limited,
+    fixesHidden,
     hiddenCount: restricted ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
     revenue: summarizeRevenue(findings, metrics),

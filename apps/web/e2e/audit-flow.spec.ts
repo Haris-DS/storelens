@@ -14,6 +14,7 @@ test.describe('audit flow', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing your store sales/);
 
     await page.getByLabel('Your store URL').fill(STORE_URL);
+    await page.getByLabel('Your main market').first().selectOption('US');
     await page.getByRole('button', { name: /run free audit/i }).click();
 
     // Progress screen
@@ -41,13 +42,12 @@ test.describe('audit flow', () => {
     await expect(findings).toHaveCount(3);
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
 
-    // Evidence and fix steps render on a finding card.
-    // Teaser cards start expanded ("Hide the fix"); expand only if collapsed.
-    const toggle = findings
-      .first()
-      .getByRole('button', { name: /show me how to fix|hide the fix/i });
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    // Customers see what to change and a "get this fixed" call to action — never fix steps.
     await expect(findings.first().getByText(/What to change:/)).toBeVisible();
+    await expect(findings.first().getByRole('link', { name: /get this fixed/i })).toBeVisible();
+    await expect(findings.first().getByRole('button', { name: /show me how to fix/i })).toHaveCount(
+      0,
+    );
 
     // Gated users cannot export a PDF yet (toolbar hidden) — the API also refuses.
     const auditId = page.url().match(/\/audits\/([a-z0-9]+)\/report/)?.[1];
@@ -103,7 +103,7 @@ test.describe('audit flow', () => {
     await expect(
       page
         .getByRole('main')
-        .getByText(/How to fix it/)
+        .getByText(/What to change:/)
         .first(),
     ).toBeVisible();
   });
