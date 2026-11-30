@@ -131,6 +131,13 @@ ADMIN_BOOTSTRAP_EMAIL=… ADMIN_INITIAL_PASSWORD=… pnpm --filter @storelens/sc
 Add `--reset-password` to overwrite an existing password. Also put the email in `ADMIN_EMAILS` for
 the web deployment. Supabase Auth hashes the password; StoreLens never stores it.
 
+## Deploying
+
+Production deploys on Vercel run `scripts/vercel-migrate.mjs` before the build: it applies any
+pending Prisma migrations to the production database (`DIRECT_URL`, else `DATABASE_URL`) and
+fails the deploy if a migration fails. Preview deploys never migrate. Set `SKIP_DB_MIGRATE=1` to
+skip it in an emergency.
+
 ## Services and environment variables
 
 Every variable is documented inline in [`.env.example`](.env.example), including which app reads it.

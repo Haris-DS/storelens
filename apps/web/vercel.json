@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@storelens/web..."
+  "buildCommand": "cd ../.. && node scripts/vercel-migrate.mjs && pnpm turbo run build --filter=@storelens/web..."
 }
