@@ -19,6 +19,8 @@ import { EmailGate } from './email-gate';
 import { IssuesExplorer } from './issues-explorer';
 import { PlanLocked } from './plan-locked';
 import { UpgradeWall } from './upgrade-wall';
+import { ReportAi } from '@/components/ai/report-ai';
+import { MARKET_PLAYBOOKS } from '@storelens/analytics/markets';
 import { LeadForm } from './lead-form';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
@@ -38,13 +40,21 @@ interface Props {
   print?: boolean;
   /** Live demo: hides account-only UI (lead form, toolbar) and labels the data as a sample. */
   demo?: boolean;
+  /** AI analyst + report assistant (only when an AI provider is configured). */
+  aiTarget?: { auditId: string } | { shareToken: string };
 }
 
 /**
  * The audit dashboard. Same component for owner reports, share links, the print/PDF layout and
  * the live demo — only the data and the viewer differ.
  */
-export function ReportView({ data, insights = null, print = false, demo = false }: Props) {
+export function ReportView({
+  data,
+  insights = null,
+  print = false,
+  demo = false,
+  aiTarget,
+}: Props) {
   const { audit, store, counts } = data;
   const canTrack = !print && !demo && (data.viewer === 'owner' || data.viewer === 'admin');
   const strategy = buildCroStrategy({
@@ -100,6 +110,9 @@ export function ReportView({ data, insights = null, print = false, demo = false 
         {store.platform === 'shopify' ? 'Shopify' : store.platform}
       </Badge>
       {store.themeName ? <Badge tone="neutral">Theme: {store.themeName}</Badge> : null}
+      {audit.targetMarket && MARKET_PLAYBOOKS[audit.targetMarket] ? (
+        <Badge tone="neutral">Market: {MARKET_PLAYBOOKS[audit.targetMarket]?.name}</Badge>
+      ) : null}
       {demo ? <Badge tone="warn">Sample data</Badge> : null}
     </>
   );
@@ -152,6 +165,8 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           toolbar={!print && !demo ? <ReportToolbar data={data} /> : undefined}
         />
 
+        {aiTarget && !print && !demo ? <ReportAi target={aiTarget} /> : null}
+
         <DashboardSection
           id="issues"
           icon={<ListChecks className="h-4 w-4" aria-hidden />}
@@ -166,6 +181,7 @@ export function ReportView({ data, insights = null, print = false, demo = false 
             canTrack={canTrack}
             print={print}
             defaultOpenFirst={!print}
+            fixesHidden={data.fixesHidden}
           />
           {data.gated && !print ? (
             <div id="unlock" className="mt-6 scroll-mt-24 space-y-4">
@@ -224,18 +240,34 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           </>
         ) : null}
 
-        {!print && !demo ? (
+        {!print ? (
           <Panel as="section" className="relative overflow-hidden p-6 sm:p-8">
             <div
               className="pointer-events-none absolute inset-0 bg-grid opacity-50 [mask-image:radial-gradient(60%_80%_at_0%_0%,black,transparent)]"
               aria-hidden
             />
             <div className="relative" id="get-help">
-              <h2 className="text-xl font-semibold tracking-tight">Want this done for you?</h2>
-              <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                Our team implements the fixes in this report on your theme — no app bloat, no
-                guesswork. Tell us about your store and we’ll reply within one business day.
+              <span className="eyebrow">Done for you</span>
+              <h2 className="mt-3 text-2xl font-bold tracking-tight">
+                Hire our Shopify CRO developer to fix these issues
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+                This report shows what is costing you sales and why. Our Shopify developer and CRO
+                specialist fixes it on your theme — properly, without app bloat — then measures the
+                result in your store data so you can see the growth. Tell us about your store and
+                we’ll reply within one business day with a plan and a quote.
               </p>
+              <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+                {[
+                  'Fixes prioritised by revenue impact',
+                  'Built into your theme, no extra apps',
+                  'Before / after results from your store',
+                ].map((t) => (
+                  <li key={t} className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden /> {t}
+                  </li>
+                ))}
+              </ul>
               <div className="mt-6">
                 <LeadForm auditId={audit.id} />
               </div>

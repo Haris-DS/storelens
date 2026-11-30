@@ -1,5 +1,6 @@
 'use client';
 
+import { Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LensKey } from '@storelens/analytics';
 import { FindingCard, cn } from '@storelens/ui';
@@ -33,11 +34,14 @@ export function IssuesExplorer({
   canTrack,
   print = false,
   defaultOpenFirst = false,
+  fixesHidden = false,
 }: {
   items: IssueItem[];
   canTrack: boolean;
   print?: boolean;
   defaultOpenFirst?: boolean;
+  /** Replace fix steps with the "get this fixed" call to action. */
+  fixesHidden?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('all');
   const [lens, setLens] = useState<LensKey | 'all'>('all');
@@ -178,6 +182,22 @@ export function IssuesExplorer({
                 finding={i.finding}
                 print={print}
                 defaultOpen={defaultOpenFirst && idx === 0}
+                fixCta={
+                  fixesHidden ? (
+                    print ? (
+                      <span className="text-xs text-muted-foreground">
+                        Want it fixed? Contact the StoreLens CRO team.
+                      </span>
+                    ) : (
+                      <a
+                        href="#get-help"
+                        className="btn-glow inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                      >
+                        <Wrench className="h-3.5 w-3.5" aria-hidden /> Get this fixed for you
+                      </a>
+                    )
+                  ) : undefined
+                }
                 actions={
                   canTrack && !print ? (
                     <FindingActions findingId={i.finding.id} state={i.finding.progress} />

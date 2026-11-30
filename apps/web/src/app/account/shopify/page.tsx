@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { isStaff } from '@storelens/shared';
 import { AppShell } from '@/components/app-shell';
@@ -77,7 +78,11 @@ export default async function ShopifyPage({
             <section key={c.id} className="glass rounded-2xl p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold tracking-tight">{c.shopName ?? c.shopDomain}</h2>
+                  <h2 className="text-xl font-bold tracking-tight">
+                    <Link href={`/account/shopify/${c.id}`} className="hover:underline">
+                      {c.shopName ?? c.shopDomain}
+                    </Link>
+                  </h2>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {c.primaryDomain ?? c.shopDomain}
                     {c.planName ? ` · Shopify ${c.planName}` : ''}
@@ -87,7 +92,15 @@ export default async function ShopifyPage({
                       : ''}
                   </p>
                 </div>
-                <ConnectionActions id={c.id} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/account/shopify/${c.id}`}
+                    className="btn-glow inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold"
+                  >
+                    Manage store
+                  </Link>
+                  <ConnectionActions id={c.id} />
+                </div>
               </div>
               {c.status !== 'active' ? (
                 <p className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">

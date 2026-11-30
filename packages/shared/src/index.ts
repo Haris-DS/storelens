@@ -5,6 +5,7 @@ export * from './fix-guide';
 export * from './url';
 export * from './shopify-theme';
 export * from './shopify-connect';
+export * from './shopify-control';
 export * from './revenue';
 export * from './rate-limit';
 export * from './billing';

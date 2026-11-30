@@ -178,14 +178,19 @@ describe('buildReportData', () => {
       findings: [finding(1, { evidence: 'garbage', fixGuide: null })],
       categoryScores: { nope: true },
     };
-    const data = buildReportData(broken, 'owner');
+    const data = buildReportData(broken, 'admin');
     expect(data.findings[0]?.evidence).toEqual([]);
     expect(data.findings[0]?.fixGuide.steps).toHaveLength(1);
     expect(data.categoryScores).toBeNull();
   });
   it('keeps Shopify fix guides unchanged and rewrites them for WooCommerce stores', () => {
-    const shopify = buildReportData(audit, 'owner');
+    const shopify = buildReportData(audit, 'admin');
     expect(shopify.findings.find((f) => f.id === 'f1')?.fixGuide.steps).toEqual(['s1']);
+    // Customers never receive implementation steps (hire-a-developer call to action instead).
+    const owner = buildReportData(audit, 'owner');
+    expect(owner.fixesHidden).toBe(true);
+    expect(owner.findings.every((f) => f.fixGuide.steps.length === 0)).toBe(true);
+    expect(owner.findings.find((f) => f.id === 'f1')?.fixGuide.what).toBeTruthy();
 
     const woo = buildReportData(
       {
@@ -193,7 +198,7 @@ describe('buildReportData', () => {
         store: { ...audit.store, platform: 'woocommerce' },
         findings: [finding(1, { checkId: 'pdp.sticky_atc' }), finding(2)],
       },
-      'owner',
+      'admin',
     );
     const sticky = woo.findings.find((f) => f.id === 'f1');
     expect(sticky?.fixGuide.steps.join(' ')).toMatch(/Elementor|WooCommerce/);

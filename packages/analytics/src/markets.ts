@@ -636,6 +636,8 @@ const LOCALE_MARKET: Record<string, string> = {
 };
 
 export interface MarketSignals {
+  /** Market the merchant chose when starting the audit (wins over inference). */
+  targetMarket?: string | null;
   country?: string | null;
   currency?: string | null;
   locale?: string | null;
@@ -710,7 +712,10 @@ const ALL_PAYMENTS: PaymentMethodSpec[] = Object.values(P);
 export function buildMarketInsights(s: MarketSignals): MarketInsights {
   const hay = s.haystack;
   const seen = (p: PaymentMethodSpec) => p.patterns.some((re) => re.test(hay));
-  const inferred = inferMarket(s);
+  const chosen = s.targetMarket ? MARKET_PLAYBOOKS[s.targetMarket.toUpperCase()] : undefined;
+  const inferred = chosen
+    ? { code: chosen.code, basis: `You chose ${chosen.name} as your target market` }
+    : inferMarket(s);
   const market = inferred ? (MARKET_PLAYBOOKS[inferred.code] ?? null) : null;
 
   const evidence: string[] = [];
@@ -737,4 +742,29 @@ export function buildMarketInsights(s: MarketSignals): MarketInsights {
       tactics: evidence.length > 0 ? CROSS_BORDER_TACTICS : [],
     },
   };
+}
+
+/** Target-market picker for the audit form, grouped by region (codes are MARKET_PLAYBOOKS keys). */
+export const MARKET_REGIONS: Array<{
+  region: string;
+  markets: Array<{ code: string; name: string }>;
+}> = [
+  { region: 'North America', codes: ['US', 'CA'] },
+  { region: 'Europe', codes: ['GB', 'IE', 'DE', 'NL', 'BE', 'FR', 'ES', 'IT', 'SE'] },
+  { region: 'Middle East', codes: ['AE', 'SA'] },
+  { region: 'South Asia', codes: ['PK', 'IN'] },
+  { region: 'Asia-Pacific', codes: ['SG', 'JP', 'AU', 'NZ'] },
+].map(({ region, codes }) => ({
+  region,
+  markets: codes
+    .map((code) => MARKET_PLAYBOOKS[code])
+    .filter((p): p is MarketPlaybook => Boolean(p))
+    .map((p) => ({ code: p.code, name: p.name })),
+}));
+
+export const MARKET_CODES: string[] = MARKET_REGIONS.flatMap((r) => r.markets.map((m) => m.code));
+
+export function regionOf(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return MARKET_REGIONS.find((r) => r.markets.some((m) => m.code === code))?.region ?? null;
 }

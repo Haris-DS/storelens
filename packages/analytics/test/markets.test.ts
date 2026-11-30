@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MARKET_PLAYBOOKS, buildAudienceProfile, buildMarketInsights, inferMarket } from '../src';
+import {
+  MARKET_CODES,
+  MARKET_PLAYBOOKS,
+  buildAudienceProfile,
+  buildMarketInsights,
+  inferMarket,
+  regionOf,
+} from '../src';
 
 describe('inferMarket', () => {
   it('prefers the storefront country, then locale region, then currency', () => {
@@ -77,5 +84,27 @@ describe('audience actions', () => {
     expect(by.interests?.join(' ')).toMatch(/ingredients/);
     expect(by.gifting?.join(' ')).toMatch(/gift wrap/i);
     expect(p.hypotheses.every((h) => (h.actions ?? []).length > 0)).toBe(true);
+  });
+});
+
+describe('target market chosen by the merchant', () => {
+  it('overrides storefront inference', () => {
+    const r = buildMarketInsights({
+      targetMarket: 'ae',
+      country: 'US',
+      currency: 'USD',
+      haystack: 'pi-apple_pay',
+    });
+    expect(r.market?.code).toBe('AE');
+    expect(r.basis).toMatch(/You chose United Arab Emirates/);
+  });
+  it('ignores unknown codes and falls back to inference', () => {
+    const r = buildMarketInsights({ targetMarket: 'ZZ', country: 'GB', haystack: '' });
+    expect(r.market?.code).toBe('GB');
+  });
+  it('groups every picker market under a region', () => {
+    expect(MARKET_CODES).toContain('PK');
+    expect(regionOf('DE')).toBe('Europe');
+    expect(regionOf('SA')).toBe('Middle East');
   });
 });

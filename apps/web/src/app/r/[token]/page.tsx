@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Container } from '@storelens/ui';
 import { ReportView } from '@/components/report/report-view';
+import { aiConfigured } from '@/lib/ai/provider';
 import { loadCaptureInsights } from '@/lib/audience';
 import { loadReport } from '@/lib/report';
 
@@ -31,7 +32,11 @@ export default async function SharedReportPage({ params }: { params: Promise<{ t
       <p className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
         Shared read-only report. Scores and findings reflect the store at the time of the audit.
       </p>
-      <ReportView data={data} insights={insights} />
+      <ReportView
+        data={data}
+        insights={insights}
+        aiTarget={aiConfigured() ? { shareToken: token } : undefined}
+      />
     </Container>
   );
 }

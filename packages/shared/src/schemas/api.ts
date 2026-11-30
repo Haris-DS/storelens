@@ -10,6 +10,13 @@ export const CreateAuditInputSchema = z.object({
   notifyEmail: z.email().max(254).optional(),
   /** Logged-in users may bypass the 24h cache. */
   force: z.boolean().optional(),
+  /** Market the store sells to (2-letter playbook code, e.g. US, GB, AE). */
+  targetMarket: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2}$/)
+    .transform((v) => v.toUpperCase())
+    .optional(),
 });
 export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
 

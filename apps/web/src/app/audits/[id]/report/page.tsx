@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Container } from '@storelens/ui';
 import { ReportView } from '@/components/report/report-view';
+import { aiConfigured } from '@/lib/ai/provider';
 import { loadCaptureInsights } from '@/lib/audience';
 import { loadReport } from '@/lib/report';
 
@@ -25,7 +26,11 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const insights = await loadCaptureInsights(id);
   return (
     <Container className="max-w-7xl py-8 sm:py-10">
-      <ReportView data={data} insights={insights} />
+      <ReportView
+        data={data}
+        insights={insights}
+        aiTarget={aiConfigured() ? { auditId: data.audit.id } : undefined}
+      />
     </Container>
   );
 }
