@@ -14,6 +14,7 @@ import {
   ReportHero,
   SeoIntelligence,
 } from './dashboard-sections';
+import { DemographicsSection, MarketsSection } from './audience-markets';
 import { EmailGate } from './email-gate';
 import { IssuesExplorer } from './issues-explorer';
 import { LeadForm } from './lead-form';
@@ -21,7 +22,6 @@ import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
 import { RevenueSection } from './revenue-section';
 import {
-  AudienceSection,
   LockedStrategy,
   MeasurementSection,
   RoadmapSection,
@@ -70,7 +70,8 @@ export function ReportView({ data, insights = null, print = false, demo = false 
         { id: 'issues', label: 'Top issues', badge: summary.critical || undefined },
         { id: 'analytics', label: 'Analytics' },
         { id: 'seo', label: 'SEO' },
-        { id: 'audience', label: 'Audience' },
+        { id: 'audience', label: 'Demographics' },
+        { id: 'markets', label: 'Markets' },
       ]
     : [
         { id: 'overview', label: 'Overview' },
@@ -79,7 +80,8 @@ export function ReportView({ data, insights = null, print = false, demo = false 
         { id: 'analytics', label: 'Analytics' },
         { id: 'performance', label: 'Performance' },
         { id: 'seo', label: 'SEO' },
-        { id: 'audience', label: 'Audience' },
+        { id: 'audience', label: 'Demographics' },
+        { id: 'markets', label: 'Markets' },
         ...(canTrack ? [{ id: 'revenue' as const, label: 'Revenue estimate' }] : []),
         { id: 'roadmap', label: '14-day roadmap' },
         { id: 'tests', label: 'A/B tests' },
@@ -176,7 +178,8 @@ export function ReportView({ data, insights = null, print = false, demo = false 
           />
         ) : null}
         <SeoIntelligence signals={insights?.signals ?? null} />
-        <AudienceSection profile={insights?.audience ?? null} />
+        <DemographicsSection profile={insights?.audience ?? null} />
+        <MarketsSection markets={insights?.markets ?? null} />
 
         {!data.gated ? (
           <>

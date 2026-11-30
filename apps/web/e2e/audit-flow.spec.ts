@@ -34,7 +34,7 @@ test.describe('audit flow', () => {
     await expect(
       page.getByText('Product page, cart & checkout, trust and AOV checks'),
     ).toBeVisible();
-    const findings = page.locator('article');
+    const findings = page.locator('#issues article');
     await expect(findings).toHaveCount(3);
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
 
@@ -83,7 +83,7 @@ test.describe('audit flow', () => {
     await page.goto(`/r/${token}`);
     await expect(page.getByText(/shared read-only report/i)).toBeVisible();
     await expect(page.getByRole('heading', { name: /every issue, prioritized/i })).toBeVisible();
-    expect(await page.locator('article').count()).toBeGreaterThan(3);
+    expect(await page.locator('#issues article').count()).toBeGreaterThan(3);
 
     // Print layout: expanded fix steps, report-ready marker for the PDF job.
     await page.goto(`/r/${token}/print`);

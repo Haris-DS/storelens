@@ -1,10 +1,12 @@
 import 'server-only';
 import {
   buildAudienceProfile,
+  buildMarketInsights,
   buildSiteSignals,
   type AudienceProfile,
   type AudienceSignals,
   type CapturedPage,
+  type MarketInsights,
   type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
@@ -142,6 +144,15 @@ export function pagesFromCaptures(
 export interface CaptureInsights {
   audience: AudienceProfile;
   signals: SiteSignals;
+  /** Primary market, its preferred payment methods (seen or not) and country practices. */
+  markets: MarketInsights;
+}
+
+/** Text the market module searches for payment icons, scripts and cross-border hints. */
+export function marketHaystack(captures: CaptureLike[]): string {
+  return captures
+    .map((c) => [c.dom?.html ?? '', c.dom?.bodyText ?? '', ...(c.dom?.scriptSrcs ?? [])].join('\n'))
+    .join('\n');
 }
 
 /**
@@ -177,8 +188,15 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
   );
   const captures = fetched.filter((c): c is Located => c !== null);
   if (captures.length === 0) return null;
+  const audienceSignals = signalsFromCaptures(audit.store, captures);
   return {
-    audience: buildAudienceProfile(signalsFromCaptures(audit.store, captures)),
+    audience: buildAudienceProfile(audienceSignals),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
+    markets: buildMarketInsights({
+      country: audienceSignals.country,
+      currency: audienceSignals.currency,
+      locale: audienceSignals.locale,
+      haystack: marketHaystack(captures),
+    }),
   };
 }

@@ -5,6 +5,7 @@ import {
   BarChart3,
   CalendarDays,
   FlaskConical,
+  Globe2,
   Gauge,
   LayoutDashboard,
   LineChart,
@@ -24,6 +25,7 @@ export type ReportSectionId =
   | 'performance'
   | 'seo'
   | 'audience'
+  | 'markets'
   | 'revenue'
   | 'roadmap'
   | 'tests'
@@ -37,6 +39,7 @@ const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   performance: Gauge,
   seo: Search,
   audience: Users,
+  markets: Globe2,
   revenue: Wallet,
   roadmap: CalendarDays,
   tests: FlaskConical,

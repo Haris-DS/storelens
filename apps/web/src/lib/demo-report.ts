@@ -1,5 +1,10 @@
 import { ALL_CHECKS } from '@storelens/checks';
-import { buildAudienceProfile, buildSiteSignals, type CapturedPage } from '@storelens/analytics';
+import {
+  buildAudienceProfile,
+  buildMarketInsights,
+  buildSiteSignals,
+  type CapturedPage,
+} from '@storelens/analytics';
 import {
   computeCategoryScores,
   computeOverallScore,
@@ -179,6 +184,13 @@ function demoInsights(): CaptureInsights {
     },
   ];
   return {
+    // Sample footer: Shop Pay, Apple Pay and PayPal icons; no Klarna/Clearpay; ships to the EU.
+    markets: buildMarketInsights({
+      country: 'GB',
+      currency: 'GBP',
+      locale: 'en-GB',
+      haystack: `${HOME_HTML} <svg aria-labelledby="pi-shopify_pay"></svg><svg aria-labelledby="pi-apple_pay"></svg><svg aria-labelledby="pi-paypal"></svg> We ship to the UK and internationally. Country/region: United Kingdom (GBP £)`,
+    }),
     signals: buildSiteSignals(pages),
     audience: buildAudienceProfile({
       domain: DEMO_DOMAIN,
