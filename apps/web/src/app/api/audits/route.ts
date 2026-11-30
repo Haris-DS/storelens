@@ -19,12 +19,9 @@ export function POST(req: Request): Promise<Response> {
     if (!user) {
       const captcha = await verifyTurnstile(input.turnstileToken, clientIp(req));
       if (!captcha.ok) {
-        // A misconfigured captcha is our fault, not the visitor's: say so instead of asking
+        // A missing captcha secret is our fault, not the visitor's: say so instead of asking
         // them to retry a verification that can never succeed.
-        if (
-          captcha.reason === 'captcha_not_configured' ||
-          captcha.reason === 'captcha_test_keys_in_production'
-        )
+        if (captcha.reason === 'captcha_not_configured')
           throw new ApiError(
             503,
             'AUDITS_UNAVAILABLE',
