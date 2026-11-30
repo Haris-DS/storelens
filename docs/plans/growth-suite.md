@@ -53,6 +53,14 @@ Status: **Phase 0 in progress (2026-11-30).** Brief: enhance the live StoreLens 
 - Routes: `/app` shell with sidebar (Overview, Analytics, Demographics, Theme Audit, Recommendations, A/B Tests, Mobile, Settings) scoped per store: `/app/[storeId]/…`; `GET /api/stores/:id/analytics?range&compare`, `GET /api/stores/:id/demographics?range`. Recharts components in `packages/ui/src/charts/` (line/area, bar, donut, funnel) + `InsightLine` (rule-based takeaway generator with tests).
 - Flags: `FEATURE_APP_SHELL`, `FEATURE_ANALYTICS`.
 
+**Phase 1 as built (branch `feat/growth-phase1-dashboards`):**
+
+- `packages/analytics`: raw provider shape (`RawAnalytics` / `RawDemographics`) → pure builders (`buildAnalyticsSnapshot`, `buildDemographicsSnapshot`) → snapshot. Providers only produce raw data, so GA4/Shopify/Woo in Phase 2 reuse every formula, insight rule and page. Deterministic demo provider seeded by store id (same day = same numbers in every range). Insight lines are rule-based and fall back to neutral text on thin data; catch-all buckets ("Other", "Unknown") are never ranked or named.
+- `packages/platform`: `PlatformAdapter` (`adaptFixGuide`, `editorLink`, `connections`); Shopify passes guides through unchanged (and `unknown` maps to Shopify, so the public audit is unchanged); WooCommerce has written steps for 20 checks and neutral steps for the rest; generic adapter for other platforms. Applied in `report-data.ts`.
+- Web: `/app` → user's latest store or `/app/demo`; `/app/[storeId]` (Overview), `/analytics`, `/demographics`, `/audit` (Theme Audit = audit history linking to existing reports, scoped to the viewer's own audits); `GET /api/stores/:id/analytics|demographics`. Access: demo public, real stores via `canManageStore`. Charts in `packages/ui` (recharts 3.10.1 pinned) using validated `--chart-*` tokens.
+- No schema change in Phase 1: `DataConnection` / `AnalyticsCache` move to Phase 2 with the connections that need them.
+- Flags: `FEATURE_APP_SHELL`, `FEATURE_ANALYTICS`, `FEATURE_DEMOGRAPHICS` (unset = on in dev, off in production).
+
 ### 3.3 Phase 2 — connections
 
 - GA4: Google OAuth (own client, scope `analytics.readonly`), `/api/connections/ga4/start|callback`, property picker, Data API `runReport` queries for KPIs/time series/funnel (event-based)/channels/devices/demographics (Google signals needed for age/gender/interests; otherwise `not available`). Cache 15 min, respect quota errors.

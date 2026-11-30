@@ -21,7 +21,14 @@ const nextConfig: NextConfig = {
   // Do not write an AGENTS.md into the app on `next dev`; repo guidance lives in docs/.
   agentRules: false,
   // Workspace packages ship TypeScript sources (including the generated Prisma client); Next compiles them.
-  transpilePackages: ['@storelens/shared', '@storelens/ui', '@storelens/checks', '@storelens/db'],
+  transpilePackages: [
+    '@storelens/shared',
+    '@storelens/ui',
+    '@storelens/checks',
+    '@storelens/db',
+    '@storelens/analytics',
+    '@storelens/platform',
+  ],
   // Server-only native/driver packages must not be bundled.
   serverExternalPackages: [
     '@prisma/client',

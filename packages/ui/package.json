@@ -17,10 +17,12 @@
     "@radix-ui/react-collapsible": "^1.2.1",
     "@radix-ui/react-dialog": "^1.3.1",
     "@radix-ui/react-tooltip": "^1.4.1",
+    "@storelens/analytics": "workspace:*",
     "@storelens/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.65.0",
+    "recharts": "3.10.1",
     "tailwind-merge": "^3.7.0"
   },
   "peerDependencies": {

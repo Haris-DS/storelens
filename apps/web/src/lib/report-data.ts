@@ -1,4 +1,5 @@
 import { parseJsonColumnOr } from '@storelens/db';
+import { adapterFor } from '@storelens/platform';
 import {
   CategoryScoresSchema,
   CHECK_CATEGORIES,
@@ -155,7 +156,19 @@ export function revenueForFinding(
   return estimateFindingRevenue({ metrics, uplift: range });
 }
 
-export function toFindingView(row: FindingRowLike, metrics?: StoreMetricsView | null): FindingView {
+export function toFindingView(
+  row: FindingRowLike,
+  metrics?: StoreMetricsView | null,
+  platform?: Platform | null,
+): FindingView {
+  // Fix guides are stored as rendered for Shopify; the platform adapter rewrites them for
+  // WooCommerce / other platforms (Shopify and unknown pass through unchanged).
+  const stored = parseJsonColumnOr(FixGuideSchema, row.fixGuide, FALLBACK_GUIDE);
+  const {
+    platform: _p,
+    platformSpecific: _s,
+    ...fixGuide
+  } = adapterFor(platform).adaptFixGuide(row.checkId, stored);
   return {
     id: row.id,
     checkId: row.checkId,
@@ -173,7 +186,7 @@ export function toFindingView(row: FindingRowLike, metrics?: StoreMetricsView | 
     personalizedTitle: row.personalizedTitle,
     personalizedWhy: row.personalizedWhy,
     evidence: parseJsonColumnOr(EvidenceArraySchema, row.evidence, []),
-    fixGuide: parseJsonColumnOr(FixGuideSchema, row.fixGuide, FALLBACK_GUIDE),
+    fixGuide,
     isAov: row.isAov,
     progress: row.progress?.[0]?.state ?? null,
     revenue: revenueForFinding(row, metrics),
@@ -218,7 +231,7 @@ export function buildReportData(
   const metricsVisible = viewer === 'admin' || (viewer === 'owner' && options.storeOwner === true);
   const metrics = metricsVisible ? (audit.store.metrics ?? null) : null;
   const findings = audit.findings
-    .map((row) => toFindingView(row, metrics))
+    .map((row) => toFindingView(row, metrics, audit.store.platform))
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
   const gated = viewer === 'creator';
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
