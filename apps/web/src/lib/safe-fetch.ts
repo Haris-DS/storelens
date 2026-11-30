@@ -1,5 +1,6 @@
 import 'server-only';
 import dns from 'node:dns';
+import net from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { Agent, fetch as undiciFetch } from 'undici';
 
@@ -116,6 +117,16 @@ export async function safeGetHtml(
       throw new BlockedTargetError('Only http(s) URLs are allowed');
     if (current.username || current.password)
       throw new BlockedTargetError('URLs with credentials are not allowed');
+    // The connect-time DNS guard is skipped by Node when the host is already an IP literal
+    // (e.g. a redirect to http://127.0.0.1 or http://169.254.169.254), so check every hop here.
+    const host = current.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(host)) {
+      if (isBlockedIp(host)) throw new BlockedTargetError('That address is not public');
+    } else {
+      if (/(^|\.)(localhost|local|internal|localdomain)$/i.test(host))
+        throw new BlockedTargetError('That address is not public');
+      await publicAddresses(host);
+    }
     const res = await undiciFetch(current, {
       dispatcher: guardedAgent(),
       redirect: 'manual',

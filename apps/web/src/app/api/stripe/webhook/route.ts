@@ -33,8 +33,12 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   const prisma = db();
-  if (await prisma.stripeEvent.findUnique({ where: { id: event.id } }))
+  // Claim the event first (unique id): two concurrent deliveries can't both be applied.
+  try {
+    await prisma.stripeEvent.create({ data: { id: event.id, type: event.type } });
+  } catch {
     return NextResponse.json({ received: true, duplicate: true });
+  }
 
   try {
     switch (event.type) {
@@ -54,9 +58,13 @@ export async function POST(req: Request): Promise<Response> {
       }
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
-      case 'customer.subscription.deleted':
-        await upsertSubscriptionFromStripe(event.data.object);
+      case 'customer.subscription.deleted': {
+        // Apply Stripe's *current* state, not the event payload: a late retry of an older
+        // "updated (active)" event must not reactivate a subscription cancelled since.
+        const current = await s.subscriptions.retrieve(event.data.object.id);
+        await upsertSubscriptionFromStripe(current);
         break;
+      }
       case 'invoice.paid':
         await recordInvoice(event.data.object, 'succeeded');
         break;
@@ -81,12 +89,9 @@ export async function POST(req: Request): Promise<Response> {
     }
   } catch (e) {
     console.error('[stripe] webhook handler failed', event.type, e);
-    // 500 → Stripe retries later; the event is not marked processed.
+    // Release the claim so Stripe's retry is processed, then ask Stripe to retry (500).
+    await prisma.stripeEvent.delete({ where: { id: event.id } }).catch(() => undefined);
     return NextResponse.json({ error: 'handler failed' }, { status: 500 });
   }
-
-  await prisma.stripeEvent
-    .create({ data: { id: event.id, type: event.type } })
-    .catch(() => undefined);
   return NextResponse.json({ received: true });
 }

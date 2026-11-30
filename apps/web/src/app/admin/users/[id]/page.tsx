@@ -106,6 +106,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
               id: user.id,
               status: user.status,
               isSelf: user.id === admin.id,
+              canEditBilling: admin.role === 'superadmin',
               plans,
               subscription: s
                 ? {

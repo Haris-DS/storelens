@@ -178,6 +178,23 @@ the official apps or a custom pixel), and quick links into Shopify admin.
 
 Access tokens are encrypted at rest (AES-256-GCM); disconnecting uninstalls the app from the store.
 
+## Security
+
+- **Headers**: Content-Security-Policy (self + Turnstile, Supabase, Sentry; no framing or
+  plugins), HSTS (2 years, preload), COOP, nosniff, strict referrer and permissions policies.
+- **Auth**: Supabase hashes passwords; sign-in, sign-up, reset and magic-link requests are
+  limited per IP and per email. Roles are enforced server-side on every admin page and API;
+  suspended accounts lose staff access. Only super admins change billing, pricing or roles.
+- **CSRF**: SameSite=Lax session cookies plus a same-origin check on every API write.
+- **SSRF**: user-supplied URLs (theme detector, audits) are resolved and checked against
+  private/reserved ranges on every redirect hop.
+- **Payments**: Stripe webhooks are signature-verified, claimed once per event and re-read
+  from Stripe before applying. **Shopify**: OAuth HMAC + state cookie, encrypted tokens,
+  verified webhooks, validated pixel ids.
+- **AI**: inputs are size-capped and limited per IP; assistants never receive fix steps or
+  private sales data on free tiers, and website text is treated as data.
+- **Bot protection**: set real Cloudflare Turnstile keys in production (test keys always pass).
+
 ## Deploying
 
 Production deploys on Vercel run `scripts/vercel-migrate.mjs` before the build: it applies any

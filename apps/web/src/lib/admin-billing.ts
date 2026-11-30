@@ -6,13 +6,13 @@ import { db } from './db';
 /** Route-handler guard: the current user if admin, else null (callers answer 404). */
 export async function adminOrNull() {
   const user = await currentUser();
-  return isStaff(user?.role) ? user : null;
+  return user && isStaff(user.role) && user.status !== 'suspended' ? user : null;
 }
 
 /** Owner-only API guard: the current user if super admin, else null (callers answer 404). */
 export async function superAdminOrNull() {
   const user = await currentUser();
-  return isSuperAdmin(user?.role) ? user : null;
+  return user && isSuperAdmin(user.role) && user.status !== 'suspended' ? user : null;
 }
 
 export interface BusinessStats {

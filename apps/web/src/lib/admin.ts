@@ -8,7 +8,8 @@ import { db } from './db';
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await currentUser();
   if (!user) redirect('/login?next=/admin');
-  if (!isStaff(user.role)) redirect('/dashboard');
+  // A suspended staff account loses admin access until reactivated.
+  if (!isStaff(user.role) || user.status === 'suspended') redirect('/dashboard');
   return user;
 }
 

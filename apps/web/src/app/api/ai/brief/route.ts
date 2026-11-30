@@ -5,7 +5,8 @@ import { aiConfigured } from '@/lib/ai/provider';
 import { loadCaptureInsights } from '@/lib/audience';
 import { db } from '@/lib/db';
 import { loadReport } from '@/lib/report';
-import { apiError, handle, parseBody } from '@/lib/request';
+import { allowRequest } from '@/lib/memory-rate-limit';
+import { apiError, handle, ipHashFor, parseBody } from '@/lib/request';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,8 @@ const Input = z.union([
   z.object({ auditId: z.string().min(1).max(64) }),
   z.object({ shareToken: z.string().min(1).max(128) }),
 ]);
+
+const inflight = new Map<string, Promise<AiBrief>>();
 
 const Cache = z.object({ full: AiBriefSchema.optional(), limited: AiBriefSchema.optional() });
 
@@ -26,6 +29,8 @@ export function POST(req: Request): Promise<Response> {
   return handle(async () => {
     if (!aiConfigured())
       return apiError(409, 'AI_DISABLED', 'The AI analyst is not available yet.');
+    if (!allowRequest(`brief:${ipHashFor(req) ?? 'anon'}`, 10, 10 * 60 * 1000))
+      return apiError(429, 'RATE_LIMITED', 'Too many requests. Please wait a few minutes.');
     const input = await parseBody(req, Input);
     const data = await loadReport(input);
     if (!data || data.audit.status !== 'done')
@@ -39,9 +44,17 @@ export function POST(req: Request): Promise<Response> {
     const cached = cache[variant];
     if (cached) return NextResponse.json({ brief: cached, cached: true });
 
+    // One generation per audit+variant at a time: concurrent first views share it.
+    const key = `${data.audit.id}:${variant}`;
     let brief: AiBrief;
     try {
-      brief = await generateBrief(data, await loadCaptureInsights(data.audit.id));
+      let job = inflight.get(key);
+      if (!job) {
+        job = (async () => generateBrief(data, await loadCaptureInsights(data.audit.id)))();
+        inflight.set(key, job);
+        void job.finally(() => inflight.delete(key)).catch(() => undefined);
+      }
+      brief = await job;
     } catch (e) {
       console.error('[ai] brief failed', e);
       return apiError(502, 'AI_FAILED', 'The AI analyst is busy. Please try again in a minute.');

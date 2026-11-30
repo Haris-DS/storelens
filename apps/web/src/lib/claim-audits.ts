@@ -40,8 +40,18 @@ export async function claimAuditsForUser(userId: string): Promise<string[]> {
         }),
         ...(org
           ? [
+              // Same rule as decideStoreOwnership: never take over a store whose metrics
+              // another user entered.
               prisma.store.updateMany({
-                where: { id: audit.storeId, orgId: null },
+                where: {
+                  id: audit.storeId,
+                  orgId: null,
+                  OR: [
+                    { metrics: { is: null } },
+                    { metrics: { is: { updatedByUserId: null } } },
+                    { metrics: { is: { updatedByUserId: userId } } },
+                  ],
+                },
                 data: { orgId: org.id },
               }),
             ]
