@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import { ArrowRight, FlaskConical } from 'lucide-react';
 import { Container } from '@storelens/ui';
 import { ReportView } from '@/components/report/report-view';
@@ -26,12 +26,9 @@ export default function DemoPage() {
               interactive.
             </span>
           </p>
-          <Link
-            href="/#audit"
-            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 sm:self-auto"
-          >
+          <AuditLink className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 sm:self-auto">
             Audit your store <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-          </Link>
+          </AuditLink>
         </Container>
       </div>
       <Container className="max-w-7xl py-8 sm:py-10">

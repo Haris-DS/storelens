@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import {
   ArrowRight,
   BarChart3,
@@ -457,12 +458,9 @@ export default function HomePage() {
             Free first audit · about 2 minutes · public pages only.
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Link
-              href="#audit"
-              className="btn-glow inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold"
-            >
+            <AuditLink className="btn-glow inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold">
               Run free audit <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
+            </AuditLink>
             <Link
               href="/login?mode=signup"
               className="btn-ghost inline-flex h-12 items-center gap-2 rounded-full px-7 text-sm font-semibold"

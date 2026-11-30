@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import { ArrowRight } from 'lucide-react';
 import { Brand } from './brand';
 
@@ -48,25 +49,31 @@ export function SiteFooter() {
             Evidence-based audits for stores that want to{' '}
             <span className="text-glow">sell more</span>.
           </p>
-          <Link
-            href="/#audit"
-            className="btn-glow mt-6 inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold"
-          >
+          <AuditLink className="btn-glow mt-6 inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold">
             Run free audit <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
+          </AuditLink>
         </div>
         {COLUMNS.map((c) => (
           <nav key={c.title} aria-label={c.title} className="flex flex-col gap-2.5">
             <span className="font-heading text-lg text-foreground">{c.title}</span>
-            {c.links.map(([href, label]) => (
-              <Link
-                key={href}
-                href={href}
-                className="text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {label}
-              </Link>
-            ))}
+            {c.links.map(([href, label]) =>
+              href === '/#audit' ? (
+                <AuditLink
+                  key={href}
+                  className="text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {label}
+                </AuditLink>
+              ) : (
+                <Link
+                  key={href}
+                  href={href}
+                  className="text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {label}
+                </Link>
+              ),
+            )}
           </nav>
         ))}
       </div>

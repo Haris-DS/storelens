@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { AuditLink } from '@/components/audit-link';
 import { ArrowRight, CheckCircle2, Globe, Loader2, Paintbrush, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
@@ -153,12 +153,9 @@ export function ThemeDetector() {
               <p className="text-sm text-muted-foreground">
                 Want to know what this theme setup costs in conversions?
               </p>
-              <Link
-                href="/#audit"
-                className="btn-ghost inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold"
-              >
+              <AuditLink className="btn-ghost inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold">
                 Run a free audit <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
+              </AuditLink>
             </div>
           ) : null}
         </div>
