@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, Loader2, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Crown, Gem, Loader2, Minus, Rocket, Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { FEATURE_LABELS, type PlanFeatures, type PlanLimits } from '@storelens/shared';
 import { cn } from '@storelens/ui';
 
 export interface PricingPlan {
@@ -16,16 +17,29 @@ export interface PricingPlan {
   yearlySavingPct: number | null;
   highlights: string[];
   highlighted: boolean;
+  limits: PlanLimits;
+  features: PlanFeatures;
 }
 
 type Viewer =
   | { signedIn: false }
   | { signedIn: true; currentPlanId: string | null; pendingPlanId: string | null };
 
+const PLAN_ICON = { basic: Rocket, premium: Gem, ultra: Crown } as const;
+
+const limitText = (n: number | null, unit: string) => (n == null ? 'Unlimited' : `${n} ${unit}`);
+const historyText = (d: number | null) =>
+  d == null
+    ? 'Unlimited'
+    : d >= 365
+      ? `${Math.round(d / 365)} year${d >= 730 ? 's' : ''}`
+      : `${d} days`;
+
 /**
- * Three plan cards with a monthly/yearly toggle. Prices come from the admin-managed plans;
- * an unset price reads "Pricing coming soon". Signed-in users request a plan (an admin
- * activates it until online payments exist); visitors are sent to sign-up.
+ * Three plan cards with a monthly/yearly toggle, plus a comparison table. Prices, limits and
+ * features all come from the admin-managed plans; an unset price reads "Pricing coming soon".
+ * Signed-in users request a plan (an admin activates it until online payments exist); visitors
+ * are sent to sign-up.
  */
 export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: Viewer }) {
   const [interval, setInterval] = useState<'month' | 'year'>('month');
@@ -35,6 +49,7 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
   );
   const [error, setError] = useState<string | null>(null);
   const anyYearly = plans.some((p) => p.yearly);
+  const bestSaving = Math.max(0, ...plans.map((p) => p.yearlySavingPct ?? 0));
 
   async function request(planId: string) {
     setBusy(planId);
@@ -54,11 +69,11 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
 
   return (
     <div>
-      <div className="flex justify-center">
+      <div className="flex flex-col items-center gap-2">
         <div
           role="radiogroup"
           aria-label="Billing period"
-          className="inline-flex rounded-xl border border-border bg-card p-1 text-sm shadow-elevated"
+          className="glass inline-flex rounded-full p-1 text-sm"
         >
           {(['month', 'year'] as const).map((i) => (
             <button
@@ -68,117 +83,176 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
               aria-checked={interval === i}
               onClick={() => setInterval(i)}
               className={cn(
-                'rounded-lg px-4 py-1.5 transition-colors',
-                interval === i
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:text-foreground',
+                'rounded-full px-5 py-2 font-medium transition-colors',
+                interval === i ? 'btn-glow' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {i === 'month' ? 'Monthly' : 'Yearly'}
+              {i === 'year' && bestSaving > 0 ? (
+                <span className="ml-1.5 rounded-full bg-gold/20 px-1.5 py-0.5 text-[10px] font-semibold text-gold">
+                  −{bestSaving}%
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
+        {interval === 'year' && !anyYearly ? (
+          <p className="text-xs text-muted-foreground">Yearly pricing will be announced soon.</p>
+        ) : null}
       </div>
-      {interval === 'year' && !anyYearly ? (
-        <p className="mt-3 text-center text-xs text-muted-foreground">
-          Yearly pricing will be announced soon.
-        </p>
-      ) : null}
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-3">
+      <div className="mt-12 grid items-stretch gap-6 lg:grid-cols-3">
         {plans.map((p) => {
           const price = interval === 'month' ? p.monthly : p.yearly;
           const isCurrent = viewer.signedIn && viewer.currentPlanId === p.id;
           const isRequested = requested === p.id;
+          const Icon = PLAN_ICON[p.id as keyof typeof PLAN_ICON] ?? Sparkles;
           return (
             <article
               key={p.id}
               className={cn(
-                'relative flex flex-col rounded-2xl border bg-card p-6 shadow-elevated transition-colors',
-                p.highlighted
-                  ? 'border-primary/60 ring-1 ring-primary/30'
-                  : 'border-border hover:border-foreground/20',
+                'glass relative flex flex-col overflow-hidden rounded-[28px] transition-transform duration-300 hover:-translate-y-1',
+                p.highlighted && 'rim lg:-mt-4 lg:mb-[-1rem] lg:pb-4',
               )}
             >
               {p.highlighted ? (
-                <span className="absolute -top-3 left-6 inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                  <Sparkles className="h-3 w-3" aria-hidden /> Most popular
-                </span>
+                <div
+                  className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[120%] -translate-x-1/2 rounded-full bg-primary/30 blur-3xl"
+                  aria-hidden
+                />
               ) : null}
-              <h3 className="text-lg font-semibold">{p.name}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{p.tagline}</p>
-              <div className="mt-5 min-h-[56px]">
-                {price ? (
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-semibold tracking-tight tabular-nums">
-                      {price}
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      /{interval === 'month' ? 'month' : 'year'}
-                    </span>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="text-2xl font-semibold tracking-tight">Pricing coming soon</div>
-                    <div className="text-xs text-muted-foreground">
-                      Request access and we’ll confirm the price with you.
-                    </div>
-                  </div>
-                )}
-                {interval === 'year' && price && p.yearlySavingPct ? (
-                  <div className="mt-1 text-xs text-primary">
-                    Save {p.yearlySavingPct}% vs monthly
-                  </div>
+              <header className="relative flex items-center gap-3 border-b border-border/70 px-7 pb-5 pt-7">
+                <span
+                  className={cn(
+                    'inline-flex h-12 w-12 items-center justify-center rounded-2xl',
+                    p.highlighted
+                      ? 'bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary)_55%,var(--gold))] text-white shadow-[0_10px_30px_-10px_var(--beam)]'
+                      : 'bg-primary/15 text-primary',
+                  )}
+                >
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <div>
+                  <h3 className="font-heading text-3xl leading-none">{p.name}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{p.tagline}</p>
+                </div>
+                {p.highlighted ? (
+                  <span className="ml-auto inline-flex items-center gap-1 self-start rounded-full bg-gold px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-background">
+                    <Sparkles className="h-3 w-3" aria-hidden /> Popular
+                  </span>
                 ) : null}
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">{p.description}</p>
-              <ul className="mt-5 flex-1 space-y-2.5 text-sm">
-                {p.highlights.map((h) => (
-                  <li key={h} className="flex gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-                    <span>{h}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-6">
-                {!viewer.signedIn ? (
-                  <Link
-                    href={`/login?mode=signup&next=${encodeURIComponent('/pricing')}`}
-                    className={cn(
-                      'inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition',
-                      p.highlighted
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                        : 'border border-border hover:bg-muted',
-                    )}
-                  >
-                    Get started
-                  </Link>
-                ) : isCurrent ? (
-                  <div className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-success/40 bg-success/10 text-sm font-medium text-success-foreground dark:text-success">
-                    Your current plan
-                  </div>
-                ) : isRequested ? (
-                  <div className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-center text-sm font-medium text-primary">
-                    Requested — we’ll confirm shortly
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => request(p.id)}
-                    disabled={busy !== null}
-                    className={cn(
-                      'inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition disabled:opacity-60',
-                      p.highlighted
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                        : 'border border-border hover:bg-muted',
-                    )}
-                  >
-                    {busy === p.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : null}
-                    {viewer.currentPlanId ? `Switch to ${p.name}` : `Choose ${p.name}`}
-                  </button>
-                )}
+              </header>
+
+              <div className="relative flex flex-1 flex-col px-7 pb-7 pt-6">
+                <div className="min-h-[72px]">
+                  {price ? (
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-heading text-6xl leading-none tabular-nums">
+                        {price}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        /{interval === 'month' ? 'month' : 'year'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="font-heading text-4xl leading-none">
+                        <span className="text-glow">Coming soon</span>
+                      </div>
+                      <div className="mt-1.5 text-xs text-muted-foreground">
+                        Request access and we’ll confirm the price with you.
+                      </div>
+                    </div>
+                  )}
+                  {interval === 'year' && price && p.yearlySavingPct ? (
+                    <div className="mt-1.5 text-xs font-medium text-gold">
+                      Save {p.yearlySavingPct}% vs monthly
+                    </div>
+                  ) : null}
+                </div>
+                <p className="mt-3 text-sm text-muted-foreground">{p.description}</p>
+
+                <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+                  {[
+                    [
+                      p.limits.auditsPerMonth == null ? '∞' : String(p.limits.auditsPerMonth),
+                      'audits / mo',
+                    ],
+                    [
+                      p.limits.storesPerMonth == null ? '∞' : String(p.limits.storesPerMonth),
+                      'stores',
+                    ],
+                    [
+                      p.limits.historyDays == null
+                        ? '∞'
+                        : p.limits.historyDays >= 365
+                          ? `${Math.round(p.limits.historyDays / 365)}y`
+                          : `${p.limits.historyDays}d`,
+                      'history',
+                    ],
+                  ].map(([v, l]) => (
+                    <div
+                      key={l}
+                      className="rounded-2xl border border-border/70 bg-background/40 py-2.5"
+                    >
+                      <div className="font-heading text-2xl leading-none">{v}</div>
+                      <div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {l}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-6 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  What’s included
+                </div>
+                <ul className="mt-3 flex-1 space-y-2.5 text-sm">
+                  {p.highlights.map((h) => (
+                    <li key={h} className="flex gap-2.5">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                        <Check className="h-3 w-3" aria-hidden />
+                      </span>
+                      <span>{h}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-7">
+                  {!viewer.signedIn ? (
+                    <Link
+                      href={`/login?mode=signup&next=${encodeURIComponent('/pricing')}`}
+                      className={cn(
+                        'inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold',
+                        p.highlighted ? 'btn-glow' : 'btn-ghost',
+                      )}
+                    >
+                      Choose {p.name} <ArrowRight className="h-4 w-4" aria-hidden />
+                    </Link>
+                  ) : isCurrent ? (
+                    <div className="inline-flex h-12 w-full items-center justify-center rounded-full border border-success/40 bg-success/10 text-sm font-medium text-success-foreground dark:text-success">
+                      Your current plan
+                    </div>
+                  ) : isRequested ? (
+                    <div className="inline-flex h-12 w-full items-center justify-center rounded-full border border-primary/40 bg-primary/10 px-3 text-center text-sm font-medium text-primary">
+                      Requested — we’ll confirm shortly
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => request(p.id)}
+                      disabled={busy !== null}
+                      className={cn(
+                        'inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold disabled:opacity-60',
+                        p.highlighted ? 'btn-glow' : 'btn-ghost',
+                      )}
+                    >
+                      {busy === p.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      ) : null}
+                      {viewer.currentPlanId ? `Switch to ${p.name}` : `Choose ${p.name}`}
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           );
@@ -189,10 +263,89 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
           {error}
         </p>
       ) : null}
-      <p className="mt-6 text-center text-xs text-muted-foreground">
+      <p className="mx-auto mt-8 max-w-2xl text-center text-xs text-muted-foreground">
         Online card payments are coming soon. Until then, choosing a plan sends a request and we
         activate it for you — you are never charged automatically.
       </p>
+
+      {/* Compare plans (from the same admin-managed limits and features) */}
+      <div className="glass mt-14 overflow-x-auto rounded-3xl">
+        <table className="w-full min-w-[620px] text-sm">
+          <caption className="sr-only">Compare plans</caption>
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className="px-6 py-4 text-left">
+                <span className="font-heading text-xl">Compare plans</span>
+              </th>
+              {plans.map((p) => (
+                <th
+                  key={p.id}
+                  scope="col"
+                  className={cn(
+                    'font-heading px-4 py-4 text-center text-lg',
+                    p.highlighted && 'text-primary',
+                  )}
+                >
+                  {p.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              [
+                'Store audits per month',
+                (p: PricingPlan) => limitText(p.limits.auditsPerMonth, ''),
+              ],
+              [
+                'Different stores per month',
+                (p: PricingPlan) => limitText(p.limits.storesPerMonth, ''),
+              ],
+              ['Audit history', (p: PricingPlan) => historyText(p.limits.historyDays)],
+            ].map(([label, fn]) => (
+              <tr key={label as string} className="border-b border-border/60">
+                <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
+                  {label as string}
+                </th>
+                {plans.map((p) => (
+                  <td key={p.id} className="px-4 py-3 text-center font-medium tabular-nums">
+                    {(fn as (p: PricingPlan) => string)(p).trim()}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="border-b border-border/60">
+              <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
+                Full CRO, UX, speed, SEO & analytics audit
+              </th>
+              {plans.map((p) => (
+                <td key={p.id} className="px-4 py-3">
+                  <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
+                </td>
+              ))}
+            </tr>
+            {(Object.keys(FEATURE_LABELS) as Array<keyof PlanFeatures>).map((k) => (
+              <tr key={k} className="border-b border-border/60 last:border-0">
+                <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
+                  {FEATURE_LABELS[k]}
+                </th>
+                {plans.map((p) => (
+                  <td key={p.id} className="px-4 py-3">
+                    {p.features[k] ? (
+                      <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
+                    ) : (
+                      <Minus
+                        className="mx-auto h-4 w-4 text-muted-foreground/60"
+                        aria-label="Not included"
+                      />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

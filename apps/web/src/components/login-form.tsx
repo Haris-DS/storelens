@@ -14,7 +14,7 @@ const ERRORS: Record<string, string> = {
 type Mode = 'signin' | 'signup' | 'forgot' | 'link';
 
 const INPUT =
-  'h-11 w-full rounded-xl border border-input bg-card px-3.5 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/60';
+  'h-12 w-full rounded-2xl border border-input bg-background/60 px-4 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15';
 
 async function post(
   url: string,
@@ -136,7 +136,7 @@ export function LoginForm({
         <div
           role="tablist"
           aria-label="Account"
-          className="grid grid-cols-2 rounded-xl bg-muted p-1 text-sm"
+          className="grid grid-cols-2 rounded-full border border-border bg-background/50 p-1 text-sm"
         >
           {(['signin', 'signup'] as const).map((m) => (
             <button
@@ -149,8 +149,8 @@ export function LoginForm({
                 setError(null);
               }}
               className={cn(
-                'rounded-lg py-2 transition-colors',
-                mode === m ? 'bg-card font-medium shadow-sm' : 'text-muted-foreground',
+                'rounded-full py-2 font-medium transition-colors',
+                mode === m ? 'btn-glow' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {m === 'signin' ? 'Sign in' : 'Create account'}
@@ -221,7 +221,7 @@ export function LoginForm({
         <button
           type="submit"
           disabled={busy || !email || (showPassword && !password)}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+          className="btn-glow inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold disabled:opacity-60"
         >
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

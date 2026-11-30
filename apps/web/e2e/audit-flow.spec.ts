@@ -11,7 +11,7 @@ const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
 test.describe('audit flow', () => {
   test('submit a store URL, watch progress and open the report', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing you conversions/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing your store sales/);
 
     await page.getByLabel('Your store URL').fill(STORE_URL);
     await page.getByRole('button', { name: /run free audit/i }).click();
@@ -22,7 +22,10 @@ test.describe('audit flow', () => {
     await expect(page.getByRole('progressbar')).toBeVisible();
     // The pipeline list is shown (unless the audit already finished and redirected).
     await expect(
-      page.getByText('Audit pipeline').or(page.getByRole('heading', { name: /top \d+ issues/i })),
+      page
+        .getByRole('main')
+        .getByText('Audit pipeline')
+        .or(page.getByRole('heading', { name: /top \d+ issues/i })),
     ).toBeVisible();
 
     // The worker finishes within the 3-minute budget; the page redirects to the report.
@@ -32,9 +35,9 @@ test.describe('audit flow', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(FIXTURE_HOST);
     await expect(page.getByLabel(/overall score/i)).toBeVisible();
     await expect(
-      page.getByText('Product page, cart & checkout, trust and AOV checks'),
+      page.getByRole('main').getByText('Product page, cart & checkout, trust and AOV checks'),
     ).toBeVisible();
-    const findings = page.locator('#issues article');
+    const findings = page.getByRole('main').locator('#issues article');
     await expect(findings).toHaveCount(3);
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
 
@@ -81,14 +84,21 @@ test.describe('audit flow', () => {
     // Share link = full read-only report with all findings.
     const token = await shareTokenFor(page, auditId);
     await page.goto(`/r/${token}`);
-    await expect(page.getByText(/shared read-only report/i)).toBeVisible();
+    await expect(page.getByRole('main').getByText(/shared read-only report/i)).toBeVisible();
     await expect(page.getByRole('heading', { name: /every issue, prioritized/i })).toBeVisible();
-    expect(await page.locator('#issues article').count()).toBeGreaterThan(3);
+    expect(await page.getByRole('main').locator('#issues article').count()).toBeGreaterThan(3);
 
     // Print layout: expanded fix steps, report-ready marker for the PDF job.
     await page.goto(`/r/${token}/print`);
-    await expect(page.locator('[data-report-ready="true"]')).toBeVisible();
-    await expect(page.getByText(/How to fix it/).first()).toBeVisible();
+    await expect(
+      page.getByRole('main').locator('[data-report-ready="true"]').first(),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/How to fix it/)
+        .first(),
+    ).toBeVisible();
   });
 
   test('rate limit: a 4th anonymous audit from the same IP is refused', async ({ request }) => {

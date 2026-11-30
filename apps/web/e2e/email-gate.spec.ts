@@ -26,7 +26,7 @@ test.describe('email gate', () => {
 
     await page.getByLabel('Email address').fill(email);
     await page.getByRole('button', { name: /email me the full report/i }).click();
-    await expect(page.getByText(/check your inbox/i)).toBeVisible();
+    await expect(page.getByRole('main').getByText(/check your inbox/i)).toBeVisible();
 
     // Read the magic link from Mailpit.
     const link = await pollForLink(MAILPIT!, email);
@@ -35,7 +35,7 @@ test.describe('email gate', () => {
 
     // Full report: toolbar visible, more than the 3 teaser findings, checklist buttons present.
     await expect(page.getByRole('button', { name: /copy share link/i })).toBeVisible();
-    expect(await page.locator('article').count()).toBeGreaterThan(3);
+    expect(await page.getByRole('main').locator('article').count()).toBeGreaterThan(3);
     await expect(page.getByRole('radiogroup', { name: 'Progress' }).first()).toBeVisible();
 
     // Checklist persists.

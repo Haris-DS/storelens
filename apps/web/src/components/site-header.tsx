@@ -1,66 +1,76 @@
 import Link from 'next/link';
-import { currentUser } from '@/lib/auth';
+import { Menu } from 'lucide-react';
+import { AccountNav } from './account-nav';
 import { Brand } from './brand';
 import { ThemeToggle } from './theme-toggle';
 
-const navLink =
-  'rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
+const NAV = [
+  { href: '/demo', label: 'Live demo' },
+  { href: '/#how-it-works', label: 'How it works' },
+  { href: '/#lenses', label: 'Features' },
+  { href: '/#trust', label: 'Why trust us' },
+  { href: '/pricing', label: 'Pricing' },
+];
 
-export async function SiteHeader() {
-  const user = await currentUser().catch(() => null);
+const navLink =
+  'rounded-full px-3.5 py-2 text-[15px] font-semibold tracking-wide text-muted-foreground transition-colors hover:text-foreground font-heading';
+
+/**
+ * Static header shell. The account area (Sign in / Sign up vs the signed-in menu) is resolved
+ * client-side by AccountNav, so prerendered pages never show a stale sign-in state.
+ */
+export function SiteHeader() {
   return (
-    <header className="site sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65 print:hidden">
-      <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="site sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur-xl print:hidden">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-6">
           <Brand />
-          <nav className="hidden items-center gap-0.5 md:flex" aria-label="Main">
-            <Link href="/demo" className={navLink}>
-              Live demo
-            </Link>
-            <Link href="/#how-it-works" className={navLink}>
-              How it works
-            </Link>
-            <Link href="/#lenses" className={navLink}>
-              What we analyze
-            </Link>
-            <Link href="/pricing" className={navLink}>
-              Pricing
-            </Link>
+          <nav className="hidden items-center lg:flex" aria-label="Main">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} className={navLink}>
+                {n.label}
+              </Link>
+            ))}
           </nav>
         </div>
-        <nav className="flex items-center gap-1" aria-label="Account">
-          {user ? (
-            <>
-              <Link href="/dashboard" className={navLink}>
-                My audits
-              </Link>
-              <Link href="/account" className={`${navLink} hidden sm:inline-block`}>
-                Account
-              </Link>
-              {user.role === 'admin' ? (
-                <Link href="/admin" className={`${navLink} hidden sm:inline-block`}>
-                  Admin
-                </Link>
-              ) : null}
-              <form action="/auth/signout" method="post" className="hidden sm:block">
-                <button type="submit" className={navLink}>
-                  Sign out
-                </button>
-              </form>
-            </>
-          ) : (
-            <Link href="/login" className={navLink}>
-              Sign in
-            </Link>
-          )}
+        <div className="flex items-center gap-1.5">
+          <AccountNav />
           <ThemeToggle />
           <Link
             href="/#audit"
-            className="ml-1 hidden h-9 items-center rounded-lg bg-foreground px-3.5 text-sm font-medium text-background transition-opacity hover:opacity-90 sm:inline-flex"
+            className="btn-glow ml-1 hidden h-9 items-center rounded-full px-4 text-sm font-semibold sm:inline-flex"
           >
-            Run audit
+            Run free audit
           </Link>
-        </nav>
+          <details className="group relative lg:hidden">
+            <summary
+              className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
+              aria-label="Menu"
+            >
+              <Menu className="h-5 w-5" aria-hidden />
+            </summary>
+            <nav
+              aria-label="Mobile"
+              className="glass absolute right-0 top-11 z-40 flex w-56 flex-col rounded-2xl p-1.5"
+            >
+              {NAV.map((n) => (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className="rounded-xl px-3 py-2 text-sm hover:bg-muted"
+                >
+                  {n.label}
+                </Link>
+              ))}
+              <Link
+                href="/#audit"
+                className="btn-glow mt-1 rounded-xl px-3 py-2 text-center text-sm font-semibold"
+              >
+                Run free audit
+              </Link>
+            </nav>
+          </details>
+        </div>
       </div>
     </header>
   );
