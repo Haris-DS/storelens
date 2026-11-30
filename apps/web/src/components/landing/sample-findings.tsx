@@ -49,7 +49,7 @@ export function SampleFindings({ items }: { items: SampleFinding[] }) {
             <h3 className="mt-4 text-lg font-semibold leading-snug tracking-tight">{f.title}</h3>
             <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{f.why}</p>
             <p className="mt-3 line-clamp-3 text-sm">
-              <span className="font-semibold text-primary">Fix: </span>
+              <span className="font-semibold text-primary">What to change: </span>
               {f.fix}
             </p>
             <div className="mt-5 flex items-center gap-2 border-t border-border/70 pt-4 text-xs">

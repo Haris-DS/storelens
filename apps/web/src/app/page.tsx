@@ -372,7 +372,7 @@ export default function HomePage() {
                   Not a screenshot. <span className="text-glow">The real report.</span>
                 </>
               }
-              lede="Explore the same dashboard you get for your own store: severity filters, evidence, why each issue matters, the fix and its effort. The sample store is fictional; the checks, scoring and fix guides are the real ones."
+              lede="Explore the same dashboard you get for your own store: severity filters, evidence, why each issue matters, what to change and its impact. The sample store is fictional; the checks and scoring are the real ones."
             />
             <ul className="mt-6 space-y-2.5 text-sm">
               {[

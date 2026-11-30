@@ -35,7 +35,7 @@ export const AVAILABLE_SERVICES: ServiceItem[] = [
   {
     icon: 'list',
     title: 'Prioritized fix list',
-    body: 'Every issue ranked Critical → Low, with evidence, the reason it matters and the fix.',
+    body: 'Every issue ranked Critical → Low, with evidence, why it matters and what to change.',
   },
   {
     icon: 'users',
