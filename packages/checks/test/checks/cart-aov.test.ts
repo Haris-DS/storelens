@@ -112,6 +112,33 @@ describe('cart.express_checkout', () => {
   });
 });
 
+describe('cart drawer scope (no false passes from the product page)', () => {
+  it('ignores page elements outside the drawer scope', async () => {
+    // The page has dynamic-checkout buttons, but the drawer scope is empty (no drawer opened):
+    // the drawer must not pass on product-page content.
+    const drawer = await captureFixture(cartPage({ expressCheckout: true }), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: false,
+    });
+    const scoped = { ...drawer, scope: { idx: [], text: '' } };
+    const res = evaluate(expressCheckout, buildContext([scoped]));
+    expect(res.status).not.toBe('pass');
+  });
+  it('still finds elements inside the drawer scope', async () => {
+    const drawer = await captureFixture(cartPage({ expressCheckout: true }), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: true,
+    });
+    const scoped = {
+      ...drawer,
+      scope: { idx: drawer.dom.elements.map((e) => e.idx), text: drawer.dom.bodyText },
+    };
+    expect(evaluate(expressCheckout, buildContext([scoped])).status).toBe('pass');
+  });
+});
+
 describe('cart.totals_clarity', () => {
   it('passes with a specific shipping/tax note', async () => {
     const ctx = await contextFor(

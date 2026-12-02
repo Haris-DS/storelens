@@ -5,6 +5,9 @@ import {
   detectTracking,
   scoreVerdict,
   seoChecks,
+  analyticsChecks,
+  shopifyWebPixels,
+  trackingIds,
   signalScore,
   type CapturedPage,
 } from '../src';
@@ -39,7 +42,17 @@ const pages: CapturedPage[] = [
     title: 'Linen Shirt',
     html: productHtml,
     headings: [{ level: 1, text: 'Linen Shirt' }],
-    jsonLd: [{ '@graph': [{ '@type': 'Product', name: 'Linen Shirt', offers: { price: '68' } }] }],
+    jsonLd: [
+      {
+        '@graph': [
+          {
+            '@type': 'Product',
+            name: 'Linen Shirt',
+            offers: { price: '68', availability: 'https://schema.org/InStock' },
+          },
+        ],
+      },
+    ],
     images: [{ alt: 'Front' }, { alt: 'Back' }, { alt: '' }, { alt: 'Detail' }, { alt: 'Model' }],
   },
 ];
@@ -155,5 +168,65 @@ describe('scores and lenses', () => {
     expect(scoreVerdict(65).tone).toBe('warn');
     expect(scoreVerdict(40).tone).toBe('bad');
     expect(scoreVerdict(null).tone).toBe('neutral');
+  });
+});
+
+describe('indexability, headings, schema completeness and tracking depth', () => {
+  const base = (over: Partial<CapturedPage> = {}): CapturedPage => ({
+    pageType: 'product',
+    url: 'https://shop.example/products/a',
+    html: '<html><head><title>A</title></head><body></body></html>',
+    headings: [{ level: 1, text: 'A' }],
+    ...over,
+  });
+  const byKey = (pages: CapturedPage[]) =>
+    Object.fromEntries(seoChecks(pages).map((c) => [c.key, c]));
+
+  it('fails noindex pages', () => {
+    const c = byKey([
+      base({ html: '<html><head><meta name="robots" content="noindex,follow"></head></html>' }),
+    ]);
+    expect(c['seo.indexable']?.status).toBe('fail');
+  });
+  it('flags skipped heading levels and multiple H1s', () => {
+    const c = byKey([
+      base({
+        headings: [
+          { level: 1, text: 'A' },
+          { level: 1, text: 'B' },
+          { level: 3, text: 'C' },
+        ],
+      }),
+    ]);
+    expect(c['seo.heading_structure']?.status).toBe('fail');
+    expect(c['seo.heading_structure']?.detail).toMatch(/2 H1s/);
+  });
+  it('requires price and availability in Product schema', () => {
+    const c = byKey([base({ jsonLd: [{ '@type': 'Product', offers: { price: '10' } }] })]);
+    expect(c['seo.product_schema']?.status).toBe('fail');
+    expect(c['seo.product_schema']?.detail).toMatch(/availability/);
+  });
+  it('fails a canonical on another domain', () => {
+    const c = byKey([
+      base({
+        html: '<html><head><link rel="canonical" href="https://old-store.myshopify.com/products/a"></head></html>',
+      }),
+    ]);
+    expect(c['seo.canonical']?.status).toBe('fail');
+  });
+  it('reports app web pixels as unknown instead of missing, and catches duplicate GA4 IDs', () => {
+    const pages = [
+      base({
+        html:
+          '<script>webPixelsConfigList:[{"id":"1","type":"APP"},{"id":"2","type":"CUSTOM"}]</script>' +
+          "<script>gtag('config','G-AAAA1111');gtag('config','G-BBBB2222');</script>",
+      }),
+    ];
+    expect(shopifyWebPixels(pages)).toEqual({ count: 2, app: 1, custom: 1 });
+    const checks = Object.fromEntries(
+      analyticsChecks(detectTracking(pages), 1, pages).map((c) => [c.key, c]),
+    );
+    expect(checks['analytics.duplicates']?.status).toBe('fail');
+    expect(trackingIds(pages).ga4).toEqual(['G-AAAA1111', 'G-BBBB2222']);
   });
 });

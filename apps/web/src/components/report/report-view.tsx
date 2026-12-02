@@ -213,7 +213,7 @@ export function ReportView({
             id="audience"
             feature="demographics"
             title="Who this store sells to — and how to convert them"
-            description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Included in Premium and Ultra."
+            description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Available on paid plans."
           />
         )}
         {restricted ? null : data.features.markets ? (
@@ -223,7 +223,7 @@ export function ReportView({
             id="markets"
             feature="markets"
             title="Converting shoppers by country"
-            description="The payment methods shoppers in this store’s market expect (checked against what the store shows) and that country’s conversion practices. Included in Premium and Ultra."
+            description="The payment methods shoppers in this store’s market expect (checked against what the store shows) and that country’s conversion practices. Available on paid plans."
           />
         )}
 

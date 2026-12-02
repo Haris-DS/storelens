@@ -3,6 +3,12 @@ import type { PageCapture } from '@storelens/shared';
 import lcp from '../../src/checks/global/global.lcp_mobile';
 import cls from '../../src/checks/global/global.cls';
 import pageWeight from '../../src/checks/global/global.page_weight';
+import inp from '../../src/checks/global/global.inp_mobile';
+import mainThread from '../../src/checks/global/global.main_thread_blocking';
+import renderBlocking from '../../src/checks/global/global.render_blocking';
+import imageDelivery from '../../src/checks/global/global.image_delivery';
+import thirdParty from '../../src/checks/global/global.third_party_cost';
+import unusedJs from '../../src/checks/global/global.unused_javascript';
 import { buildContext, captureFixture, homePage, productPage } from '../../src/testing/index';
 import { evaluate, expectEvidence, psiBundle, psiResult } from '../helpers';
 
@@ -118,5 +124,49 @@ describe('global.page_weight', () => {
       }),
     );
     expect(res.status).toBe('warning');
+  });
+});
+
+describe('PageSpeed opportunity checks', () => {
+  const home = () => captureFixture(homePage(), { pageType: 'home', device: 'mobile' });
+
+  it('global.inp_mobile uses field INP only', async () => {
+    const page = await home();
+    const noField = evaluate(inp, buildContext([page], { psi: psiBundle(psiResult()) }));
+    expect(noField.status).toBe('not_detectable');
+    const field = (inpMs: number) =>
+      psiResult({
+        field: { lcpMs: 2000, cls: 0.02, inpMs, overallCategory: 'AVERAGE', scope: 'page' },
+      });
+    expect(evaluate(inp, buildContext([page], { psi: psiBundle(field(150)) })).status).toBe('pass');
+    expect(evaluate(inp, buildContext([page], { psi: psiBundle(field(320)) })).status).toBe(
+      'warning',
+    );
+    const slow = evaluate(inp, buildContext([page], { psi: psiBundle(field(650)) }));
+    expect(slow.status).toBe('fail');
+    expect(slow.evidence[0]?.note).toContain('CrUX');
+    expectEvidence(slow);
+  });
+
+  it('lab opportunities pass, warn and fail on thresholds', async () => {
+    const page = await home();
+    const run = (check: typeof renderBlocking, lab: Parameters<typeof psiResult>[0]) =>
+      evaluate(check, buildContext([page], { psi: psiBundle(psiResult(lab)) })).status;
+    expect(run(renderBlocking, { renderBlockingMs: 80 })).toBe('pass');
+    expect(run(renderBlocking, { renderBlockingMs: 300 })).toBe('warning');
+    expect(run(renderBlocking, { renderBlockingMs: 900 })).toBe('fail');
+    expect(run(imageDelivery, { imageSavingsBytes: 50_000 })).toBe('pass');
+    expect(run(imageDelivery, { imageSavingsBytes: 900_000 })).toBe('fail');
+    expect(run(thirdParty, { thirdPartyBlockingMs: 1500 })).toBe('fail');
+    expect(run(unusedJs, { unusedJsBytes: 300_000 })).toBe('warning');
+    expect(run(mainThread, { tbtMs: 150 })).toBe('pass');
+    expect(run(mainThread, { tbtMs: 700 })).toBe('fail');
+  });
+
+  it('is not_detectable when the opportunity was not reported (older audits)', async () => {
+    const page = await home();
+    expect(
+      evaluate(renderBlocking, buildContext([page], { psi: psiBundle(psiResult()) })).status,
+    ).toBe('not_detectable');
   });
 });

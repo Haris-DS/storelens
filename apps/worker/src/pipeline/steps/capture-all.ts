@@ -186,11 +186,14 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
         // Record the negative result so cart.type can fail with evidence.
         const neg = captures.find((c) => c.pageType === 'product' && c.device === device);
         if (neg) {
+          // Empty scope: drawer checks see no elements (not the product page's), so they can
+          // never pass on product-page content when no drawer opened.
           const marker: PageCapture = {
             ...neg,
             pageType: 'cart_drawer',
             drawerOpened: false,
             screenshots: { fullPage: null, aboveFold: null },
+            scope: { idx: [], text: '' },
           };
           captures.push(marker);
         }

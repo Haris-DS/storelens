@@ -11,6 +11,7 @@ export const APP_CATEGORIES = [
   'live_chat',
   'email_sms_marketing',
   'loyalty',
+  'subscriptions',
   'search_filters',
   'countdown_urgency',
   'trust_badges',

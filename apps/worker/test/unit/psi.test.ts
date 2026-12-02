@@ -48,6 +48,10 @@ describe('normalizePsi', () => {
       totalByteWeight: 4_200_000,
       thirdPartyCount: 7,
       thirdPartyBlockingMs: 1200,
+      renderBlockingMs: null,
+      unusedJsBytes: null,
+      imageSavingsBytes: null,
+      bootupMs: null,
     });
     expect(r.field).toEqual({
       lcpMs: 2890,
@@ -73,5 +77,34 @@ describe('normalizePsi', () => {
     expect(() =>
       normalizePsi({ lighthouseResult: { categories: 'nope' } }, 'https://x.example/', 'mobile'),
     ).toThrow();
+  });
+});
+
+describe('normalizePsi opportunities', () => {
+  it('reads render-blocking, unused JS, image savings and bootup time', () => {
+    const r = normalizePsi(
+      {
+        lighthouseResult: {
+          audits: {
+            'render-blocking-resources': { numericValue: 420, details: { overallSavingsMs: 420 } },
+            'unused-javascript': { details: { overallSavingsBytes: 310_000 } },
+            'modern-image-formats': { details: { overallSavingsBytes: 200_000 } },
+            'offscreen-images': { details: { overallSavingsBytes: 50_000 } },
+            'bootup-time': { numericValue: 1800 },
+          },
+        },
+      },
+      'https://shop.example/',
+      'mobile',
+    );
+    expect(r.lab.renderBlockingMs).toBe(420);
+    expect(r.lab.unusedJsBytes).toBe(310_000);
+    expect(r.lab.imageSavingsBytes).toBe(250_000);
+    expect(r.lab.bootupMs).toBe(1800);
+  });
+  it('leaves opportunities null when Lighthouse did not report them', () => {
+    const r = normalizePsi({ lighthouseResult: { audits: {} } }, 'https://shop.example/', 'mobile');
+    expect(r.lab.renderBlockingMs).toBeNull();
+    expect(r.lab.imageSavingsBytes).toBeNull();
   });
 });

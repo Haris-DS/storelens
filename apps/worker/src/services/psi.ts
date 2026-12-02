@@ -39,6 +39,8 @@ const PsiResponseSchema = z.object({
                 summary: z
                   .object({ wastedMs: z.number().optional(), wastedBytes: z.number().optional() })
                   .optional(),
+                overallSavingsMs: z.number().optional(),
+                overallSavingsBytes: z.number().optional(),
               })
               .optional(),
           }),
@@ -57,6 +59,22 @@ export function normalizePsi(raw: unknown, url: string, strategy: 'mobile' | 'de
     return typeof v === 'number' && Number.isFinite(v) ? v : null;
   };
   const thirdParty = audits['third-party-summary'];
+  const savingsMs = (id: string): number | null => {
+    const v = audits[id]?.details?.overallSavingsMs;
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  const savingsBytes = (id: string): number | null => {
+    const v = audits[id]?.details?.overallSavingsBytes;
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  const imageParts = [
+    'modern-image-formats',
+    'offscreen-images',
+    'uses-responsive-images',
+    'uses-optimized-images',
+  ]
+    .map(savingsBytes)
+    .filter((v): v is number => v !== null);
   const field = data.loadingExperience?.metrics;
   const fieldLcp = field?.['LARGEST_CONTENTFUL_PAINT_MS']?.percentile;
   const fieldCls = field?.['CUMULATIVE_LAYOUT_SHIFT_SCORE']?.percentile;
@@ -80,6 +98,10 @@ export function normalizePsi(raw: unknown, url: string, strategy: 'mobile' | 'de
       totalByteWeight: num('total-byte-weight'),
       thirdPartyCount: thirdParty?.details?.items ? thirdParty.details.items.length : null,
       thirdPartyBlockingMs: thirdParty?.details?.summary?.wastedMs ?? null,
+      renderBlockingMs: savingsMs('render-blocking-resources'),
+      unusedJsBytes: savingsBytes('unused-javascript'),
+      imageSavingsBytes: imageParts.length ? imageParts.reduce((a, b) => a + b, 0) : null,
+      bootupMs: num('bootup-time'),
     },
     field: hasField
       ? {

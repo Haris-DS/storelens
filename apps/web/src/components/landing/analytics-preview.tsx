@@ -37,12 +37,13 @@ export function AnalyticsPreview() {
               From audit to growth, <span className="text-glow">on one screen</span>
             </h2>
             <p className="mt-3 text-muted-foreground">
-              Track conversion rate, funnel drop-off and device performance before and after each
-              fix, with a plain-English takeaway under every chart.
+              Coming soon: connect Shopify or GA4 to track conversion rate, funnel drop-off and
+              device performance before and after each fix. The charts below use sample data to show
+              what this will look like.
             </p>
           </div>
           <span className="inline-flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-xs text-warning-foreground dark:text-warning">
-            <LineChart className="h-3.5 w-3.5" aria-hidden /> Sample data · illustrative
+            <LineChart className="h-3.5 w-3.5" aria-hidden /> Sample data · coming soon
           </span>
         </div>
 
