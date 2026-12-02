@@ -12,6 +12,7 @@ import {
   LineChart,
   ListChecks,
   Lock,
+  Radar,
   Rocket,
   Search,
   ShoppingCart,
@@ -26,6 +27,7 @@ export type ReportSectionId =
   | 'issues'
   | 'cro'
   | 'analytics'
+  | 'pixels'
   | 'performance'
   | 'seo'
   | 'audience'
@@ -46,6 +48,7 @@ const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   issues: ListChecks,
   cro: ShoppingCart,
   analytics: BarChart3,
+  pixels: Radar,
   performance: Gauge,
   seo: Search,
   audience: Users,

@@ -24,6 +24,7 @@ import { UpgradeWall } from './upgrade-wall';
 import { ReportAi } from '@/components/ai/report-ai';
 import { playbookFor } from '@storelens/analytics/markets';
 import { LeadForm } from './lead-form';
+import { PixelAuditSection } from './pixel-audit-section';
 import { GrowthPlanSection } from './growth-plan-section';
 import { developerProfile } from '@/lib/developer';
 import { buildGrowthPlan } from '@/lib/growth-plan';
@@ -103,6 +104,7 @@ export function ReportView({
         { id: 'issues', label: 'Issues', badge: summary.critical || undefined },
         { id: 'cro', label: 'CRO' },
         { id: 'analytics', label: 'Analytics' },
+        { id: 'pixels', label: 'Pixels' },
         { id: 'performance', label: 'Performance' },
         { id: 'seo', label: 'SEO' },
         { id: 'audience', label: 'Demographics' },
@@ -221,6 +223,7 @@ export function ReportView({
           <>
             <CroIntelligence items={items} strategy={strategy} />
             <AnalyticsIntelligence signals={insights?.signals ?? null} />
+            <PixelAuditSection audit={insights?.pixels ?? null} />
             <PerformanceIntelligence
               items={items}
               lens={lenses.find((l) => l.key === 'performance')}
