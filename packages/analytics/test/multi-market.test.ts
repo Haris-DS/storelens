@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildMultiMarketInsights,
+  hreflangTags,
+  MAX_MARKETS,
+  selectorCountries,
+} from '../src/multi-market';
+
+const HTML = `<html><head>
+<link rel="alternate" hreflang="en-us" href="https://shop.example/">
+<link rel="alternate" hreflang="en-gb" href="https://shop.example/en-gb">
+<link rel="alternate" hreflang="x-default" href="https://shop.example/">
+</head><body>
+<form id="localization_form"><select name="country_code"><option value="US">United States</option><option value="DE">Germany</option></select></form>
+<p>Pay with Shop Pay, Apple Pay or PayPal. Afterpay available.</p>
+</body></html>`;
+
+describe('localization signals', () => {
+  it('reads hreflang declarations (ignoring x-default)', () => {
+    expect(hreflangTags(HTML).sort()).toEqual(['en-gb', 'en-us']);
+  });
+  it('reads countries from the country selector', () => {
+    expect(selectorCountries(HTML)).toEqual(expect.arrayContaining(['US', 'DE']));
+  });
+  it('finds no selector countries on a store without one', () => {
+    expect(selectorCountries('<p>value="GB"</p>')).toEqual([]);
+  });
+});
+
+describe('buildMultiMarketInsights', () => {
+  const insights = buildMultiMarketInsights({
+    markets: ['US', 'GB', 'DE', 'FR', 'XX', 'gb'],
+    haystack: HTML,
+    html: HTML,
+    currency: 'USD',
+    failing: [
+      { checkId: 'pdp.delivery_estimate', title: 'Delivery estimate near Add to cart' },
+      { checkId: 'home.bestsellers', title: 'Bestsellers on the homepage' },
+    ],
+  });
+  const by = Object.fromEntries(insights.markets.map((m) => [m.code, m]));
+
+  it('keeps the main market first, drops duplicates and unknown codes', () => {
+    expect(insights.markets.map((m) => m.code)).toEqual(['US', 'GB', 'DE', 'FR']);
+    expect(by.US?.primary).toBe(true);
+    expect(by.GB?.primary).toBe(false);
+  });
+  it('classifies each market’s storefront from what is on the page', () => {
+    expect(by.GB?.localization.status).toBe('dedicated');
+    expect(by.DE?.localization.status).toBe('selector');
+    expect(by.FR?.localization.status).toBe('none');
+    expect(by.US?.localization.localCurrencyShown).toBe(true);
+    expect(by.GB?.localization.localCurrencyShown).toBe(false);
+    expect(insights.localizedMarkets.sort()).toEqual(['GB', 'US']);
+  });
+  it('recommends a storefront for markets with none, and missing local payments', () => {
+    expect(by.FR?.improvements[0]?.title).toMatch(/Set up a France storefront/);
+    expect(by.GB?.improvements.some((a) => /Klarna/.test(a.title))).toBe(true);
+    // Only market-relevant store findings are carried over.
+    expect(by.GB?.improvements.some((a) => /Delivery estimate/.test(a.title))).toBe(true);
+    expect(by.GB?.improvements.some((a) => /Bestsellers/.test(a.title))).toBe(false);
+  });
+  it('suggests labelled, market-specific tests', () => {
+    expect(by.FR?.abTests.some((t) => /Local-currency prices/.test(t.name))).toBe(true);
+    expect(by.GB?.abTests.some((t) => /Klarna/.test(t.name))).toBe(true);
+    for (const m of insights.markets)
+      for (const t of m.abTests) expect(t.audience).toBe(`Visitors from ${m.name}`);
+  });
+  it('caps the number of markets', () => {
+    const many = buildMultiMarketInsights({
+      markets: ['US', 'GB', 'DE', 'FR', 'NL', 'ES', 'IT', 'SE'],
+      haystack: '',
+      html: '',
+    });
+    expect(many.markets).toHaveLength(MAX_MARKETS);
+  });
+});

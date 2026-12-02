@@ -297,25 +297,27 @@ model StoreMetrics {
 }
 
 model Audit {
-  id            String      @id @default(cuid())
-  storeId       String
+  id                String      @id @default(cuid())
+  storeId           String
   /// User who claimed the audit through the email gate (or created it while logged in).
-  userId        String?
+  userId            String?
   /// Phase 2 (A3): `deep` audits crawl the product catalogue; spawned from a standard audit.
-  kind          AuditKind   @default(standard)
-  parentAuditId String?
+  kind              AuditKind   @default(standard)
+  parentAuditId     String?
   /// Market the merchant sells to (MARKET_PLAYBOOKS code, e.g. GB, AE); drives market advice.
-  targetMarket  String?
+  targetMarket      String?
+  /// Other markets the merchant sells to or split-tests in (playbook codes), main market excluded.
+  additionalMarkets String[]    @default([])
   /// The exact store page the merchant pasted (origin + path), null for the homepage. Product and
   /// collection links are audited as that page instead of an auto-picked one.
-  entryUrl      String?
+  entryUrl          String?
   /// AI CRO analyst brief, cached per variant: { full?: AiBrief, limited?: AiBrief }.
-  aiBrief       Json?
-  status        AuditStatus @default(queued)
+  aiBrief           Json?
+  status            AuditStatus @default(queued)
   /// 0–100
-  progress      Int         @default(0)
+  progress          Int         @default(0)
   /// AuditStep[] — live pipeline progress for the UI.
-  steps         Json        @default("[]")
+  steps             Json        @default("[]")
 
   errorCode    String?
   errorMessage String?
