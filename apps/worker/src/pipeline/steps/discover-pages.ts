@@ -161,15 +161,21 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
       entryCollection ??
       links.find((l) => GENERIC_COLLECTION_RE.test(pathOf(l)) && robots.canFetch(l)) ??
       null;
-    const product =
-      entryProduct ??
-      links.find(
-        (l) =>
-          GENERIC_PRODUCT_RE.test(pathOf(l)) &&
-          !NON_MERCH_HANDLE_RE.test(pathOf(l)) &&
-          robots.canFetch(l),
-      ) ??
-      null;
+    const isGenericProduct = (l: string) =>
+      GENERIC_PRODUCT_RE.test(pathOf(l)) &&
+      !NON_MERCH_HANDLE_RE.test(pathOf(l)) &&
+      robots.canFetch(l);
+    let product: string | null = entryProduct ?? links.find(isGenericProduct) ?? null;
+    // JavaScript-rendered storefronts often link only a few nav items in their HTML; their
+    // collection pages usually server-render the product grid.
+    if (!product && collection) {
+      await input.throttle();
+      const res = await http.fetch(collection, { timeoutMs: 15_000 }).catch(() => null);
+      if (res && res.status === 200) {
+        product = extractLinks(res.body, origin).find(isGenericProduct) ?? null;
+        if (product) notes.push('Product chosen from the collection page.');
+      }
+    }
     const cart = links.find((l) => /\/(cart|basket|bag)\/?$/i.test(pathOf(l))) ?? null;
     if (!product) notes.push('No product page link found on the homepage (limited audit).');
     return { home: origin + '/', collection, product, productHandle: null, cart, notes };

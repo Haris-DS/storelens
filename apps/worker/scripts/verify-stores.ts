@@ -144,7 +144,10 @@ for (const url of urls) {
   console.log(`\n▶ ${url}`);
   const r = await auditStore(url);
   reports.push(r);
-  await writeFile(path.join(OUT, `${new URL(url).hostname}.json`), JSON.stringify(r, null, 2));
+  await writeFile(
+    path.join(OUT, `${new URL(url).hostname}${new URL(url).pathname.replace(/\W+/g, '_')}.json`),
+    JSON.stringify(r, null, 2),
+  );
   console.log(
     `  ${r.status}${r.errorCode ? ` (${r.errorCode})` : ''} in ${Math.round(r.durationMs / 1000)}s` +
       (r.findings ? ` · score ${r.overallScore ?? '—'} · ${r.findings.length} findings` : ''),
