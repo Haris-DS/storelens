@@ -81,3 +81,30 @@ Keep every service in one region (we use US East: Vercel `iad1`, Supabase `us-ea
 6. Optional later: `ANTHROPIC_API_KEY` + `LLM_PROVIDER=anthropic` (AI checks are `not_detectable` with `mock`), `PAGESPEED_API_KEY`, Resend SMTP, Sentry.
 
 Cold path: visitor starts an audit → Vercel enqueues the job and pings the worker → Render boots the image (~1 min) → the worker drains the queue → the progress page shows the steps. If the worker never wakes, check that `WORKER_WAKE_URL` is set on Vercel and that Render shows the service as live rather than suspended (instance hours exhausted).
+
+## On-demand worker on GitHub Actions (ADR-014)
+
+Replaces the Render worker (it was never created: Render requires a card). Zero cost because the
+repository is public.
+
+1. **GitHub → Settings → Secrets and variables → Actions → Secrets.** Add the worker values
+   (the same ones the worker needs on any host): `DATABASE_URL` (Supabase session pooler, port
+   5432), `REDIS_URL` (Upstash `rediss://…`), `STORAGE_BUCKET_URL`, `STORAGE_ACCESS_KEY`,
+   `STORAGE_SECRET_KEY` (Supabase Storage → S3 connection), and `PAGESPEED_API_KEY`. Optional:
+   `STORAGE_PUBLIC_URL`, `STORAGE_REGION`, `STORAGE_BUCKET`, `RESEND_API_KEY`, `EMAIL_FROM`,
+   `ADMIN_NOTIFY_EMAIL`, `SENTRY_DSN`, `CRAWLER_USER_AGENT`, `ANTHROPIC_API_KEY`.
+2. **Variables tab (optional):** `NEXT_PUBLIC_APP_URL` (defaults to the Vercel production URL) and
+   `LLM_PROVIDER` (`mock` by default; the two AI-judged checks are then "not verifiable", never
+   guessed).
+3. **PageSpeed key (free):** Google Cloud console → APIs & Services → enable "PageSpeed Insights
+   API" → Credentials → Create API key → restrict it to that API. No billing account is needed.
+   Without it the 8 speed checks are skipped (Google rejects keyless calls with HTTP 429).
+4. **Dispatch token:** GitHub → Settings → Developer settings → Fine-grained tokens → repository
+   access "Only select repositories: storelens" → permission **Actions: Read and write** (nothing
+   else). Put it on Vercel (Production) as `WORKER_DISPATCH_TOKEN`, and set
+   `WORKER_DISPATCH_REPO=Haris-DS/storelens`. Remove `WORKER_WAKE_URL` (it points to a Render
+   service that does not exist).
+5. Redeploy Vercel, then **Actions → Worker → Run workflow** once to check the secrets: the run
+   fails fast with a list of anything missing.
+6. Run an audit on the live site and watch **Actions → Worker**: a run starts within seconds,
+   processes the audit and exits about 90 seconds after the queue empties.
