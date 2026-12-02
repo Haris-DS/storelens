@@ -75,3 +75,55 @@ describe('buildMultiMarketInsights', () => {
     expect(many.markets).toHaveLength(MAX_MARKETS);
   });
 });
+
+describe('market shares (merchant-reported split)', () => {
+  const HTML_US = `<html><head><link rel="alternate" hreflang="en-us" href="/"></head><body>
+    <p>Shop Pay · Apple Pay · PayPal</p></body></html>`;
+  const insights = buildMultiMarketInsights({
+    markets: ['US', 'CA', 'GB', 'AU'],
+    haystack: HTML_US,
+    html: HTML_US,
+    currency: 'USD',
+    shares: { US: 65, GB: 20, CA: 7.5, AU: 7.5 },
+  });
+
+  it('orders countries by share and keeps the reported numbers', () => {
+    expect(insights.sharesReported).toBe(true);
+    expect(insights.markets.map((m) => [m.code, m.share])).toEqual([
+      ['US', 65],
+      ['GB', 20],
+      ['CA', 7.5],
+      ['AU', 7.5],
+    ]);
+    expect(insights.otherShare).toBe(0);
+  });
+
+  it('ranks fixes by how much of the business they reach', () => {
+    const first = insights.focus[0];
+    expect(first).toBeDefined();
+    // The top fix must reach at least the US market (65%).
+    expect(first?.markets.some((m) => m.code === 'US')).toBe(true);
+    // Reach is the sum of shares of the markets the fix helps, never above 100.
+    for (const f of insights.focus) {
+      expect(f.reach).toBeLessThanOrEqual(100);
+      expect(f.reach).toBe(f.markets.reduce((s, m) => s + m.share, 0));
+    }
+    // A fix for a 20% market ranks above one only for a 7.5% market at the same priority.
+    const gb = insights.focus.findIndex((f) => /United Kingdom storefront/.test(f.title));
+    const au = insights.focus.findIndex((f) => /an Australia storefront/.test(f.title));
+    expect(gb).toBeGreaterThanOrEqual(0);
+    if (au >= 0) expect(gb).toBeLessThan(au);
+  });
+
+  it('merges the same fix across markets (e.g. a pay-later method)', () => {
+    const merged = insights.focus.find((f) => f.markets.length > 1);
+    expect(merged).toBeDefined();
+  });
+
+  it('has no focus list or shares when the split is not given', () => {
+    const plain = buildMultiMarketInsights({ markets: ['US', 'GB'], haystack: '', html: '' });
+    expect(plain.sharesReported).toBe(false);
+    expect(plain.focus).toEqual([]);
+    expect(plain.markets[0]?.share).toBeNull();
+  });
+});

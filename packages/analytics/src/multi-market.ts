@@ -99,6 +99,8 @@ export interface MarketReport {
   name: string;
   summary: string;
   primary: boolean;
+  /** Merchant-reported share of sales/traffic in percent (null when not given). */
+  share: number | null;
   currency: string | null;
   localization: MarketLocalization;
   payments: PaymentCheck[];
@@ -108,8 +110,25 @@ export interface MarketReport {
   salesPlays: MarketTactic[];
 }
 
+/** One fix, ranked by how much of the business it reaches (shares of the markets it helps). */
+export interface FocusItem {
+  title: string;
+  detail: string;
+  /** Sum of the shares of the markets this fix helps (percent of sales reached). */
+  reach: number;
+  markets: Array<{ code: string; name: string; share: number }>;
+  priority: 'high' | 'medium';
+}
+
 export interface MultiMarketInsights {
+  /** Markets ordered by reported share (largest first), else main market first. */
   markets: MarketReport[];
+  /** True when the merchant told us each market's share (advice is then ranked by it). */
+  sharesReported: boolean;
+  /** Share of sales outside the listed markets (100 − sum), when shares were given. */
+  otherShare: number | null;
+  /** Cross-market action list ranked by reach × priority; empty without shares. */
+  focus: FocusItem[];
   /** Payment methods visibly offered anywhere on the store. */
   detectedPayments: string[];
   /** Countries the store declares localized storefronts for (from hreflang), as codes. */
@@ -203,7 +222,7 @@ function improvementsFor(
   const out: MarketAction[] = [];
   if (!report.primary && report.localization.status === 'none') {
     out.push({
-      title: `Set up a ${report.name} storefront`,
+      title: `Set up ${/^[AEIOU]/i.test(report.name) ? 'an' : 'a'} ${report.name} storefront`,
       detail: `Add ${report.name} as a market (Shopify: Settings → Markets) so shoppers there get ${report.currency ?? 'local'} prices, local delivery options and, where relevant, their language.`,
       priority: 'high',
       source: 'observed',
@@ -297,6 +316,43 @@ export interface MultiMarketInput {
   locale?: string | null;
   /** Failing store checks (id + title), to point out issues that affect every market. */
   failing?: FailingFinding[];
+  /** Merchant-reported share per market in percent (e.g. { US: 65, GB: 20 }). */
+  shares?: Record<string, number> | null;
+}
+
+const PRIORITY_WEIGHT = { high: 1, medium: 0.5 } as const;
+
+/** Merge the same fix across markets and rank by reach (share of sales) × priority. */
+function buildFocus(markets: MarketReport[]): FocusItem[] {
+  const byTitle = new Map<string, FocusItem & { score: number }>();
+  for (const m of markets) {
+    if (m.share === null || m.share <= 0) continue;
+    for (const a of m.improvements) {
+      // Per-market wording ("Set up a Canada storefront") stays separate; generic fixes merge.
+      const key = a.title;
+      const entry = byTitle.get(key) ?? {
+        title: a.title,
+        // Audit findings are store-wide: don't name one country in the merged line.
+        detail:
+          a.source === 'audit'
+            ? 'A store-wide issue from your audit; fixing it helps shoppers in every country.'
+            : a.detail,
+        reach: 0,
+        markets: [],
+        priority: a.priority,
+        score: 0,
+      };
+      entry.reach += m.share;
+      entry.markets.push({ code: m.code, name: m.name, share: m.share });
+      entry.score += m.share * PRIORITY_WEIGHT[a.priority];
+      if (a.priority === 'high') entry.priority = 'high';
+      byTitle.set(key, entry);
+    }
+  }
+  return [...byTitle.values()]
+    .sort((a, b) => b.score - a.score || b.reach - a.reach)
+    .slice(0, 8)
+    .map(({ score: _score, ...item }) => ({ ...item, reach: Math.round(item.reach * 10) / 10 }));
 }
 
 export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketInsights {
@@ -308,7 +364,12 @@ export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketIn
   const storeCurrency = input.currency?.toUpperCase() ?? null;
   const base = buildMarketInsights({ haystack: input.haystack });
 
-  const markets = codes.map((code, i): MarketReport => {
+  const shares = Object.fromEntries(
+    Object.entries(input.shares ?? {}).map(([k, v]) => [k.toUpperCase(), v]),
+  );
+  const sharesReported = codes.some((c) => (shares[c] ?? 0) > 0);
+
+  const unsorted = codes.map((code, i): MarketReport => {
     const playbook = MARKET_PLAYBOOKS[code] as MarketPlaybook;
     const single = buildMarketInsights({ targetMarket: code, haystack: input.haystack });
     const partial = {
@@ -316,6 +377,7 @@ export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketIn
       name: playbook.name,
       summary: playbook.summary,
       primary: i === 0,
+      share: sharesReported ? (shares[code] ?? 0) : null,
       currency: MARKET_CURRENCY[code] ?? null,
       localization: localizationFor(code, hreflang, selector, storeCurrency),
       payments: single.payments,
@@ -327,6 +389,11 @@ export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketIn
       abTests: abTestsFor(partial),
     };
   });
+  // Biggest market first when the merchant told us the split (stable for ties).
+  const markets = sharesReported
+    ? [...unsorted].sort((a, b) => (b.share ?? 0) - (a.share ?? 0))
+    : unsorted;
+  const total = markets.reduce((sum, m) => sum + (m.share ?? 0), 0);
 
   const localizedMarkets = [
     ...new Set(
@@ -339,6 +406,9 @@ export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketIn
 
   return {
     markets,
+    sharesReported,
+    otherShare: sharesReported ? Math.max(0, Math.round((100 - total) * 10) / 10) : null,
+    focus: sharesReported ? buildFocus(markets) : [],
     detectedPayments: base.detectedPayments,
     localizedMarkets,
     capturedFrom: 'United States',

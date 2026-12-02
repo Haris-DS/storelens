@@ -308,6 +308,8 @@ model Audit {
   targetMarket      String?
   /// Other markets the merchant sells to or split-tests in (playbook codes), main market excluded.
   additionalMarkets String[]    @default([])
+  /// Merchant-reported share of sales/traffic per market in percent, e.g. {\"US\":65,\"GB\":20}.
+  marketShares      Json?
   /// The exact store page the merchant pasted (origin + path), null for the homepage. Product and
   /// collection links are audited as that page instead of an auto-picked one.
   entryUrl          String?

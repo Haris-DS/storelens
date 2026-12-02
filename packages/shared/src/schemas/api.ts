@@ -31,6 +31,18 @@ export const CreateAuditInputSchema = z.object({
     )
     .max(5)
     .optional(),
+  /**
+   * Share of the store's sales (or traffic) per country, in percent, as the merchant reports it
+   * (e.g. { US: 65, GB: 20, CA: 7.5, AU: 7.5 }). Used to rank advice; never shown as measured.
+   */
+  marketShares: z
+    .record(z.string().regex(/^[A-Za-z]{2}$/), z.number().min(0).max(100))
+    .refine((r) => Object.keys(r).length <= 6, 'At most 6 countries.')
+    .refine(
+      (r) => Object.values(r).reduce((a, b) => a + b, 0) <= 100.5,
+      'Shares add up to more than 100%.',
+    )
+    .optional(),
 });
 export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
 
