@@ -13,6 +13,7 @@
  * "market best practice". Payment detection is evidence: "not seen" means not visible on the
  * captured pages (it may still appear at checkout).
  */
+import { COUNTRIES, COUNTRY_BY_CODE } from './countries';
 
 export interface PaymentMethodSpec {
   key: string;
@@ -34,6 +35,11 @@ export interface MarketPlaybook {
   summary: string;
   payments: PaymentMethodSpec[];
   tactics: MarketTactic[];
+  /**
+   * True for countries without a researched playbook: the payments and tactics are general
+   * international practice, and the report says so.
+   */
+  generic?: boolean;
 }
 
 // Shared payment specs ------------------------------------------------------------------------
@@ -684,6 +690,41 @@ const CROSS_BORDER_TACTICS: MarketTactic[] = [
   },
 ];
 
+const GENERIC_TACTICS: MarketTactic[] = [
+  ...CROSS_BORDER_TACTICS,
+  {
+    title: 'Translate the pages that sell',
+    detail:
+      'If shoppers there use another language, translate product pages, the cart and policies first (Shopify: Translate & Adapt, free).',
+  },
+];
+
+/**
+ * The playbook for any country: a researched one when we have it (Nordic countries share the
+ * Nordics playbook under their own name), otherwise general international practice, marked
+ * `generic` so the report labels it. Null for unknown codes.
+ */
+export function playbookFor(code: string | null | undefined): MarketPlaybook | null {
+  const c = code?.toUpperCase();
+  if (!c) return null;
+  const direct = MARKET_PLAYBOOKS[c];
+  if (direct) return direct;
+  const country = COUNTRY_BY_CODE[c];
+  const alias = ALIASES[c];
+  const aliased = alias ? MARKET_PLAYBOOKS[alias] : undefined;
+  if (aliased) return { ...aliased, code: c, name: country?.name ?? aliased.name };
+  if (!country) return null;
+  return {
+    code: c,
+    name: country.name,
+    summary:
+      'No country-specific playbook yet: the checks below use general international e-commerce practice. Ask us for a detailed review of this market.',
+    payments: [P.paypal, P.applePay, P.googlePay],
+    tactics: GENERIC_TACTICS,
+    generic: true,
+  };
+}
+
 /** Infer the primary market: Shopify country > locale region > language > currency. */
 export function inferMarket(
   s: Pick<MarketSignals, 'country' | 'currency' | 'locale'>,
@@ -712,11 +753,11 @@ const ALL_PAYMENTS: PaymentMethodSpec[] = Object.values(P);
 export function buildMarketInsights(s: MarketSignals): MarketInsights {
   const hay = s.haystack;
   const seen = (p: PaymentMethodSpec) => p.patterns.some((re) => re.test(hay));
-  const chosen = s.targetMarket ? MARKET_PLAYBOOKS[s.targetMarket.toUpperCase()] : undefined;
+  const chosen = s.targetMarket ? playbookFor(s.targetMarket) : null;
   const inferred = chosen
     ? { code: chosen.code, basis: `You chose ${chosen.name} as your target market` }
     : inferMarket(s);
-  const market = inferred ? (MARKET_PLAYBOOKS[inferred.code] ?? null) : null;
+  const market = chosen ?? (inferred ? (MARKET_PLAYBOOKS[inferred.code] ?? null) : null);
 
   const evidence: string[] = [];
   if (
@@ -762,7 +803,23 @@ export const MARKET_REGIONS: Array<{
     .map((p) => ({ code: p.code, name: p.name })),
 }));
 
-export const MARKET_CODES: string[] = MARKET_REGIONS.flatMap((r) => r.markets.map((m) => m.code));
+/** Every selectable market: all countries (researched playbooks or general practice). */
+export const MARKET_CODES: string[] = COUNTRIES.map((c) => c.code);
+
+/** Popular markets with researched playbooks, for the top of pickers. */
+export const POPULAR_MARKET_CODES: string[] = MARKET_REGIONS.flatMap((r) =>
+  r.markets.map((m) => m.code),
+);
+
+/** All countries for pickers, A–Z, with a flag for those that have a researched playbook. */
+export const ALL_MARKETS: Array<{ code: string; name: string; researched: boolean }> =
+  COUNTRIES.map((c) => ({
+    code: c.code,
+    name: c.name,
+    researched: Boolean(
+      MARKET_PLAYBOOKS[c.code] || (ALIASES[c.code] && MARKET_PLAYBOOKS[ALIASES[c.code] as string]),
+    ),
+  }));
 
 export function regionOf(code: string | null | undefined): string | null {
   if (!code) return null;

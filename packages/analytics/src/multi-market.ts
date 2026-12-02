@@ -10,9 +10,10 @@
  * server's location (United States). Prices, payment buttons and banners that a store shows
  * only to visitors from another country are not visible to us.
  */
+import { COUNTRY_BY_CODE } from './countries';
 import {
-  MARKET_PLAYBOOKS,
   buildMarketInsights,
+  playbookFor,
   type MarketPlaybook,
   type MarketTactic,
   type PaymentCheck,
@@ -99,6 +100,8 @@ export interface MarketReport {
   name: string;
   summary: string;
   primary: boolean;
+  /** No researched playbook for this country: payments/practices are general (labelled). */
+  generic: boolean;
   /** Merchant-reported share of sales/traffic in percent (null when not given). */
   share: number | null;
   currency: string | null;
@@ -185,7 +188,7 @@ function localizationFor(
   storeCurrency: string | null,
 ): MarketLocalization {
   const region = code === 'GB' ? ['gb', 'uk'] : [code.toLowerCase()];
-  const currency = MARKET_CURRENCY[code] ?? null;
+  const currency = MARKET_CURRENCY[code] ?? COUNTRY_BY_CODE[code]?.currency ?? null;
   const localCurrencyShown = Boolean(currency && storeCurrency && currency === storeCurrency);
   const exact = hreflang.find((h) => region.includes(h.split('-')[1] ?? ''));
   if (exact) {
@@ -357,7 +360,7 @@ function buildFocus(markets: MarketReport[]): FocusItem[] {
 
 export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketInsights {
   const codes = [
-    ...new Set(input.markets.map((m) => m.toUpperCase()).filter((m) => MARKET_PLAYBOOKS[m])),
+    ...new Set(input.markets.map((m) => m.toUpperCase()).filter((m) => playbookFor(m) !== null)),
   ].slice(0, MAX_MARKETS);
   const hreflang = hreflangTags(input.html);
   const selector = selectorCountries(input.html);
@@ -370,15 +373,16 @@ export function buildMultiMarketInsights(input: MultiMarketInput): MultiMarketIn
   const sharesReported = codes.some((c) => (shares[c] ?? 0) > 0);
 
   const unsorted = codes.map((code, i): MarketReport => {
-    const playbook = MARKET_PLAYBOOKS[code] as MarketPlaybook;
+    const playbook = playbookFor(code) as MarketPlaybook;
     const single = buildMarketInsights({ targetMarket: code, haystack: input.haystack });
     const partial = {
       code,
       name: playbook.name,
       summary: playbook.summary,
       primary: i === 0,
+      generic: playbook.generic === true,
       share: sharesReported ? (shares[code] ?? 0) : null,
-      currency: MARKET_CURRENCY[code] ?? null,
+      currency: MARKET_CURRENCY[code] ?? COUNTRY_BY_CODE[code]?.currency ?? null,
       localization: localizationFor(code, hreflang, selector, storeCurrency),
       payments: single.payments,
       salesPlays: playbook.tactics,

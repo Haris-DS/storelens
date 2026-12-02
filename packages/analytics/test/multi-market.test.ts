@@ -127,3 +127,32 @@ describe('market shares (merchant-reported split)', () => {
     expect(plain.markets[0]?.share).toBeNull();
   });
 });
+
+describe('every country can be chosen', () => {
+  it('lists all countries with names and currencies', async () => {
+    const { MARKET_CODES, ALL_MARKETS, COUNTRY_BY_CODE } = await import('../src/index');
+    expect(MARKET_CODES.length).toBeGreaterThan(240);
+    expect(COUNTRY_BY_CODE.BR).toEqual({ code: 'BR', name: 'Brazil', currency: 'BRL' });
+    expect(ALL_MARKETS.find((m) => m.code === 'US')?.researched).toBe(true);
+    expect(ALL_MARKETS.find((m) => m.code === 'BR')?.researched).toBe(false);
+    expect(new Set(MARKET_CODES).size).toBe(MARKET_CODES.length);
+  });
+
+  it('gives countries without a playbook a labelled general report', () => {
+    const r = buildMultiMarketInsights({
+      markets: ['US', 'BR', 'DK'],
+      haystack: 'PayPal',
+      html: '',
+      currency: 'USD',
+    });
+    const by = Object.fromEntries(r.markets.map((m) => [m.code, m]));
+    expect(by.BR?.name).toBe('Brazil');
+    expect(by.BR?.generic).toBe(true);
+    expect(by.BR?.currency).toBe('BRL');
+    expect(by.BR?.abTests.some((t) => /BRL/.test(t.change))).toBe(true);
+    // Denmark uses the researched Nordics playbook under its own name.
+    expect(by.DK?.name).toBe('Denmark');
+    expect(by.DK?.generic).toBe(false);
+    expect(by.US?.generic).toBe(false);
+  });
+});
