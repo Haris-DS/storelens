@@ -17,6 +17,7 @@ import {
 } from '@storelens/shared';
 import type { Logger } from 'pino';
 import { auditAssetKey, type Storage } from '../services/storage';
+import { runAccessibilityScan } from './a11y';
 
 export interface CapturePageOptions {
   context: BrowserContext;
@@ -339,6 +340,17 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   });
   const dom: DomSnapshot = DomSnapshotSchema.parse(rawDom);
 
+  // Accessibility scan on the main mobile pages only (it takes 1–3 s per page).
+  const a11y =
+    device === 'mobile' &&
+    (pageType === 'home' ||
+      pageType === 'collection' ||
+      pageType === 'product' ||
+      pageType === 'landing') &&
+    deadline - Date.now() > 25_000
+      ? await runAccessibilityScan(page)
+      : undefined;
+
   // Cart drawer: restrict checks to the tagged drawer subtree (its elements and text).
   let scope: { idx: number[]; text: string } | undefined;
   if (pageType === 'cart_drawer') {
@@ -368,6 +380,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     consoleErrors: monitor.consoleErrors,
     resources: monitor.summary(),
     ...(scope ? { scope } : {}),
+    ...(a11y ? { a11y } : {}),
     capturedAt: new Date().toISOString(),
   });
   if (popupsDismissed > 0)

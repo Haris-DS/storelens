@@ -24,6 +24,9 @@ import { UpgradeWall } from './upgrade-wall';
 import { ReportAi } from '@/components/ai/report-ai';
 import { MARKET_PLAYBOOKS } from '@storelens/analytics/markets';
 import { LeadForm } from './lead-form';
+import { GrowthPlanSection } from './growth-plan-section';
+import { developerProfile } from '@/lib/developer';
+import { buildGrowthPlan } from '@/lib/growth-plan';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
 import { RevenueSection } from './revenue-section';
@@ -59,6 +62,11 @@ export function ReportView({
 }: Props) {
   const { audit, store, counts } = data;
   const canTrack = !print && !demo && (data.viewer === 'owner' || data.viewer === 'admin');
+  const developer = developerProfile();
+  const growthPlan = buildGrowthPlan({
+    findings: data.findings,
+    marketFocus: insights?.multiMarket?.focus ?? null,
+  });
   const strategy = buildCroStrategy({
     findings: data.findings,
     overallScore: audit.overallScore,
@@ -103,6 +111,7 @@ export function ReportView({
           ? [{ id: 'revenue' as const, label: 'Revenue estimate' }]
           : []),
         { id: 'roadmap', label: '14-day roadmap' },
+        { id: 'growth-plan', label: 'Growth plan' },
         { id: 'tests', label: 'A/B tests' },
         { id: 'measurement', label: 'Measurement' },
       ];
@@ -257,6 +266,8 @@ export function ReportView({
           </>
         ) : null}
 
+        <GrowthPlanSection plan={growthPlan} developer={developer} print={print} />
+
         {!print ? (
           <Panel as="section" className="relative overflow-hidden p-6 sm:p-8">
             <div
@@ -266,7 +277,9 @@ export function ReportView({
             <div className="relative" id="get-help">
               <span className="eyebrow">Done for you</span>
               <h2 className="mt-3 text-2xl font-bold tracking-tight">
-                Hire our Shopify CRO developer to fix these issues
+                {developer.name
+                  ? `Hire ${developer.name} to fix these issues`
+                  : 'Hire our Shopify CRO developer to fix these issues'}
               </h2>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
                 This report shows what is costing you sales and why. Our Shopify developer and CRO

@@ -31,7 +31,11 @@ const EnvSchema = z
     /** On-demand hosting: stop taking new jobs after this long and exit once in-flight jobs end. */
     WORKER_MAX_RUNTIME_MS: z.coerce.number().int().min(60_000).optional(),
 
-    LLM_PROVIDER: z.enum(['anthropic', 'mock']).default('anthropic'),
+    LLM_PROVIDER: z.enum(['anthropic', 'gemini', 'mock']).default('anthropic'),
+    /** Google AI Studio key for LLM_PROVIDER=gemini (free tier). */
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+    /** Optional Gemini model to try first (otherwise discovered from the key's model list). */
+    GEMINI_MODEL: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
     ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
     ANTHROPIC_FAST_MODEL: z.string().default('claude-haiku-5-5'),
@@ -74,6 +78,13 @@ const EnvSchema = z
         code: 'custom',
         path: ['ANTHROPIC_API_KEY'],
         message: 'required when LLM_PROVIDER=anthropic',
+      });
+    }
+    if (env.LLM_PROVIDER === 'gemini' && !env.GOOGLE_GENERATIVE_AI_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_GENERATIVE_AI_API_KEY'],
+        message: 'required when LLM_PROVIDER=gemini',
       });
     }
     if (env.STORAGE_DRIVER === 's3') {

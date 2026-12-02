@@ -118,6 +118,30 @@ export const PageCaptureSchema = z.object({
       text: z.string().max(20_000),
     })
     .optional(),
+  /**
+   * Automated accessibility scan (axe-core, WCAG 2 A/AA rules) of this page, when it ran.
+   * Only rule violations are kept; axe cannot detect every accessibility problem.
+   */
+  a11y: z
+    .object({
+      violations: z
+        .array(
+          z.object({
+            id: z.string().max(100),
+            impact: z.enum(['minor', 'moderate', 'serious', 'critical']).nullable(),
+            help: z.string().max(300),
+            helpUrl: z.string().max(500),
+            /** Number of elements affected. */
+            nodes: z.number().int().min(0),
+            /** CSS selectors of up to 3 affected elements. */
+            targets: z.array(z.string().max(500)).max(3),
+          }),
+        )
+        .max(60),
+      /** Number of rules that passed. */
+      passes: z.number().int().min(0),
+    })
+    .optional(),
   capturedAt: z.iso.datetime({ offset: true }),
 });
 export type PageCapture = z.infer<typeof PageCaptureSchema>;
