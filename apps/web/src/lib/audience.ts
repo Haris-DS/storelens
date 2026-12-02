@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   buildMultiMarketInsights,
+  buildPixelAudit,
   buildAudienceProfile,
   buildMarketInsights,
   buildSiteSignals,
@@ -9,6 +10,7 @@ import {
   type CapturedPage,
   type MarketInsights,
   type MultiMarketInsights,
+  type PixelAudit,
   type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
@@ -39,6 +41,7 @@ interface CaptureLike {
     elements?: Array<{ tag?: string; visible?: boolean; alt?: string }>;
     shopify?: { currency?: string; country?: string; locale?: string };
   };
+  pixelHits?: Array<{ key: string; count: number; ids: string[] }>;
   product?: {
     title?: string;
     price?: number;
@@ -137,6 +140,7 @@ export function pagesFromCaptures(
     jsonLd: c.dom?.jsonLd ?? [],
     scriptHosts: c.dom?.scriptHosts ?? [],
     scriptSrcs: c.dom?.scriptSrcs ?? [],
+    ...(c.pixelHits ? { pixelHits: c.pixelHits } : {}),
     images: (c.dom?.elements ?? [])
       .filter((e) => e.tag === 'img' && e.visible !== false)
       .map((e) => ({ alt: e.alt ?? null })),
@@ -146,6 +150,8 @@ export function pagesFromCaptures(
 export interface CaptureInsights {
   audience: AudienceProfile;
   signals: SiteSignals;
+  /** Per-pixel installed / firing / missing status. */
+  pixels: PixelAudit;
   /** Primary market, its preferred payment methods (seen or not) and country practices. */
   markets: MarketInsights;
   /**
@@ -225,6 +231,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
   return {
     audience: buildAudienceProfile(audienceSignals),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
+    pixels: buildPixelAudit(pagesFromCaptures(captures)),
     markets,
     multiMarket:
       extra.length > 0

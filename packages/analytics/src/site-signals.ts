@@ -22,6 +22,8 @@ export interface CapturedPage {
   scriptSrcs?: string[];
   /** Visible images with their alt text ('' = empty alt, undefined = missing). */
   images?: Array<{ alt?: string | null }>;
+  /** Tracking requests the page sent while loading (proof a tag fired). */
+  pixelHits?: Array<{ key: string; count: number; ids: string[] }>;
 }
 
 export interface SignalCheck {
@@ -558,16 +560,39 @@ export function analyticsChecks(
   const ids = trackingIds(pages);
   const behavior = any('behavior');
   const email = any('email_sms');
+  // Tags seen sending data while we loaded the pages (catches Shopify's sandboxed web pixels,
+  // e.g. GA4 or Meta installed through their sales channel, which have no script in the page).
+  const fired = new Set(
+    pages.flatMap((p) => (p.pixelHits ?? []).filter((h) => h.count > 0).map((h) => h.key)),
+  );
+  const FIRED_ADS: Record<string, string> = {
+    meta: 'Meta Pixel',
+    tiktok: 'TikTok Pixel',
+    google_ads: 'Google Ads',
+    pinterest: 'Pinterest Tag',
+    snapchat: 'Snap Pixel',
+    bing_uet: 'Microsoft Ads',
+    reddit: 'Reddit Pixel',
+    x_twitter: 'X Pixel',
+    linkedin: 'LinkedIn Insight Tag',
+  };
+  const firedAds = Object.entries(FIRED_ADS)
+    .filter(([k]) => fired.has(k))
+    .map(([, name]) => name);
+  const adNames = [...new Set([...pixels.map((p) => p.name), ...firedAds])];
+  const firedBehaviour = ['clarity', 'hotjar', 'lucky_orange'].filter((k) => fired.has(k));
   return [
     {
       key: 'analytics.ga4',
       label: 'Google Analytics 4 is installed',
-      status: has('ga4') || has('gtm') ? 'pass' : 'fail',
-      detail: has('ga4')
-        ? 'GA4 tag detected.'
-        : has('gtm')
-          ? 'No direct GA4 tag, but Google Tag Manager is present (GA4 may be configured inside it).'
-          : 'No GA4 or Google Tag Manager detected on public pages.',
+      status: has('ga4') || has('gtm') || fired.has('ga4') ? 'pass' : 'fail',
+      detail: fired.has('ga4')
+        ? 'GA4 sent data while we loaded the pages.'
+        : has('ga4')
+          ? 'GA4 tag detected.'
+          : has('gtm')
+            ? 'No direct GA4 tag, but Google Tag Manager is present (GA4 may be configured inside it).'
+            : 'No GA4 or Google Tag Manager detected on public pages.',
       weight: 5,
       fix: 'Connect GA4 through Shopify’s Google & YouTube channel (or GTM) and confirm the e-commerce events view_item, add_to_cart, begin_checkout and purchase arrive in GA4 DebugView.',
     },
@@ -576,9 +601,9 @@ export function analyticsChecks(
       label: 'Ad-platform conversion tracking (Meta, TikTok, Google Ads, Pinterest)',
       // Pixels installed through Shopify sales channels run as sandboxed web pixels that our
       // crawler can't attribute to a platform: report "unknown" instead of a false "missing".
-      status: pixels.length > 0 ? 'pass' : webPixels.app > 0 ? 'not_detectable' : 'fail',
-      detail: pixels.length
-        ? `Detected: ${pixels.map((p) => p.name).join(', ')}.`
+      status: adNames.length > 0 ? 'pass' : webPixels.app > 0 ? 'not_detectable' : 'fail',
+      detail: adNames.length
+        ? `Detected: ${adNames.join(', ')}.`
         : webPixels.app > 0
           ? `No pixel script found, but ${webPixels.app} app pixel${webPixels.app > 1 ? 's are' : ' is'} installed through Shopify Customer Events — ad platforms installed via their sales channel run there, so we can’t confirm which.`
           : 'No ad-platform pixels detected on public pages.',
@@ -588,10 +613,11 @@ export function analyticsChecks(
     {
       key: 'analytics.behavior',
       label: 'Behaviour analytics (heatmaps / session recordings)',
-      status: behavior.length > 0 ? 'pass' : 'fail',
-      detail: behavior.length
-        ? `Detected: ${behavior.map((p) => p.name).join(', ')}.`
-        : 'No heatmap or session-recording tool detected.',
+      status: behavior.length > 0 || firedBehaviour.length > 0 ? 'pass' : 'fail',
+      detail:
+        behavior.length || firedBehaviour.length
+          ? `Detected: ${[...new Set([...behavior.map((p) => p.name), ...firedBehaviour.map((k) => ({ clarity: 'Microsoft Clarity', hotjar: 'Hotjar', lucky_orange: 'Lucky Orange' })[k] ?? k)])].join(', ')}.`
+          : 'No heatmap or session-recording tool detected.',
       weight: 3,
       fix: 'Add Microsoft Clarity (free) to see where shoppers hesitate on product and cart pages — it validates the findings in this report.',
     },

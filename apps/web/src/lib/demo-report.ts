@@ -3,6 +3,7 @@ import {
   buildAudienceProfile,
   buildMarketInsights,
   buildMultiMarketInsights,
+  buildPixelAudit,
   buildSiteSignals,
   type CapturedPage,
 } from '@storelens/analytics';
@@ -173,6 +174,11 @@ function demoInsights(): CaptureInsights {
       ],
       jsonLd: [],
       images: [{ alt: 'Model in linen shirt' }, { alt: '' }],
+      // Sample tracking traffic seen while loading the (fictional) homepage.
+      pixelHits: [
+        { key: 'ga4', count: 2, ids: ['G-DEMO0001'] },
+        { key: 'klaviyo', count: 1, ids: [] },
+      ],
     },
     {
       pageType: 'product',
@@ -206,6 +212,7 @@ function demoInsights(): CaptureInsights {
       haystack,
     }),
     signals: buildSiteSignals(pages),
+    pixels: buildPixelAudit(pages),
     audience: buildAudienceProfile({
       domain: DEMO_DOMAIN,
       platform: 'shopify',
