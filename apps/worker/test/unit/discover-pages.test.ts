@@ -227,3 +227,41 @@ describe('pickProductLink', () => {
     expect(isMerchProductUrl(`${o}/products/linen-shirt`)).toBe(true);
   });
 });
+
+describe('discoverPages with a pasted page link', () => {
+  const base = {
+    origin: ORIGIN,
+    homepageHtml: '<a href="/collections/hoodies">x</a><a href="/products/auto-pick">y</a>',
+    platform: shopify,
+    robots: allowAll,
+    throttle: noThrottle,
+  };
+  it('audits the product the merchant pasted, even via a collection path', async () => {
+    const http = fakeHttp({});
+    const pages = await discoverPages({
+      ...base,
+      http,
+      entryUrl: 'https://store.example/collections/sale/products/linen-shirt/',
+    });
+    expect(pages.product).toBe(`${ORIGIN}/products/linen-shirt`);
+    expect(pages.productHandle).toBe('linen-shirt');
+    expect(http.calls.some((c) => c.includes('sort_by'))).toBe(false);
+  });
+  it('audits the collection the merchant pasted', async () => {
+    const pages = await discoverPages({
+      ...base,
+      http: fakeHttp({}),
+      entryUrl: 'https://store.example/collections/summer',
+    });
+    expect(pages.collection).toBe(`${ORIGIN}/collections/summer`);
+  });
+  it('falls back to normal discovery for other pages and says so', async () => {
+    const pages = await discoverPages({
+      ...base,
+      http: fakeHttp({}),
+      entryUrl: 'https://store.example/pages/about-us',
+    });
+    expect(pages.collection).toBe(`${ORIGIN}/collections/hoodies`);
+    expect(pages.notes.join(' ')).toMatch(/not a product or collection page/);
+  });
+});

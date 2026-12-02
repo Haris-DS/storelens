@@ -13,7 +13,7 @@ test.describe('audit flow', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/costing your store sales/);
 
-    await page.getByLabel('Your store URL').fill(STORE_URL);
+    await page.getByLabel('Store or page URL').fill(STORE_URL);
     await page.getByLabel('Your main market').first().selectOption('US');
     await page.getByRole('button', { name: /run free audit/i }).click();
 

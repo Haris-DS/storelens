@@ -169,6 +169,8 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     const recent = await prisma.audit.findMany({
       where: {
         store: { domain: normalized.domain },
+        // A product/collection link is a different audit from the homepage one.
+        entryUrl: normalized.entryUrl,
         createdAt: { gte: new Date(now - AUDIT_CACHE_TTL_MS) },
         OR: [
           { status: 'done' },
@@ -214,6 +216,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     ipHash: params.ipHash,
     notifyEmail: params.notifyEmail ?? null,
     targetMarket: targetMarket ?? null,
+    entryUrl: normalized.entryUrl,
     expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
     steps: [],
   };

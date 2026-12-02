@@ -22,6 +22,8 @@ export interface DiscoverInput {
   http: HttpFetcher;
   /** Called before each extra HTTP request (1 req/s throttle). */
   throttle(): Promise<void>;
+  /** The page the merchant pasted, if not the homepage; product/collection links are honoured. */
+  entryUrl?: string | null;
 }
 
 const ProductsJsonSchema = z.object({
@@ -126,11 +128,48 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   const links = extractLinks(homepageHtml, origin);
   const pathOf = (u: string) => new URL(u).pathname;
 
+  // The merchant's own link wins over auto-discovery. The path is re-applied to the final origin
+  // (the homepage may have redirected, e.g. shop.com → www.shop.com).
+  let entryProduct: string | null = null;
+  let entryCollection: string | null = null;
+  if (input.entryUrl) {
+    const entryPath = urlPath(input.entryUrl).replace(/\/+$/, '');
+    const entry = `${origin}${entryPath}`;
+    const shopify = platform.platform === 'shopify';
+    const handle = shopify ? PRODUCT_PATH_RE.exec(entryPath)?.[1] : undefined;
+    if (!robots.canFetch(entry)) {
+      notes.push('The page you entered is blocked by robots.txt, so we audited other pages.');
+    } else if (handle) {
+      entryProduct = `${origin}/products/${handle}`;
+    } else if (
+      shopify
+        ? COLLECTION_PATH_RE.test(entryPath) || entryPath === '/collections/all'
+        : GENERIC_COLLECTION_RE.test(entryPath)
+    ) {
+      entryCollection = entry;
+    } else if (!shopify && GENERIC_PRODUCT_RE.test(entryPath)) {
+      entryProduct = entry;
+    } else {
+      notes.push(
+        'The page you entered is not a product or collection page, so we audited the store’s main pages (homepage, a collection, a product and the cart).',
+      );
+    }
+  }
+
   if (platform.platform !== 'shopify') {
     const collection =
-      links.find((l) => GENERIC_COLLECTION_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
+      entryCollection ??
+      links.find((l) => GENERIC_COLLECTION_RE.test(pathOf(l)) && robots.canFetch(l)) ??
+      null;
     const product =
-      links.find((l) => GENERIC_PRODUCT_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
+      entryProduct ??
+      links.find(
+        (l) =>
+          GENERIC_PRODUCT_RE.test(pathOf(l)) &&
+          !NON_MERCH_HANDLE_RE.test(pathOf(l)) &&
+          robots.canFetch(l),
+      ) ??
+      null;
     const cart = links.find((l) => /\/(cart|basket|bag)\/?$/i.test(pathOf(l))) ?? null;
     if (!product) notes.push('No product page link found on the homepage (limited audit).');
     return { home: origin + '/', collection, product, productHandle: null, cart, notes };
@@ -138,7 +177,9 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
 
   // --- Collection --------------------------------------------------------------------
   let collection: string | null =
-    links.find((l) => COLLECTION_PATH_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
+    entryCollection ??
+    links.find((l) => COLLECTION_PATH_RE.test(pathOf(l)) && robots.canFetch(l)) ??
+    null;
   if (!collection) {
     const url = `${origin}/collections.json?limit=10`;
     if (robots.canFetch(url)) {
@@ -161,11 +202,15 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   }
 
   // --- Product (bestseller-looking) ---------------------------------------------------
-  let product: string | null = null;
-  let productHandle: string | null = null;
+  let product: string | null = entryProduct;
+  let productHandle: string | null = entryProduct
+    ? (PRODUCT_PATH_RE.exec(pathOf(entryProduct))?.[1] ?? null)
+    : null;
+  if (entryProduct) notes.push('Audited the product page you entered.');
+  if (entryCollection) notes.push('Audited the collection page you entered.');
 
   const bestSelling = `${origin}/collections/all?sort_by=best-selling`;
-  if (robots.canFetch(bestSelling)) {
+  if (!product && robots.canFetch(bestSelling)) {
     await input.throttle();
     const res = await http.fetch(bestSelling, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {

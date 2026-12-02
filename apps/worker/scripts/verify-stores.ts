@@ -30,7 +30,7 @@ const { getEnv } = await import('../src/env');
 const { runAudit } = await import('../src/pipeline/run-audit');
 const { ALL_CHECKS } = await import('@storelens/checks');
 const { buildSiteSignals } = await import('@storelens/analytics');
-const { findingBasis } = await import('@storelens/shared');
+const { findingBasis, normalizeStoreUrl } = await import('@storelens/shared');
 type Repo = AuditRepository;
 type Persist = PersistInput;
 
@@ -64,8 +64,10 @@ async function auditStore(url: string): Promise<StoreReport> {
       return {
         id: auditId,
         storeId: 'verify',
-        storeUrl: url,
-        storeDomain: new URL(url).hostname,
+        // Same as production: the store is the origin; a pasted page is kept as entryUrl.
+        storeUrl: normalizeStoreUrl(url).url,
+        storeDomain: normalizeStoreUrl(url).domain,
+        entryUrl: normalizeStoreUrl(url).entryUrl,
         status: 'queued',
         errorCode: null,
         userId: null,
@@ -154,7 +156,7 @@ const matrix = ALL_CHECKS.map((c) => {
   const row: Record<string, string> = { check: c.id };
   for (const r of reports) {
     const f = r.findings?.find((x) => x.id === c.id);
-    row[new URL(r.url).hostname] = f
+    row[new URL(r.url).hostname + new URL(r.url).pathname.replace(/\/$/, '')] = f
       ? `${f.status}${f.basis === 'inferred' ? '*' : ''}${f.error ? '!' : ''}`
       : 'missing';
   }

@@ -284,3 +284,41 @@ describe('global.tap_targets', () => {
     expect(res.evidence.some((e) => /quantity/.test(e.note))).toBe(true);
   });
 });
+
+describe('real-store footer patterns', () => {
+  const home = (footer: string) =>
+    `<html><head><title>S</title></head><body><header><a href="/">Store</a></header><main><h1>Hi</h1></main><footer>${footer}</footer></body></html>`;
+  it('accepts help-centre, FAQ and returns-portal policy links', async () => {
+    const page = await captureFixture(
+      home(
+        '<a href="/help/faqs/shipping-policy">Shipping</a><a href="https://returns.store.example/">Returns &amp; Exchanges</a><a href="/pages/privacy">Privacy Policy</a><a href="/help/contact-us">Contact Us</a>',
+      ),
+      { pageType: 'home', device: 'mobile' },
+    );
+    expect(evaluate(policies, buildContext([page])).status).toBe('pass');
+  });
+  it('does not count promo copy linking to a collection as a shipping policy', async () => {
+    const page = await captureFixture(
+      home('<a href="/collections/all">Free shipping</a><a href="/pages/contact">Contact</a>'),
+      { pageType: 'home', device: 'mobile' },
+    );
+    const res = evaluate(policies, buildContext([page]));
+    expect(res.summary).toMatch(/shipping/i);
+  });
+  it('counts an email link inside a collapsed mobile footer accordion', async () => {
+    const page = await captureFixture(
+      home(
+        '<details><summary>Help</summary><a href="mailto:help@store.example">Email us</a></details>',
+      ),
+      { pageType: 'home', device: 'mobile' },
+    );
+    expect(evaluate(contact, buildContext([page])).status).toBe('pass');
+  });
+  it('warns (not fails) when only a contact page is linked', async () => {
+    const page = await captureFixture(home('<a href="/pages/contact">Contact us</a>'), {
+      pageType: 'home',
+      device: 'mobile',
+    });
+    expect(evaluate(contact, buildContext([page])).status).toBe('warning');
+  });
+});

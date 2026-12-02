@@ -38,8 +38,13 @@ export default defineCheck({
 
     const evidence = [];
 
+    // Mobile footers usually collapse links into accordions, so footer links count even when
+    // hidden at capture time: a shopper opens the accordion to reach them.
+    const footerEl = page.footer();
+    const inFooter = new Set(footerEl ? page.descendantsOf(footerEl).map((e) => e.idx) : []);
+    const reachable = (e: (typeof page.elements)[number]) => e.visible || inFooter.has(e.idx);
     const mailto = page.elements.find(
-      (e) => e.tag === 'a' && e.href !== undefined && /^mailto:/i.test(e.href) && e.visible,
+      (e) => e.tag === 'a' && e.href !== undefined && /^mailto:/i.test(e.href) && reachable(e),
     );
     if (mailto)
       evidence.push(
@@ -51,7 +56,7 @@ export default defineCheck({
         e.tag === 'a' &&
         e.href !== undefined &&
         /^(tel:|https?:\/\/(wa\.me|api\.whatsapp\.com)\/)/i.test(e.href) &&
-        e.visible,
+        reachable(e),
     );
     if (tel)
       evidence.push(page.evidenceFor(tel, `Phone/WhatsApp link found: ${tel.text || tel.href}.`));
@@ -66,8 +71,7 @@ export default defineCheck({
         );
     }
     if (!tel) {
-      const footer = page.footer();
-      const pool = footer ? page.descendantsOf(footer) : page.elements;
+      const pool = footerEl ? page.descendantsOf(footerEl) : page.elements;
       const phoneText = pool.find(
         (e) =>
           e.visible &&
@@ -110,13 +114,40 @@ export default defineCheck({
     }
 
     if (evidence.length === 0) {
-      const footer = page.footer();
-      return result.fail([
-        page.evidenceMissing(
-          'No email address, phone/WhatsApp number or chat widget was found on the homepage.',
-          footer?.box,
-        ),
-      ]);
+      // A linked contact page or help centre (usually with a form) is a real, if slower, route.
+      const contactLink = page.elements.find(
+        (e) =>
+          e.tag === 'a' &&
+          e.href !== undefined &&
+          reachable(e) &&
+          e.text.length <= 40 &&
+          (/\/(pages\/)?[^/?#]*contact|\/help(\/|$)|\/support(\/|$)|\/\/(help|support)\./i.test(
+            e.href,
+          ) ||
+            /\b(contact( us)?|help cent(er|re)|customer (service|care)|get in touch)\b/i.test(
+              e.text,
+            )),
+      );
+      if (contactLink) {
+        return result.warning(
+          [
+            page.evidenceFor(
+              contactLink,
+              `A contact/help page is linked (“${contactLink.text || contactLink.href}”), but no email, phone or chat is shown directly.`,
+            ),
+          ],
+          { summary: 'Only a contact page link; no direct email, phone or chat.', confidence: 0.8 },
+        );
+      }
+      return result.fail(
+        [
+          page.evidenceMissing(
+            'No email address, phone/WhatsApp number, chat widget or contact page link was found on the homepage.',
+            footerEl?.box,
+          ),
+        ],
+        { summary: 'No way to contact the store was found on the homepage.' },
+      );
     }
     const methods = evidence.length;
     return result.pass(evidence, {

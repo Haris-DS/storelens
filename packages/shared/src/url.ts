@@ -11,6 +11,11 @@ export interface NormalizedStoreUrl {
   domain: string;
   /** Hostname exactly as it will be requested (keeps `www.`). */
   hostname: string;
+  /**
+   * The specific page the merchant pasted (origin + path, no query or hash), or null when they
+   * entered the homepage. Product and collection links are audited as that exact page.
+   */
+  entryUrl: string | null;
 }
 
 export class InvalidStoreUrlError extends Error {
@@ -100,10 +105,16 @@ export function normalizeStoreUrl(input: string): NormalizedStoreUrl {
     (parsed.protocol === 'http:' && parsed.port === '80');
   const origin = `${parsed.protocol}//${hostname}${isDefaultPort ? '' : `:${parsed.port}`}`;
 
+  // Keep the page path (not query/hash: those are tracking parameters like ?utm_source or
+  // ?fbclid). Collapse duplicate and trailing slashes so equivalent links compare equal.
+  const path = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  const entryUrl = path && path !== '/' && path.length <= 1000 ? `${origin}${path}` : null;
+
   return {
     url: origin,
     hostname,
     domain: hostname.startsWith('www.') ? hostname.slice(4) : hostname,
+    entryUrl,
   };
 }
 
