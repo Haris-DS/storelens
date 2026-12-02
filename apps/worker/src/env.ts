@@ -31,7 +31,18 @@ const EnvSchema = z
     /** On-demand hosting: stop taking new jobs after this long and exit once in-flight jobs end. */
     WORKER_MAX_RUNTIME_MS: z.coerce.number().int().min(60_000).optional(),
 
-    LLM_PROVIDER: z.enum(['anthropic', 'gemini', 'mock']).default('anthropic'),
+    /** `free`: every free provider with a key, in order Gemini > OpenRouter > Groq. */
+    LLM_PROVIDER: z.enum(['anthropic', 'gemini', 'free', 'mock']).default('anthropic'),
+    /** Groq (free tier, fast text models). Text-only unless GROQ_VISION=true. */
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_MODEL: z.string().default('llama-3.3-70b-versatile'),
+    GROQ_VISION: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    /** OpenRouter (free models; the default router accepts images). */
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z.string().default('openrouter/free'),
     /** Google AI Studio key for LLM_PROVIDER=gemini (free tier). */
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
     /** Optional Gemini model to try first (otherwise discovered from the key's model list). */
@@ -78,6 +89,19 @@ const EnvSchema = z
         code: 'custom',
         path: ['ANTHROPIC_API_KEY'],
         message: 'required when LLM_PROVIDER=anthropic',
+      });
+    }
+    if (
+      env.LLM_PROVIDER === 'free' &&
+      !env.GOOGLE_GENERATIVE_AI_API_KEY &&
+      !env.OPENROUTER_API_KEY &&
+      !env.GROQ_API_KEY
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_PROVIDER'],
+        message:
+          'free needs at least one of GOOGLE_GENERATIVE_AI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY',
       });
     }
     if (env.LLM_PROVIDER === 'gemini' && !env.GOOGLE_GENERATIVE_AI_API_KEY) {

@@ -93,6 +93,8 @@ export const AuditStatusViewSchema = z.object({
   errorCode: AuditErrorCodeSchema.nullable(),
   errorMessage: z.string().nullable(),
   isLimited: z.boolean(),
+  /** The exact page the merchant entered (null for a homepage audit). */
+  entryUrl: z.string().nullable().optional(),
   store: z.object({
     url: z.url(),
     domain: z.string(),
