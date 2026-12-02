@@ -107,6 +107,17 @@ export const PageCaptureSchema = z.object({
   product: ProductSummarySchema.optional(),
   /** For `cart_drawer`: whether a drawer opened after clicking add-to-cart on the PDP. */
   drawerOpened: z.boolean().optional(),
+  /**
+   * Restrict checks to part of the page (the open cart drawer): only elements whose idx is
+   * listed are visible to checks, and `text` replaces the page's body text. An empty list means
+   * "nothing" (no drawer opened), so drawer checks never read product-page elements.
+   */
+  scope: z
+    .object({
+      idx: z.array(z.number().int().min(0)).max(5000),
+      text: z.string().max(20_000),
+    })
+    .optional(),
   capturedAt: z.iso.datetime({ offset: true }),
 });
 export type PageCapture = z.infer<typeof PageCaptureSchema>;

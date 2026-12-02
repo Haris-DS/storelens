@@ -30,6 +30,29 @@ export const KNOWN_APPS: readonly AppSignature[] = [
     pattern: /shopify_product_reviews|spr\.js/,
   },
 
+  // Subscriptions
+  {
+    name: 'Recharge',
+    category: 'subscriptions',
+    pattern: /rechargecdn\.com|rechargepayments\.com|rechargeapps\.com/,
+  },
+  { name: 'Skio', category: 'subscriptions', pattern: /skio\.com/ },
+  {
+    name: 'Loop Subscriptions',
+    category: 'subscriptions',
+    pattern: /loopsubscriptions\.com|loopwork\.co/,
+  },
+  { name: 'Seal Subscriptions', category: 'subscriptions', pattern: /sealsubscriptions\.com/ },
+  { name: 'Appstle Subscriptions', category: 'subscriptions', pattern: /appstle\.com/ },
+  {
+    name: 'Bold Subscriptions',
+    category: 'subscriptions',
+    pattern: /bold-subscriptions|boldsubscriptions/,
+  },
+  { name: 'Stay Ai', category: 'subscriptions', pattern: /stay\.ai|retextion\.com/ },
+  { name: 'Smartrr', category: 'subscriptions', pattern: /smartrr\.com/ },
+  { name: 'Ordergroove', category: 'subscriptions', pattern: /ordergroove\.com/ },
+
   // Upsell / cross-sell
   { name: 'Rebuy', category: 'upsell_cross_sell', pattern: /rebuyengine\.com/ },
   { name: 'Bold Upsell', category: 'upsell_cross_sell', pattern: /boldapps\.net|shappify\.com/ },

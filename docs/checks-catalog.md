@@ -2,16 +2,16 @@
 
 > Generated from `packages/checks/src/registry.ts` by `pnpm --filter @storelens/checks catalog`. Do not edit by hand.
 
-Total checks: **41** (39 rule, 1 LLM, 1 hybrid).
+Total checks: **49** (47 rule, 1 LLM, 1 hybrid).
 
 | Category               | Checks |
 | ---------------------- | ------ |
-| Speed                  | 3      |
-| Trust                  | 9      |
+| Speed                  | 9      |
+| Trust                  | 10     |
 | Product Page           | 8      |
 | Navigation & Discovery | 7      |
 | Cart & Checkout        | 5      |
-| AOV Levers             | 7      |
+| AOV Levers             | 8      |
 | Mobile UX              | 2      |
 
 ## Columns
@@ -24,11 +24,17 @@ Total checks: **41** (39 rule, 1 LLM, 1 hybrid).
 
 ## Speed
 
-| Id                   | Title                                                         | Page | Devices | Method | Impact | Effort | Applies to | Tags | Owner    | Hours | Uplift       |
-| -------------------- | ------------------------------------------------------------- | ---- | ------- | ------ | ------ | ------ | ---------- | ---- | -------- | ----- | ------------ |
-| `global.lcp_mobile`  | Mobile page loads fast (LCP under 2.5s)                       | home | mobile  | rule   | 4      | 3      | *          | —    | merchant | 4     | 4.2%–8.4% CR |
-| `global.cls`         | Page layout is stable while loading (CLS under 0.1)           | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
-| `global.page_weight` | Pages are not bloated by heavy assets or too many app scripts | home | mobile  | rule   | 3      | 2      | *          | —    | merchant | 1.5   | 2.1%–4.2% CR |
+| Id                            | Title                                                                   | Page | Devices | Method | Impact | Effort | Applies to | Tags | Owner    | Hours | Uplift       |
+| ----------------------------- | ----------------------------------------------------------------------- | ---- | ------- | ------ | ------ | ------ | ---------- | ---- | -------- | ----- | ------------ |
+| `global.lcp_mobile`           | Mobile page loads fast (LCP under 2.5s)                                 | home | mobile  | rule   | 4      | 3      | *          | —    | merchant | 4     | 4.2%–8.4% CR |
+| `global.inp_mobile`           | Taps and clicks respond quickly on mobile (INP under 200ms)             | home | mobile  | rule   | 4      | 3      | *          | —    | merchant | 4     | —            |
+| `global.main_thread_blocking` | JavaScript does not freeze the page on mobile (TBT under 200ms)         | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
+| `global.render_blocking`      | No render-blocking files delay the first paint                          | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
+| `global.image_delivery`       | Images are served efficiently (modern formats, right size, lazy-loaded) | home | mobile  | rule   | 3      | 2      | *          | —    | merchant | 1.5   | —            |
+| `global.third_party_cost`     | Third-party scripts do not slow the page down                           | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
+| `global.unused_javascript`    | Little unused JavaScript is downloaded                                  | home | mobile  | rule   | 2      | 3      | *          | —    | merchant | 4     | —            |
+| `global.cls`                  | Page layout is stable while loading (CLS under 0.1)                     | home | mobile  | rule   | 3      | 3      | *          | —    | merchant | 4     | —            |
+| `global.page_weight`          | Pages are not bloated by heavy assets or too many app scripts           | home | mobile  | rule   | 3      | 2      | *          | —    | merchant | 1.5   | 2.1%–4.2% CR |
 
 ### `global.lcp_mobile` — Mobile page loads fast (LCP under 2.5s)
 
@@ -50,6 +56,109 @@ Steps:
 - _App option:_ A theme speed / image optimization app (category: speed optimization) can compress images in bulk and defer non-critical scripts. Review any change on a test theme first.
 - _Measure:_ Mobile LCP in PageSpeed Insights (field data if available) should drop below 2.5s. Watch mobile conversion rate in Shopify Analytics over the following 2–4 weeks.
 - _Revenue estimate basis:_ 4.2%–8.4% relative conversion-rate uplift — Deloitte/Google 2019: +8.4% retail conversions per 0.1 s faster on mobile. Range credits half to one such step for taking LCP from poor to good. ([source](https://web.dev/case-studies/milliseconds-make-millions))
+
+### `global.inp_mobile` — Taps and clicks respond quickly on mobile (INP under 200ms)
+
+_Why it matters:_ When buttons, variant pickers or the cart react slowly, shoppers tap again, get confused or give up — slow interactions quietly cost add-to-carts.
+
+**Fix:** Bring mobile Interaction to Next Paint (how quickly the page responds to taps) under 200ms.
+
+Steps:
+
+1. Open Theme settings → App embeds and switch off embeds you do not need; each one adds JavaScript that runs on every tap.
+2. Uninstall apps you no longer use (Settings → Apps and sales channels); uninstalling usually removes their scripts.
+3. Load chat widgets, pop-up builders and review carousels only on the pages that need them (each app’s settings).
+4. Ask your developer to profile slow interactions (variant selection, add to cart, menu) with Chrome DevTools Performance.
+5. Re-check INP in PageSpeed Insights after 28 days (field data is a rolling 28-day window).
+
+- _Free option:_ Remove unused apps and app embeds; reduce third-party widgets on product pages.
+- _App option:_ A script-management or speed app can defer non-critical scripts; test on a duplicate theme first.
+- _Measure:_ Field INP in PageSpeed Insights (p75, mobile) below 200ms; watch mobile add-to-cart rate.
+
+### `global.main_thread_blocking` — JavaScript does not freeze the page on mobile (TBT under 200ms)
+
+_Why it matters:_ Heavy JavaScript freezes the page while it loads, so early taps on menus, images or Add to cart do nothing — a frustrating first impression on mobile.
+
+**Fix:** Reduce Total Blocking Time (the time JavaScript freezes the page while loading) on mobile below 200ms.
+
+Steps:
+
+1. List installed apps and app embeds; remove or disable what you do not use.
+2. Move marketing tags (analytics, pixels) into Shopify’s Customer Events where possible instead of theme scripts.
+3. Ask your developer to defer non-critical scripts and remove duplicate libraries.
+4. Re-test in PageSpeed Insights (mobile) after each change.
+
+- _Free option:_ Remove unused apps and embeds; consolidate tracking into Shopify Customer Events.
+- _App option:_ A script-deferral / speed app can delay non-critical JavaScript; test carefully.
+- _Measure:_ Mobile Total Blocking Time in PageSpeed Insights below 200ms.
+
+### `global.render_blocking` — No render-blocking files delay the first paint
+
+_Why it matters:_ Stylesheets and scripts that must load before anything appears keep shoppers looking at a blank screen, especially on mobile networks.
+
+**Fix:** Remove or defer the CSS and JavaScript files that block the page from rendering.
+
+Steps:
+
+1. Check which apps inject stylesheets or scripts in the page head (Theme settings → App embeds) and disable unused ones.
+2. Ask your developer to load app and font files asynchronously and inline only critical CSS.
+3. Limit custom web fonts to one or two families and weights.
+4. Re-test in PageSpeed Insights; the “Eliminate render-blocking resources” opportunity should shrink.
+
+- _Free option:_ Disable unused app embeds and extra font weights.
+- _App option:_ Speed apps can defer non-critical CSS/JS; test on a duplicate theme.
+- _Measure:_ Lighthouse render-blocking savings below 150ms; first paint and LCP improve.
+
+### `global.image_delivery` — Images are served efficiently (modern formats, right size, lazy-loaded)
+
+_Why it matters:_ Oversized images, or images below the fold that load up front, waste mobile data and slow down the page shoppers are waiting to see.
+
+**Fix:** Serve images at the size they are displayed, in modern formats, and lazy-load images below the fold.
+
+Steps:
+
+1. Re-upload hero and banner images at the size they display (around 1600–2000px wide for full-width).
+2. Make sure theme sections use Shopify’s responsive image settings rather than fixed large images.
+3. Keep lazy loading on for images below the fold (most Online Store 2.0 themes do this by default).
+4. Replace large GIFs with short videos or static images.
+5. Re-test in PageSpeed Insights.
+
+- _Free option:_ Resize and compress images before uploading (Squoosh, TinyPNG).
+- _App option:_ An image-optimization app can compress existing images in bulk.
+- _Measure:_ Lighthouse image savings (modern formats, offscreen, sizing) below 100 KB.
+
+### `global.third_party_cost` — Third-party scripts do not slow the page down
+
+_Why it matters:_ Every app, chat widget and tracking tag competes with your product page for the shopper’s phone; too many make the store feel sluggish.
+
+**Fix:** Reduce the main-thread time taken by third-party scripts (apps, widgets, tags).
+
+Steps:
+
+1. Review the third-party list in PageSpeed Insights (“Reduce the impact of third-party code”).
+2. Remove apps and widgets that do not earn their keep; prefer apps built with theme app extensions.
+3. Load chat and review widgets only where needed, or on interaction.
+4. Consolidate tracking through Google Tag Manager or Shopify Customer Events instead of separate scripts.
+
+- _Free option:_ Remove unused apps, widgets and duplicate tracking tags.
+- _App option:_ Tag management through GTM or Shopify Customer Events.
+- _Measure:_ Third-party blocking time in PageSpeed Insights below 250ms.
+
+### `global.unused_javascript` — Little unused JavaScript is downloaded
+
+_Why it matters:_ JavaScript that is downloaded but never used still costs data and processing time on every visit.
+
+**Fix:** Reduce the amount of JavaScript loaded that the page does not use.
+
+Steps:
+
+1. Remove leftover code from uninstalled apps (ask your developer to check the theme layout and snippets).
+2. Disable app embeds you do not use.
+3. Ask your developer to load page-specific scripts only on the pages that need them.
+
+- _Free option:_ Clean up leftover app code and unused app embeds.
+- _App option:_ A developer review of theme scripts.
+- _Measure:_ Lighthouse unused JavaScript savings below 150 KB.
 
 ### `global.cls` — Page layout is stable while loading (CLS under 0.1)
 
@@ -102,6 +211,7 @@ Steps:
 | `home.value_prop_above_fold`  | The first screen makes clear what you sell, for whom, and why here       | home    | mobile, desktop | llm    | 4      | 2      | *          | —                   | merchant | 1.5   | —            |
 | `home.social_proof`           | Homepage shows social proof (reviews, ratings, press or customer photos) | home    | mobile, desktop | rule   | 3      | 2      | *          | quick_win_candidate | merchant | 1.5   | —            |
 | `pdp.trust_badges`            | Guarantee and secure-payment reassurance near the buy button             | product | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 2.2%–6.6% CR |
+| `pdp.photo_reviews`           | Customer photos or videos appear on the product page                     | product | mobile          | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —            |
 | `pdp.urgency_honest`          | Urgency cues are present and honest (no fake countdowns)                 | product | mobile          | rule   | 2      | 1      | *          | trust_risk          | merchant | 0.5   | —            |
 
 ### `global.announcement_bar` — Announcement bar communicates an offer or free-shipping threshold
@@ -255,6 +365,24 @@ Steps:
 - _App option:_ A trust badges app (category: trust badges) if your theme lacks an icon block; keep it to one row.
 - _Measure:_ Add-to-cart rate and checkout completion rate for new visitors (Shopify Analytics → Conversion by new vs returning).
 - _Revenue estimate basis:_ 2.2%–6.6% relative conversion-rate uplift — Baymard 2025: 19% of fixable abandonments cite "I didn't trust the site with my credit card information". Range assumes the fix wins back 5–15% of those shoppers (70% abandonment baseline). ([source](https://baymard.com/lists/cart-abandonment-rate))
+
+### `pdp.photo_reviews` — Customer photos or videos appear on the product page
+
+_Why it matters:_ Photos from real customers show fit, size and quality in a way studio images cannot, and they make reviews far more believable.
+
+**Fix:** Collect photo and video reviews and show them on product pages, close to the main gallery or the review summary.
+
+Steps:
+
+1. In your reviews app, switch on photo and video reviews and the post-purchase review request email.
+2. Offer a small incentive for photo reviews (e.g. a discount on the next order), as allowed by your reviews app and local rules.
+3. Add the app’s media gallery or carousel block to the product template (Online Store → Themes → Customize → Products → Default product → Add block) ({{themeName}}).
+4. Import existing customer photos from social media with the creator’s permission.
+5. Check on a phone that the photos load quickly and open in a lightbox.
+
+- _Free option:_ Most review apps include photo reviews on their free plans; ask happy customers directly for photos.
+- _App option:_ A reviews app (category: reviews) with photo/video reviews and a media gallery.
+- _Measure:_ Number of photo reviews collected per month; product page add-to-cart rate before and after adding the gallery.
 
 ### `pdp.urgency_honest` — Urgency cues are present and honest (no fake countdowns)
 
@@ -691,6 +819,7 @@ Steps:
 | ------------------------------- | ------------------------------------------------------ | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------------ | -------- | ----- | ----------- |
 | `pdp.cross_sell`                | Product page recommends complementary products         | product | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | —           |
 | `pdp.bundle_or_volume_discount` | Bundle or quantity-break offer on the product page     | product | mobile  | rule   | 4      | 2      | *          | aov                      | merchant | 1.5   | —           |
+| `pdp.subscribe_and_save`        | Replenishable products offer subscribe & save          | product | mobile  | rule   | 3      | 2      | shopify    | aov                      | merchant | 1.5   | —           |
 | `cart.free_shipping_bar`        | Cart shows progress toward the free-shipping threshold | cart    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | —           |
 | `cart.upsell`                   | Cart offers an in-cart upsell or cross-sell            | cart    | mobile  | rule   | 4      | 2      | *          | aov                      | merchant | 1.5   | —           |
 | `aov.free_shipping_threshold`   | A free-shipping threshold exists and is communicated   | home    | mobile  | rule   | 4      | 1      | *          | aov, quick_win_candidate | merchant | 0.5   | 4.7%–14% CR |
@@ -734,6 +863,25 @@ Steps:
 - _Free option:_ Shopify Bundles app (free) for fixed bundles and native “Buy X get Y” discounts shown via a text block.
 - _App option:_ A bundles / volume discount app (category: bundles and quantity breaks) for a tiered selector on the product page.
 - _Measure:_ Average order value, items per order and the share of orders with quantity > 1 (Shopify Analytics and the Discounts report).
+
+### `pdp.subscribe_and_save` — Replenishable products offer subscribe & save
+
+_Why it matters:_ For products people run out of, a subscribe-and-save option turns a one-off order into repeat revenue and gives shoppers a reason to buy today (a lower price).
+
+**Fix:** Offer a “Subscribe & save” purchase option next to “One-time purchase” on products customers reorder, with the saving and delivery frequency shown.
+
+Steps:
+
+1. Confirm which products are reordered (Analytics → Reports → Customers over time, or a returning-customer report per product).
+2. Install a subscription app that uses Shopify’s native selling plans (Settings → Apps and sales channels → Shopify App Store, category: subscriptions).
+3. Create a plan: e.g. every 30 / 60 days, 10–15% off, cancel anytime.
+4. Add the app’s purchase-options block to the product template (Online Store → Themes → Customize → Products → Default product → Add block), directly above the Buy buttons ({{themeName}}).
+5. Show the subscription price, the saving and “Cancel or skip anytime” in the option label.
+6. Place a test order to confirm the plan appears in checkout and the customer portal works.
+
+- _Free option:_ Several subscription apps have free plans; Shopify’s own Subscriptions app is free for basic plans.
+- _App option:_ A subscription app (category: subscriptions) built on Shopify selling plans.
+- _Measure:_ Share of orders that are subscriptions, returning-customer rate and customer lifetime value (Shopify Analytics and the app’s reports).
 
 ### `cart.free_shipping_bar` — Cart shows progress toward the free-shipping threshold
 

@@ -205,7 +205,8 @@ export async function clickAddToCartAndDetectDrawer(
           'cart-drawer, .cart-drawer, #CartDrawer, .drawer--cart, .mini-cart, #mini-cart, .minicart, [data-cart-drawer], .cart-popup, .ajaxcart, .side-cart, cart-notification, .cart-notification, [role="dialog"], .drawer, aside',
         ),
       );
-      return candidates.some((el) => {
+      // Tag the open drawer so the capture can restrict drawer checks to it.
+      const open = candidates.find((el) => {
         const s = getComputedStyle(el);
         if (s.display === 'none' || s.visibility === 'hidden' || Number.parseFloat(s.opacity) === 0)
           return false;
@@ -226,6 +227,12 @@ export async function clickAddToCartAndDetectDrawer(
           /cart|bag|basket|checkout|subtotal/.test(text)
         );
       });
+      if (!open) return false;
+      document
+        .querySelectorAll('[data-sl-drawer]')
+        .forEach((n) => n.removeAttribute('data-sl-drawer'));
+      open.setAttribute('data-sl-drawer', '1');
+      return true;
     })
     .catch(() => false);
 

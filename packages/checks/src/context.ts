@@ -63,14 +63,31 @@ export class PageView {
   get dom() {
     return this.capture.dom;
   }
-  get elements(): readonly ElementSnapshot[] {
+  /** All elements (unscoped) — used for idx lookups; checks use `elements`. */
+  private get allElements(): readonly ElementSnapshot[] {
     return this.capture.dom.elements;
+  }
+  private scopedCache: readonly ElementSnapshot[] | null = null;
+  /** Elements visible to checks: the scope (e.g. cart drawer) when set, else the whole page. */
+  get elements(): readonly ElementSnapshot[] {
+    const scope = this.capture.scope;
+    if (!scope) return this.allElements;
+    if (!this.scopedCache) {
+      const ids = new Set(scope.idx);
+      this.scopedCache = this.allElements.filter((e) => ids.has(e.idx));
+    }
+    return this.scopedCache;
+  }
+  /** Whether an element is inside the scope (always true without a scope). */
+  inScope(el: ElementSnapshot): boolean {
+    const scope = this.capture.scope;
+    return !scope || scope.idx.includes(el.idx);
   }
   get viewport() {
     return this.capture.dom.viewport;
   }
   get bodyText(): string {
-    return this.capture.dom.bodyText;
+    return this.capture.scope ? this.capture.scope.text : this.capture.dom.bodyText;
   }
 
   /** cheerio root over the serialized HTML (created on first use). */
@@ -84,7 +101,7 @@ export class PageView {
     const raw = node?.attribs?.[IDX_ATTR];
     if (raw === undefined) return undefined;
     const idx = Number.parseInt(raw, 10);
-    return Number.isFinite(idx) ? this.elements[idx] : undefined;
+    return Number.isFinite(idx) ? this.allElements[idx] : undefined;
   }
 
   /** Element snapshots matching a CSS selector (via cheerio), in document order. */
@@ -93,7 +110,7 @@ export class PageView {
     try {
       this.$(selector).each((_i, node) => {
         const el = this.elementFor(node as { attribs?: Record<string, string> });
-        if (el) out.push(el);
+        if (el && this.inScope(el)) out.push(el);
       });
     } catch {
       // invalid selector → no matches
@@ -198,7 +215,7 @@ export class PageView {
     const out: ElementSnapshot[] = [];
     let cur = el.parentIdx;
     while (cur !== null) {
-      const parent = this.elements[cur];
+      const parent = this.allElements[cur];
       if (!parent) break;
       out.push(parent);
       cur = parent.parentIdx;

@@ -270,7 +270,9 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   }
   const loadTimeMs = Date.now() - started;
 
-  const popupsDismissed = await dismissPopups(page);
+  // Never dismiss overlays when capturing an already-open state (the cart drawer *is* the
+  // overlay: Escape / close buttons / overlay hiding would close it before the screenshot).
+  const popupsDismissed = options.skipNavigation ? 0 : await dismissPopups(page);
   if (!options.skipNavigation) await primeLazyContent(page, vp.height, deadline);
 
   // Screenshots: full page first (scrolls internally), then the viewport clip.
@@ -336,6 +338,23 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   });
   const dom: DomSnapshot = DomSnapshotSchema.parse(rawDom);
 
+  // Cart drawer: restrict checks to the tagged drawer subtree (its elements and text).
+  let scope: { idx: number[]; text: string } | undefined;
+  if (pageType === 'cart_drawer') {
+    scope = await page
+      .evaluate((maxChars) => {
+        const root = document.querySelector('[data-sl-drawer]');
+        if (!root) return { idx: [] as number[], text: '' };
+        const idx = Array.from(root.querySelectorAll('[data-sl-idx]'))
+          .concat(root.hasAttribute('data-sl-idx') ? [root] : [])
+          .map((n) => Number(n.getAttribute('data-sl-idx')))
+          .filter((n) => Number.isFinite(n));
+        const text = ((root as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim();
+        return { idx, text: text.slice(0, maxChars) };
+      }, 20_000)
+      .catch(() => ({ idx: [] as number[], text: '' }));
+  }
+
   const capture: PageCapture = PageCaptureSchema.parse({
     pageType,
     device,
@@ -347,6 +366,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     screenshots: { fullPage, aboveFold },
     consoleErrors: monitor.consoleErrors,
     resources: monitor.summary(),
+    ...(scope ? { scope } : {}),
     capturedAt: new Date().toISOString(),
   });
   if (popupsDismissed > 0)
