@@ -45,6 +45,7 @@ export function POST(req: Request): Promise<Response> {
       notifyEmail: input.notifyEmail,
       force: input.force,
       targetMarket: input.targetMarket,
+      additionalMarkets: input.additionalMarkets,
     });
     return NextResponse.json(result, { status: result.cached ? 200 : 201 });
   });

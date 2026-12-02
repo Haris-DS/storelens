@@ -104,3 +104,22 @@ describe('server helpers', () => {
     expect(safeEqual(t, `${t}x`)).toBe(false);
   });
 });
+
+describe('CreateAuditInputSchema additionalMarkets', () => {
+  const base = { url: 'https://shop.example', turnstileToken: 't' };
+  it('accepts up to five extra markets and upper-cases them', () => {
+    const r = CreateAuditInputSchema.parse({ ...base, additionalMarkets: ['us', 'de'] });
+    expect(r.additionalMarkets).toEqual(['US', 'DE']);
+  });
+  it('rejects more than five or malformed codes', () => {
+    expect(
+      CreateAuditInputSchema.safeParse({
+        ...base,
+        additionalMarkets: ['US', 'DE', 'FR', 'NL', 'ES', 'IT'],
+      }).success,
+    ).toBe(false);
+    expect(CreateAuditInputSchema.safeParse({ ...base, additionalMarkets: ['USA'] }).success).toBe(
+      false,
+    );
+  });
+});

@@ -2,6 +2,7 @@ import { ALL_CHECKS } from '@storelens/checks';
 import {
   buildAudienceProfile,
   buildMarketInsights,
+  buildMultiMarketInsights,
   buildSiteSignals,
   type CapturedPage,
 } from '@storelens/analytics';
@@ -184,13 +185,24 @@ function demoInsights(): CaptureInsights {
       images: [{ alt: 'Front' }, { alt: 'Back' }, { alt: '' }, { alt: '' }, { alt: 'Detail' }],
     },
   ];
+  const haystack = `${HOME_HTML} <svg aria-labelledby="pi-shopify_pay"></svg><svg aria-labelledby="pi-apple_pay"></svg><svg aria-labelledby="pi-paypal"></svg> We ship to the UK and internationally. Country/region: United Kingdom (GBP £)`;
   return {
+    // Sample store sells in the UK (main), the US and Germany: one report section per country.
+    multiMarket: buildMultiMarketInsights({
+      markets: ['GB', 'US', 'DE'],
+      haystack,
+      html: `${HOME_HTML}<link rel="alternate" hreflang="en-gb" href="${DEMO_URL}/"><link rel="alternate" hreflang="en-us" href="${DEMO_URL}/en-us"><form id="localization_form"><select name="country_code"><option value="GB">United Kingdom</option><option value="US">United States</option><option value="DE">Germany</option></select></form>`,
+      country: 'GB',
+      currency: 'GBP',
+      locale: 'en-GB',
+      failing: [{ checkId: 'pdp.delivery_estimate', title: 'Delivery estimate near Add to cart' }],
+    }),
     // Sample footer: Shop Pay, Apple Pay and PayPal icons; no Klarna/Clearpay; ships to the EU.
     markets: buildMarketInsights({
       country: 'GB',
       currency: 'GBP',
       locale: 'en-GB',
-      haystack: `${HOME_HTML} <svg aria-labelledby="pi-shopify_pay"></svg><svg aria-labelledby="pi-apple_pay"></svg><svg aria-labelledby="pi-paypal"></svg> We ship to the UK and internationally. Country/region: United Kingdom (GBP £)`,
+      haystack,
     }),
     signals: buildSiteSignals(pages),
     audience: buildAudienceProfile({

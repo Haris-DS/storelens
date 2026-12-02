@@ -17,6 +17,20 @@ export const CreateAuditInputSchema = z.object({
     .regex(/^[A-Za-z]{2}$/)
     .transform((v) => v.toUpperCase())
     .optional(),
+  /**
+   * Other countries the store sells to or split-tests in (playbook codes). Each gets its own
+   * section in the report. The main market (targetMarket) is always reported first.
+   */
+  additionalMarkets: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{2}$/)
+        .transform((v) => v.toUpperCase()),
+    )
+    .max(5)
+    .optional(),
 });
 export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
 

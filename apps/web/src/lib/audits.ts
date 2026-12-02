@@ -33,6 +33,7 @@ export interface CreateAuditParams {
   force?: boolean;
   /** Market the store sells to (validated playbook code). */
   targetMarket?: string;
+  additionalMarkets?: string[];
 }
 
 export interface CreateAuditResult {
@@ -163,6 +164,12 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     params.targetMarket && MARKET_CODES.includes(params.targetMarket)
       ? params.targetMarket
       : undefined;
+  // Known markets only, without the main market or duplicates (max 5).
+  const additionalMarkets = [
+    ...new Set((params.additionalMarkets ?? []).filter((m) => MARKET_CODES.includes(m))),
+  ]
+    .filter((m) => m !== targetMarket)
+    .slice(0, 5);
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
     const now = Date.now();
@@ -192,7 +199,10 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
       // The market only changes the advice shown, so a cached audit adopts the new choice.
       if (targetMarket)
-        await prisma.audit.update({ where: { id: pick.audit.id }, data: { targetMarket } });
+        await prisma.audit.update({
+          where: { id: pick.audit.id },
+          data: { targetMarket, additionalMarkets },
+        });
       return { auditId: pick.audit.id, cached: true };
     }
   }
@@ -216,6 +226,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     ipHash: params.ipHash,
     notifyEmail: params.notifyEmail ?? null,
     targetMarket: targetMarket ?? null,
+    additionalMarkets,
     entryUrl: normalized.entryUrl,
     expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
     steps: [],

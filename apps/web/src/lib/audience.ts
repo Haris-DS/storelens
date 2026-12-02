@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  buildMultiMarketInsights,
   buildAudienceProfile,
   buildMarketInsights,
   buildSiteSignals,
@@ -7,6 +8,7 @@ import {
   type AudienceSignals,
   type CapturedPage,
   type MarketInsights,
+  type MultiMarketInsights,
   type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
@@ -146,6 +148,11 @@ export interface CaptureInsights {
   signals: SiteSignals;
   /** Primary market, its preferred payment methods (seen or not) and country practices. */
   markets: MarketInsights;
+  /**
+   * Per-country report when the merchant sells / split-tests in several countries (main market
+   * first); null for single-market audits.
+   */
+  multiMarket: MultiMarketInsights | null;
 }
 
 /** Text the market module searches for payment icons, scripts and cross-border hints. */
@@ -166,7 +173,12 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
     select: {
       status: true,
       targetMarket: true,
+      additionalMarkets: true,
       store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
+      findings: {
+        where: { status: { in: ['fail', 'warning'] } },
+        select: { checkId: true, title: true },
+      },
       pages: {
         where: { pageType: { in: [...PAGE_PRIORITY] }, captureKey: { not: null } },
         select: { pageType: true, device: true, captureKey: true, url: true },
@@ -190,15 +202,30 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
   const captures = fetched.filter((c): c is Located => c !== null);
   if (captures.length === 0) return null;
   const audienceSignals = signalsFromCaptures(audit.store, captures);
+  const markets = buildMarketInsights({
+    targetMarket: audit.targetMarket,
+    country: audienceSignals.country,
+    currency: audienceSignals.currency,
+    locale: audienceSignals.locale,
+    haystack: marketHaystack(captures),
+  });
+  const extra = audit.additionalMarkets ?? [];
+  const mainCode = markets.market?.code ?? null;
   return {
     audience: buildAudienceProfile(audienceSignals),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
-    markets: buildMarketInsights({
-      targetMarket: audit.targetMarket,
-      country: audienceSignals.country,
-      currency: audienceSignals.currency,
-      locale: audienceSignals.locale,
-      haystack: marketHaystack(captures),
-    }),
+    markets,
+    multiMarket:
+      extra.length > 0
+        ? buildMultiMarketInsights({
+            markets: [...(mainCode ? [mainCode] : []), ...extra],
+            haystack: marketHaystack(captures),
+            html: captures.map((c) => c.dom?.html ?? '').join('\n'),
+            country: audienceSignals.country,
+            currency: audienceSignals.currency,
+            locale: audienceSignals.locale,
+            failing: audit.findings,
+          })
+        : null,
   };
 }

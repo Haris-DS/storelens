@@ -1,12 +1,15 @@
 'use client';
 
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ArrowRight, Globe, Loader2, MapPin } from 'lucide-react';
+import { ArrowRight, Check, Globe, Loader2, MapPin, Plus } from 'lucide-react';
 import { MARKET_REGIONS } from '@storelens/analytics/markets';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { InvalidStoreUrlError, normalizeStoreUrl } from '@storelens/shared';
 import { cn } from '@storelens/ui';
+
+/** Matches the API limit (main market + up to 5 more). */
+const MAX_EXTRA_MARKETS = 5;
 
 interface Props {
   siteKey: string | undefined;
@@ -48,6 +51,9 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
   // Target market: shoppers in each region pay, trust and buy differently, so the advice
   // (payments, delivery, trust signals) follows the market the merchant sells to.
   const [market, setMarket] = useState('');
+  // Other countries the store sells to or split-tests in; each gets its own report section.
+  const [extraMarkets, setExtraMarkets] = useState<string[]>([]);
+  const [showMarkets, setShowMarkets] = useState(false);
   const [touched, setTouched] = useState(false);
   const tokenRef = useRef<string | null>(siteKey ? null : 'dev-bypass');
   const [phase, setPhase] = useState<'idle' | 'verifying' | 'submitting'>('idle');
@@ -83,7 +89,12 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
       const res = await fetch('/api/audits', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: url.trim(), turnstileToken: token, targetMarket: market }),
+        body: JSON.stringify({
+          url: url.trim(),
+          turnstileToken: token,
+          targetMarket: market,
+          additionalMarkets: extraMarkets.filter((m) => m !== market),
+        }),
       });
       const data = (await res.json()) as { auditId?: string; error?: { message: string } };
       if (!res.ok || !data.auditId) {
@@ -189,6 +200,58 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
           {!busy ? <ArrowRight className="h-4 w-4" aria-hidden /> : null}
         </button>
       </div>
+
+      {!compact ? (
+        <div className="mt-2 px-1">
+          {!showMarkets ? (
+            <button
+              type="button"
+              onClick={() => setShowMarkets(true)}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              Also sell or split-test in other countries?
+            </button>
+          ) : (
+            <fieldset className="rounded-xl border border-border bg-card/60 p-3">
+              <legend className="px-1 text-xs font-medium text-muted-foreground">
+                Other countries (up to {MAX_EXTRA_MARKETS}) · each gets its own report section
+              </legend>
+              <div className="flex flex-wrap gap-1.5">
+                {MARKET_REGIONS.flatMap((r) => r.markets)
+                  .filter((m) => m.code !== market)
+                  .map((m) => {
+                    const on = extraMarkets.includes(m.code);
+                    const full = !on && extraMarkets.length >= MAX_EXTRA_MARKETS;
+                    return (
+                      <button
+                        key={m.code}
+                        type="button"
+                        aria-pressed={on}
+                        disabled={busy || full}
+                        onClick={() =>
+                          setExtraMarkets((prev) =>
+                            on ? prev.filter((c) => c !== m.code) : [...prev, m.code],
+                          )
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-40',
+                          on
+                            ? 'border-primary bg-primary/10 text-foreground'
+                            : 'border-border text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {on ? <Check className="h-3 w-3" aria-hidden /> : null}
+                        {m.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            </fieldset>
+          )}
+        </div>
+      ) : null}
 
       {inputError || error || marketError ? (
         <p id="store-url-error" role="alert" className="mt-2 px-1 text-sm text-destructive">

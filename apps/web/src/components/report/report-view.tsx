@@ -15,6 +15,7 @@ import {
   SeoIntelligence,
 } from './dashboard-sections';
 import { DemographicsSection, MarketsSection } from './audience-markets';
+import { MultiMarketSection } from './multi-market-section';
 import { EmailGate } from './email-gate';
 import { EntryPageSection } from './entry-page-section';
 import { IssuesExplorer } from './issues-explorer';
@@ -229,7 +230,11 @@ export function ReportView({
           />
         )}
         {restricted ? null : data.features.markets ? (
-          <MarketsSection markets={insights?.markets ?? null} />
+          insights?.multiMarket ? (
+            <MultiMarketSection insights={insights.multiMarket} print={print} />
+          ) : (
+            <MarketsSection markets={insights?.markets ?? null} />
+          )
         ) : (
           <PlanLocked
             id="markets"
