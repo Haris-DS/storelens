@@ -1,15 +1,16 @@
 # On-demand audit worker (ADR-014). The web app dispatches this workflow whenever it enqueues an
-# audit or PDF job; the worker drains the queues and exits once they have been idle for 90s. A
-# schedule is the safety net for missed dispatches and runs the daily retention cleanup.
+# audit or PDF job; the worker drains the queues and exits once they have been idle for 30s.
 #
-# The repository is public, so these logs are public: LOG_REDACT hides store URLs, report links
-# and email addresses, and GitHub masks every secret value.
+# The repository is private: GitHub Free includes 2,000 Actions minutes a month, so the worker
+# runs only when dispatched, plus once a day (04:05 UTC) to run the daily retention cleanup and
+# pick up anything a failed dispatch missed. LOG_REDACT keeps store URLs, report links and
+# emails out of the logs; GitHub masks every secret value.
 name: Worker
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '5 4 * * *'
 
 # One worker at a time. Extra dispatches while a run is active queue a single follow-up run,
 # which picks up anything enqueued after the active run went idle.
@@ -36,7 +37,7 @@ jobs:
       TURBO_TELEMETRY_DISABLED: 1
       WORKER_CONCURRENCY: '2'
       DATABASE_POOL_MAX: '3'
-      WORKER_EXIT_WHEN_IDLE_MS: '90000'
+      WORKER_EXIT_WHEN_IDLE_MS: '30000'
       WORKER_MAX_RUNTIME_MS: '3000000'
       PORT: '8080'
       STORAGE_DRIVER: s3

@@ -42,3 +42,11 @@ Run the worker as `.github/workflows/worker.yml`:
   always-on host (ADR-003); nothing in the code depends on GitHub Actions.
 - Error messages can still contain a store hostname (e.g. a navigation error). Store homepages are
   public, but keep this in mind before logging anything else.
+
+## Update (2026-12-03): private repository
+
+The repository is now private, so Actions minutes are metered (GitHub Free: 2,000 Linux minutes
+a month). The 10-minute safety-net schedule would have used ~290 minutes a day, so it now runs
+once a day (04:05 UTC: retention cleanup + anything a failed dispatch missed), and the worker
+exits after 30 s idle instead of 90 s. An audit costs about 2–3 billed minutes; CI about 6
+minutes per push. Watch usage in GitHub → Settings → Billing and plans.
