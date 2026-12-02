@@ -1,12 +1,63 @@
 'use client';
 
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ArrowRight, Check, Globe, Loader2, MapPin, Plus } from 'lucide-react';
-import { MARKET_REGIONS } from '@storelens/analytics/markets';
+import { ArrowRight, Globe, Loader2, MapPin, Plus, X } from 'lucide-react';
+import { ALL_MARKETS, MARKET_REGIONS, POPULAR_MARKET_CODES } from '@storelens/analytics/markets';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { InvalidStoreUrlError, normalizeStoreUrl } from '@storelens/shared';
 import { cn } from '@storelens/ui';
+
+/** Display name for any market code (researched playbook name first, e.g. "Nordics …"). */
+function marketName(code: string): string {
+  return (
+    MARKET_REGIONS.flatMap((r) => r.markets).find((m) => m.code === code)?.name ??
+    ALL_MARKETS.find((m) => m.code === code)?.name ??
+    code
+  );
+}
+
+/** Countries A–Z that are not already in the "popular" groups. */
+const OTHER_MARKETS = ALL_MARKETS.filter((m) => !POPULAR_MARKET_CODES.includes(m.code));
+
+/** Popular markets by region, then every other country A–Z, minus the codes in `exclude`. */
+function MarketOptions({ exclude = [] }: { exclude?: string[] }) {
+  return (
+    <>
+      {MARKET_REGIONS.map((r) => {
+        const markets = r.markets.filter((m) => !exclude.includes(m.code));
+        return markets.length > 0 ? (
+          <optgroup key={r.region} label={r.region}>
+            {markets.map((m) => (
+              <option key={m.code} value={m.code}>
+                {m.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : null;
+      })}
+      <optgroup label="All countries (A–Z)">
+        {OTHER_MARKETS.filter((m) => !exclude.includes(m.code)).map((m) => (
+          <option key={m.code} value={m.code}>
+            {m.name}
+          </option>
+        ))}
+      </optgroup>
+    </>
+  );
+}
+
+/** The invisible bot check usually finishes before the visitor clicks; wait briefly if not. */
+async function waitForToken(
+  ref: { readonly current: string | null },
+  ms: number,
+): Promise<string | null> {
+  const start = Date.now();
+  while (!ref.current && Date.now() - start < ms) {
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return ref.current;
+}
 
 /** Matches the API limit (main market + up to 5 more). */
 const MAX_EXTRA_MARKETS = 5;
@@ -72,22 +123,13 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
     shareTotal > 100 ? `The shares add up to ${shareTotal}%; they can be at most 100%.` : null;
   const busy = phase !== 'idle';
 
-  /** The invisible check usually finishes before the visitor clicks; wait briefly if not. */
-  async function waitForToken(ms: number): Promise<string | null> {
-    const start = Date.now();
-    while (!tokenRef.current && Date.now() - start < ms) {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    return tokenRef.current;
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
     setError(null);
     if (validateStoreInput(url) || !market || shareError) return;
     setPhase('verifying');
-    const token = await waitForToken(8_000);
+    const token = await waitForToken(tokenRef, 8_000);
     if (!token) {
       setPhase('idle');
       setError('We could not verify your browser. Please complete the check below and try again.');
@@ -182,15 +224,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
             )}
           >
             <option value="">Where do you sell?</option>
-            {MARKET_REGIONS.map((r) => (
-              <optgroup key={r.region} label={r.region}>
-                {r.markets.map((m) => (
-                  <option key={m.code} value={m.code}>
-                    {m.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+            <MarketOptions />
           </select>
         </div>
         <button
@@ -226,37 +260,45 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
           ) : (
             <fieldset className="rounded-xl border border-border bg-card/60 p-3">
               <legend className="px-1 text-xs font-medium text-muted-foreground">
-                Other countries (up to {MAX_EXTRA_MARKETS}) · each gets its own report section
+                Other countries (up to {MAX_EXTRA_MARKETS}, any country) · each gets its own report
+                section
               </legend>
-              <div className="flex flex-wrap gap-1.5">
-                {MARKET_REGIONS.flatMap((r) => r.markets)
-                  .filter((m) => m.code !== market)
-                  .map((m) => {
-                    const on = extraMarkets.includes(m.code);
-                    const full = !on && extraMarkets.length >= MAX_EXTRA_MARKETS;
-                    return (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {extraMarkets
+                  .filter((c) => c !== market)
+                  .map((code) => (
+                    <span
+                      key={code}
+                      className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary/10 py-1 pl-2.5 pr-1 text-xs"
+                    >
+                      {marketName(code)}
                       <button
-                        key={m.code}
                         type="button"
-                        aria-pressed={on}
-                        disabled={busy || full}
-                        onClick={() =>
-                          setExtraMarkets((prev) =>
-                            on ? prev.filter((c) => c !== m.code) : [...prev, m.code],
-                          )
-                        }
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-40',
-                          on
-                            ? 'border-primary bg-primary/10 text-foreground'
-                            : 'border-border text-muted-foreground hover:text-foreground',
-                        )}
+                        onClick={() => setExtraMarkets((prev) => prev.filter((c) => c !== code))}
+                        disabled={busy}
+                        aria-label={`Remove ${marketName(code)}`}
+                        className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
-                        {on ? <Check className="h-3 w-3" aria-hidden /> : null}
-                        {m.name}
+                        <X className="h-3 w-3" aria-hidden />
                       </button>
-                    );
-                  })}
+                    </span>
+                  ))}
+                {extraMarkets.length < MAX_EXTRA_MARKETS ? (
+                  <select
+                    aria-label="Add a country"
+                    value=""
+                    disabled={busy}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      if (code)
+                        setExtraMarkets((prev) => (prev.includes(code) ? prev : [...prev, code]));
+                    }}
+                    className="h-7 rounded-full border border-dashed border-border bg-transparent px-2 text-xs text-muted-foreground outline-none hover:text-foreground [&>optgroup]:bg-card [&>option]:bg-card"
+                  >
+                    <option value="">+ Add a country…</option>
+                    <MarketOptions exclude={[market, ...extraMarkets]} />
+                  </select>
+                ) : null}
               </div>
               {extraMarkets.length > 0 && market ? (
                 <div className="mt-3 border-t border-border pt-3">
@@ -266,9 +308,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {shareMarkets.map((code) => {
-                      const name =
-                        MARKET_REGIONS.flatMap((r) => r.markets).find((m) => m.code === code)
-                          ?.name ?? code;
+                      const name = marketName(code);
                       return (
                         <label
                           key={code}

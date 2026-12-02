@@ -59,6 +59,13 @@ function MarketPanel({ m }: { m: MarketReport }) {
           ) : null}
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{m.summary}</p>
+        {m.generic ? (
+          <p className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            General guidance: we don’t have a researched playbook for {m.name} yet, so payment
+            expectations and practices below are general international best practice. Storefront and
+            currency checks are still specific to {m.name}.
+          </p>
+        ) : null}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-border p-3">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">

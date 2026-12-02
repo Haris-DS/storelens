@@ -22,7 +22,7 @@ import { IssuesExplorer } from './issues-explorer';
 import { PlanLocked } from './plan-locked';
 import { UpgradeWall } from './upgrade-wall';
 import { ReportAi } from '@/components/ai/report-ai';
-import { MARKET_PLAYBOOKS } from '@storelens/analytics/markets';
+import { playbookFor } from '@storelens/analytics/markets';
 import { LeadForm } from './lead-form';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
@@ -114,8 +114,8 @@ export function ReportView({
         {store.platform === 'shopify' ? 'Shopify' : store.platform}
       </Badge>
       {store.themeName ? <Badge tone="neutral">Theme: {store.themeName}</Badge> : null}
-      {audit.targetMarket && MARKET_PLAYBOOKS[audit.targetMarket] ? (
-        <Badge tone="neutral">Market: {MARKET_PLAYBOOKS[audit.targetMarket]?.name}</Badge>
+      {audit.targetMarket && playbookFor(audit.targetMarket) ? (
+        <Badge tone="neutral">Market: {playbookFor(audit.targetMarket)?.name}</Badge>
       ) : null}
       {demo ? <Badge tone="warn">Sample data</Badge> : null}
     </>
