@@ -130,3 +130,14 @@ Optional Vercel variables (Production), then redeploy:
 - `DEVELOPER_BOOKING_URL` — https link (calendar, WhatsApp, contact page). Without it the
   button opens the report's request form.
 - `DEVELOPER_PHOTO_URL` — https link to a square photo.
+
+## More free AI providers (fallback chain)
+
+The worker uses every free AI provider that has a key, in this order, moving on when one is
+rate-limited or down: **Gemini** (vision; `GOOGLE_GENERATIVE_AI_API_KEY`) → **OpenRouter free
+models** (vision via the free router; `OPENROUTER_API_KEY`, free key at openrouter.ai/keys) →
+**Groq** (fast text models; `GROQ_API_KEY`, free key at console.groq.com/keys). Add any of them as
+GitHub Actions secrets; one is enough. Optional variables: `GEMINI_MODEL`, `OPENROUTER_MODEL`
+(default `openrouter/free`), `GROQ_MODEL` (default `llama-3.3-70b-versatile`), `GROQ_VISION=true`
+for a Groq vision model. If every provider fails, AI-judged checks are "not verifiable" and the
+rest of the audit is unaffected.

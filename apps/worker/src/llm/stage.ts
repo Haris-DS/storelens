@@ -8,6 +8,7 @@ import { runLlmChecks } from './checks';
 import { LlmClient } from './client';
 import { personalizeFindings } from './personalize';
 import { GeminiProvider } from './gemini';
+import { FallbackProvider, OpenAiCompatibleProvider } from './openai-compat';
 import { AnthropicProvider, MockProvider, type LlmProvider } from './provider';
 
 export interface LlmStageInput {
@@ -36,6 +37,33 @@ export function createProvider(env: Env): LlmProvider {
     return new AnthropicProvider(env.ANTHROPIC_API_KEY);
   if (env.LLM_PROVIDER === 'gemini' && env.GOOGLE_GENERATIVE_AI_API_KEY)
     return new GeminiProvider(env.GOOGLE_GENERATIVE_AI_API_KEY, env.GEMINI_MODEL);
+  if (env.LLM_PROVIDER === 'free') {
+    const chain: Array<LlmProvider & { supportsImages?: boolean }> = [];
+    if (env.GOOGLE_GENERATIVE_AI_API_KEY)
+      chain.push(new GeminiProvider(env.GOOGLE_GENERATIVE_AI_API_KEY, env.GEMINI_MODEL));
+    if (env.OPENROUTER_API_KEY)
+      chain.push(
+        new OpenAiCompatibleProvider({
+          name: 'openrouter',
+          baseUrl: 'https://openrouter.ai/api/v1',
+          apiKey: env.OPENROUTER_API_KEY,
+          model: env.OPENROUTER_MODEL,
+          vision: true,
+          extraHeaders: { 'X-Title': 'StoreLens' },
+        }),
+      );
+    if (env.GROQ_API_KEY)
+      chain.push(
+        new OpenAiCompatibleProvider({
+          name: 'groq',
+          baseUrl: 'https://api.groq.com/openai/v1',
+          apiKey: env.GROQ_API_KEY,
+          model: env.GROQ_MODEL,
+          vision: env.GROQ_VISION,
+        }),
+      );
+    if (chain.length > 0) return new FallbackProvider(chain);
+  }
   return new MockProvider();
 }
 

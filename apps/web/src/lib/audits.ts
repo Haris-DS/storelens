@@ -329,6 +329,7 @@ export async function getAuditStatus(auditId: string): Promise<AuditStatusView |
     errorCode: code,
     errorMessage: code ? (AUDIT_ERROR_MESSAGES[code] ?? audit.errorMessage) : null,
     isLimited: audit.isLimited,
+    entryUrl: audit.entryUrl ?? null,
     store: {
       url: audit.store.url,
       domain: audit.store.domain,

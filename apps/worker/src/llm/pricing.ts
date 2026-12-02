@@ -27,7 +27,8 @@ export interface Usage {
 export function costCents(model: string, usage: Usage): number {
   // Gemini runs on Google's free tier (rate-limited, no charge). If the key is ever moved to a
   // paid tier, add its prices here.
-  if (model.startsWith('gemini')) return 0;
+  if (model.startsWith('gemini') || model.startsWith('groq/') || model.startsWith('openrouter/'))
+    return 0;
   const price = PRICES[model] ?? PRICES['claude-sonnet-5-5'];
   if (!price) return 0;
   const cached = usage.cacheReadInputTokens ?? 0;
