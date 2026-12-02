@@ -1,3 +1,4 @@
+import type { StoreInsights } from './store-insights';
 /**
  * Shopify connection helpers that are safe anywhere (no Node APIs): shop-domain validation and
  * the performance snapshot computed from Admin API orders.
@@ -33,6 +34,14 @@ export interface ShopifyOrderLite {
   refunded?: string;
   cancelled?: boolean;
   lineItems?: Array<{ title: string; quantity: number; total: string }>;
+  /** Shipping country (ISO code), when available. */
+  country?: string | null;
+  /** Sales channel / source (e.g. web, pos, shopify_draft_order). */
+  channel?: string | null;
+  /** Total discounts on the order in the shop currency. */
+  discount?: string;
+  /** The customer's lifetime order count (needs read_customers); >1 = returning. */
+  customerOrders?: number | null;
 }
 
 export interface StoreSnapshot {
@@ -50,6 +59,8 @@ export interface StoreSnapshot {
   /** True when more orders existed than were fetched (figures are a lower bound). */
   truncated: boolean;
   computedAt: string;
+  /** Data analysis of the same orders (countries, channels, timing, discounts, returning). */
+  insights?: StoreInsights;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

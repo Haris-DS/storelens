@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  computeStoreInsights,
   computeStoreSnapshot,
   isValidShopDomain,
   sanitizePixels,
@@ -7,6 +8,7 @@ import {
   type ShopifyOrderLite,
   type StoreSnapshot,
 } from '@storelens/shared';
+import { countryName } from '@storelens/analytics';
 import { decryptSecret, encryptSecret, randomToken } from '@storelens/shared/server';
 import { db } from './db';
 import { env } from './env';
@@ -67,6 +69,62 @@ export async function exchangeCode(
 export const sealToken = (token: string) => encryptSecret(token, tokenKey());
 const openToken = (sealed: string) => decryptSecret(sealed, tokenKey());
 
+/** Short-lived tokens minted from Dev Dashboard client credentials, per connection. */
+const mintedTokens = new Map<string, { token: string; expiresAt: number }>();
+
+/**
+ * Exchange a Dev Dashboard app's client ID + secret for an access token (client credentials
+ * grant). Only works for apps installed on a store of the same organization — i.e. the
+ * merchant's own app on their own store.
+ */
+export async function mintClientCredentialsToken(
+  shop: string,
+  clientId: string,
+  clientSecret: string,
+): Promise<{ token: string; scopes: string; expiresIn: number }> {
+  if (!isValidShopDomain(shop)) throw new Error('Invalid shop');
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: 'client_credentials',
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new ShopifyApiError(`Token request failed (HTTP ${res.status})`, res.status);
+  const d = (await res.json()) as { access_token?: string; scope?: string; expires_in?: number };
+  if (!d.access_token) throw new ShopifyApiError('Shopify returned no access token', 502);
+  return { token: d.access_token, scopes: d.scope ?? '', expiresIn: d.expires_in ?? 3600 };
+}
+
+export const sealClientCredentials = (clientId: string, clientSecret: string) =>
+  encryptSecret(`${clientId}:${clientSecret}`, tokenKey());
+
+/** The access token to call the Admin API with, whatever way the store was connected. */
+async function accessTokenFor(c: {
+  id: string;
+  shopDomain: string;
+  authMode: string;
+  accessTokenEnc: string;
+  clientCredentialsEnc: string | null;
+}): Promise<string> {
+  if (c.authMode !== 'client_credentials' || !c.clientCredentialsEnc)
+    return openToken(c.accessTokenEnc);
+  const cached = mintedTokens.get(c.id);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
+  const plain = openToken(c.clientCredentialsEnc);
+  const i = plain.indexOf(':');
+  const minted = await mintClientCredentialsToken(
+    c.shopDomain,
+    plain.slice(0, i),
+    plain.slice(i + 1),
+  );
+  mintedTokens.set(c.id, { token: minted.token, expiresAt: Date.now() + minted.expiresIn * 1000 });
+  return minted.token;
+}
+
 export class ShopifyApiError extends Error {
   constructor(
     message: string,
@@ -103,14 +161,18 @@ const SHOP_QUERY = `{
   themes(first: 1, roles: [MAIN]) { nodes { name } }
 }`;
 
-const ORDERS_QUERY = `query Orders($q: String!, $after: String, $lines: Boolean!) {
+const ORDERS_QUERY = `query Orders($q: String!, $after: String, $lines: Boolean!, $address: Boolean!, $customers: Boolean!) {
   orders(first: 50, after: $after, query: $q, sortKey: CREATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
       createdAt
       cancelledAt
+      sourceName
       totalPriceSet { shopMoney { amount } }
       totalRefundedSet { shopMoney { amount } }
+      totalDiscountsSet { shopMoney { amount } }
+      shippingAddress @include(if: $address) { countryCodeV2 }
+      customer @include(if: $customers) { numberOfOrders }
       lineItems(first: 5) @include(if: $lines) {
         nodes { title quantity originalTotalSet { shopMoney { amount } } }
       }
@@ -124,8 +186,12 @@ interface OrdersPage {
     nodes: Array<{
       createdAt: string;
       cancelledAt: string | null;
+      sourceName?: string | null;
       totalPriceSet: { shopMoney: { amount: string } };
       totalRefundedSet: { shopMoney: { amount: string } } | null;
+      totalDiscountsSet?: { shopMoney: { amount: string } } | null;
+      shippingAddress?: { countryCodeV2: string | null } | null;
+      customer?: { numberOfOrders: string | number | null } | null;
       lineItems?: {
         nodes: Array<{
           title: string;
@@ -137,7 +203,11 @@ interface OrdersPage {
   };
 }
 
-/** Fetch orders created in [from, to) — capped at `maxPages` × 50 orders. */
+/**
+ * Fetch orders created in [from, to) — capped at `maxPages` × 50 orders. The shipping country
+ * and the customer's order count are protected data: if the token cannot read them, retry
+ * without (the analysis then shows those parts as unavailable).
+ */
 async function fetchOrders(
   shop: string,
   token: string,
@@ -145,18 +215,53 @@ async function fetchOrders(
   to: Date,
   lines: boolean,
   maxPages = 20,
+  scopes = '',
+): Promise<{ orders: ShopifyOrderLite[]; truncated: boolean }> {
+  const wantCustomers = /read_customers/.test(scopes);
+  try {
+    return await fetchOrdersWith(shop, token, from, to, lines, maxPages, true, wantCustomers);
+  } catch (e) {
+    if (!(e instanceof ShopifyApiError) || e.status !== 400) throw e;
+    return fetchOrdersWith(shop, token, from, to, lines, maxPages, false, false);
+  }
+}
+
+async function fetchOrdersWith(
+  shop: string,
+  token: string,
+  from: Date,
+  to: Date,
+  lines: boolean,
+  maxPages: number,
+  address: boolean,
+  customers: boolean,
 ): Promise<{ orders: ShopifyOrderLite[]; truncated: boolean }> {
   const q = `created_at:>='${from.toISOString()}' created_at:<'${to.toISOString()}'`;
   const out: ShopifyOrderLite[] = [];
   let after: string | null = null;
   for (let page = 0; page < maxPages; page++) {
-    const d: OrdersPage = await gql<OrdersPage>(shop, token, ORDERS_QUERY, { q, after, lines });
+    const d: OrdersPage = await gql<OrdersPage>(shop, token, ORDERS_QUERY, {
+      q,
+      after,
+      lines,
+      address,
+      customers,
+    });
     for (const n of d.orders.nodes)
       out.push({
         createdAt: n.createdAt,
         total: n.totalPriceSet.shopMoney.amount,
         refunded: n.totalRefundedSet?.shopMoney.amount ?? '0',
         cancelled: Boolean(n.cancelledAt),
+        channel: n.sourceName ?? null,
+        discount: n.totalDiscountsSet?.shopMoney.amount ?? '0',
+        ...(address ? { country: n.shippingAddress?.countryCodeV2 ?? null } : {}),
+        ...(customers
+          ? {
+              customerOrders:
+                n.customer?.numberOfOrders != null ? Number(n.customer.numberOfOrders) : null,
+            }
+          : {}),
         lineItems: n.lineItems?.nodes.map((li) => ({
           title: li.title,
           quantity: li.quantity,
@@ -177,7 +282,7 @@ export async function syncConnection(id: string): Promise<StoreSnapshot | null> 
   const c = await prisma.shopifyConnection.findUnique({ where: { id } });
   if (!c || c.status === 'uninstalled') return null;
   try {
-    const token = openToken(c.accessTokenEnc);
+    const token = await accessTokenFor(c);
     const info = await gql<{
       shop: {
         name: string;
@@ -191,8 +296,8 @@ export async function syncConnection(id: string): Promise<StoreSnapshot | null> 
     const start = new Date(now.getTime() - RANGE_DAYS * 86_400_000);
     const prevStart = new Date(start.getTime() - RANGE_DAYS * 86_400_000);
     const [current, previous] = await Promise.all([
-      fetchOrders(c.shopDomain, token, start, now, true),
-      fetchOrders(c.shopDomain, token, prevStart, start, false),
+      fetchOrders(c.shopDomain, token, start, now, true, 20, c.scopes),
+      fetchOrders(c.shopDomain, token, prevStart, start, false, 20, c.scopes),
     ]);
     const prevSnap = computeStoreSnapshot(previous.orders, {
       rangeDays: RANGE_DAYS,
@@ -210,6 +315,13 @@ export async function syncConnection(id: string): Promise<StoreSnapshot | null> 
       console.warn('[shopify] settings read failed', (e as Error).message);
       return null;
     });
+    snapshot.insights = computeStoreInsights(
+      current.orders.filter((o) => {
+        const at = new Date(o.createdAt);
+        return at >= start && at <= now;
+      }),
+      { timeZone: settings?.timezone ?? null, countryName: (code) => countryName(code) ?? code },
+    );
     await prisma.shopifyConnection.update({
       where: { id },
       data: {
@@ -258,7 +370,9 @@ export async function registerUninstallWebhook(shop: string, accessToken: string
 export async function revokeConnection(id: string): Promise<void> {
   const c = await db().shopifyConnection.findUnique({ where: { id } });
   if (!c) return;
-  if (c.status !== 'uninstalled' && isValidShopDomain(c.shopDomain)) {
+  // Only uninstall our own OAuth app. A token or client credentials belong to the merchant's
+  // own app: disconnecting deletes our copy, it must not uninstall their app.
+  if (c.authMode === 'oauth' && c.status !== 'uninstalled' && isValidShopDomain(c.shopDomain)) {
     try {
       await fetch(`https://${c.shopDomain}/admin/api_permissions/current.json`, {
         method: 'DELETE',
@@ -348,7 +462,7 @@ export async function savePixels(id: string, pixels: PixelConfig): Promise<{ ins
   const prisma = db();
   const c = await prisma.shopifyConnection.findUniqueOrThrow({ where: { id } });
   if (c.status !== 'active') throw new ShopifyApiError('Reconnect the store first.', 409);
-  const token = openToken(c.accessTokenEnc);
+  const token = await accessTokenFor(c);
   const any = Object.keys(pixels).length > 0;
   const pixelKey = c.pixelKey ?? randomToken(18);
 
@@ -396,4 +510,30 @@ export async function savePixels(id: string, pixels: PixelConfig): Promise<{ ins
     data: { pixels: pixels as unknown as object, pixelKey, scriptTagId },
   });
   return { installed: true };
+}
+
+/** Scopes StoreLens needs from a token; read_customers is optional (returning-customer share). */
+export const REQUIRED_TOKEN_SCOPES = ['read_orders'] as const;
+
+/**
+ * Check a merchant-supplied Admin API access token (from a custom app they created in their
+ * Shopify admin): it must open this shop and grant at least read_orders. Returns the granted
+ * scopes, or throws ShopifyApiError with a merchant-facing message.
+ */
+export async function verifyAccessToken(
+  shop: string,
+  token: string,
+): Promise<{ scopes: string; shopName: string }> {
+  const d = await gql<{
+    shop: { name: string };
+    currentAppInstallation: { accessScopes: Array<{ handle: string }> } | null;
+  }>(shop, token, `{ shop { name } currentAppInstallation { accessScopes { handle } } }`);
+  const scopes = (d.currentAppInstallation?.accessScopes ?? []).map((s) => s.handle);
+  const missing = REQUIRED_TOKEN_SCOPES.filter((s) => !scopes.includes(s));
+  if (missing.length > 0)
+    throw new ShopifyApiError(
+      `The token is missing the ${missing.join(', ')} permission. In the app's Configuration, enable Admin API access for orders (read_orders), then reinstall the app and copy the new token.`,
+      403,
+    );
+  return { scopes: scopes.join(','), shopName: d.shop.name };
 }

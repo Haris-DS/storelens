@@ -788,33 +788,38 @@ enum ShopifyConnectionStatus {
 /// A Shopify store connected through OAuth (read-only scopes). The access token is encrypted
 /// at rest (AES-256-GCM); it never leaves the server.
 model ShopifyConnection {
-  id             String                  @id @default(cuid())
-  userId         String
+  id                   String                  @id @default(cuid())
+  userId               String
   /// e.g. acme.myshopify.com
-  shopDomain     String
-  accessTokenEnc String
-  scopes         String
-  status         ShopifyConnectionStatus @default(active)
-  shopName       String?
-  primaryDomain  String?
-  currency       String?
-  planName       String?
+  shopDomain           String
+  accessTokenEnc       String
+  /// How StoreLens gets an access token: oauth / token (pasted Admin API token, used as-is) /
+  /// client_credentials (Dev Dashboard app: a short-lived token is minted from clientCredentialsEnc).
+  authMode             String                  @default("oauth")
+  /// Encrypted "clientId:clientSecret" for authMode=client_credentials.
+  clientCredentialsEnc String?
+  scopes               String
+  status               ShopifyConnectionStatus @default(active)
+  shopName             String?
+  primaryDomain        String?
+  currency             String?
+  planName             String?
   /// Live theme name from the Admin API.
-  themeName      String?
+  themeName            String?
   /// Last computed performance snapshot (see apps/web/src/lib/shopify.ts StoreSnapshot).
-  snapshot       Json?
+  snapshot             Json?
   /// Store settings read from the Admin API (see StoreSettings in apps/web/src/lib/shopify.ts).
-  settings       Json?
+  settings             Json?
   /// Tracking pixels managed by StoreLens: { ga4?, meta?, tiktok?, clarity? } (public ids).
-  pixels         Json?
+  pixels               Json?
   /// Public key for the pixel loader script URL (not a secret; identifies the config).
-  pixelKey       String?                 @unique
+  pixelKey             String?                 @unique
   /// Shopify ScriptTag id of the pixel loader, when installed.
-  scriptTagId    String?
-  lastSyncedAt   DateTime?
-  lastError      String?
-  installedAt    DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
+  scriptTagId          String?
+  lastSyncedAt         DateTime?
+  lastError            String?
+  installedAt          DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
