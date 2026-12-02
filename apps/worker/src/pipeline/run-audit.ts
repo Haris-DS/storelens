@@ -54,6 +54,9 @@ export async function runAuditJob(input: RunAuditJobInput): Promise<void> {
   });
 }
 
+/** Time kept after the AI step for evidence crops, scoring, fix guides and saving. */
+const AFTER_AI_RESERVE_MS = 45_000;
+
 export interface RunAuditOptions {
   auditId: string;
   jobId: string | undefined;
@@ -77,7 +80,7 @@ export interface RunAuditOutcome {
 /**
  * The audit pipeline (PRD §2.3). Each step reports progress through the StepTracker; any
  * AuditError (or unexpected error, mapped to INTERNAL) marks the audit failed with a code.
- * The whole job is bounded by CRAWL_BUDGET.jobTimeoutMs so an audit never exceeds 3 minutes.
+ * The whole job is bounded by CRAWL_BUDGET.jobTimeoutMs (4 minutes); the AI step has its own deadline inside it.
  */
 export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcome> {
   const { auditId, env, repo } = options;
@@ -113,6 +116,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   let probeContext: BrowserContext | undefined;
   let llmCostCents = 0;
 
+  const jobStartedAt = Date.now();
   const timeout = new Promise<never>((_, reject) => {
     setTimeout(
       () =>
@@ -276,6 +280,8 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           artifacts: captured.artifacts,
           prisma: options.prisma,
           log,
+          // Leave time for evidence crops (≤25 s), scoring and saving after the AI step.
+          deadline: jobStartedAt + CRAWL_BUDGET.jobTimeoutMs - AFTER_AI_RESERVE_MS,
         });
         llmCostCents = llm.costCents;
         const findings = [...checks.findings, ...llm.findings];

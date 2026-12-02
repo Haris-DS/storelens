@@ -194,8 +194,11 @@ export const CRAWL_BUDGET = {
   maxDurationMs: 90_000,
   minRequestIntervalMs: 1_000,
   maxRedirects: 5,
-  /** Whole audit job must finish under 3 minutes. */
-  jobTimeoutMs: 170_000,
+  /**
+   * Whole audit job limit (4 minutes; the stall cut-off is 10). The AI step gets whatever is left
+   * after the crawl, minus a reserve for scoring and saving, so it can never fail the audit.
+   */
+  jobTimeoutMs: 240_000,
 } as const;
 
 export const AUDIT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;

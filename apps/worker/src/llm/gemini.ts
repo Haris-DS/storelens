@@ -123,7 +123,11 @@ export class GeminiProvider implements LlmProvider {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(Math.max(5_000, req.timeoutMs - (Date.now() - started))),
+          // Each model gets at most 20 s (and never more than what is left), so a hung model
+          // falls through to the next one instead of using the whole budget.
+          signal: AbortSignal.timeout(
+            Math.max(3_000, Math.min(20_000, req.timeoutMs - (Date.now() - started))),
+          ),
         });
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
