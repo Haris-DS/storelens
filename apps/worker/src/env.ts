@@ -23,6 +23,13 @@ const EnvSchema = z
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
     /** Health endpoint port (Railway/Fly health checks). */
     PORT: z.coerce.number().int().positive().default(8080),
+    /**
+     * On-demand hosting (GitHub Actions, ADR-014): exit once the audit and PDF queues have been
+     * empty for this long. Unset = run forever (normal always-on or sleep-on-idle hosts).
+     */
+    WORKER_EXIT_WHEN_IDLE_MS: z.coerce.number().int().min(5_000).optional(),
+    /** On-demand hosting: stop taking new jobs after this long and exit once in-flight jobs end. */
+    WORKER_MAX_RUNTIME_MS: z.coerce.number().int().min(60_000).optional(),
 
     LLM_PROVIDER: z.enum(['anthropic', 'mock']).default('anthropic'),
     ANTHROPIC_API_KEY: z.string().optional(),

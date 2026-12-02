@@ -191,50 +191,62 @@ export async function clickAddToCartAndDetectDrawer(
     return { clicked: false, drawerOpened: false, navigated: false };
   }
 
-  // Give the theme time to open a drawer or navigate.
-  await page.waitForTimeout(2_500);
-  const navigated = page.url() !== before;
-  if (navigated) return { clicked: true, drawerOpened: false, navigated: true };
-
-  const drawerOpened = await page
-    .evaluate(() => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const candidates = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          'cart-drawer, .cart-drawer, #CartDrawer, .drawer--cart, .mini-cart, #mini-cart, .minicart, [data-cart-drawer], .cart-popup, .ajaxcart, .side-cart, cart-notification, .cart-notification, [role="dialog"], .drawer, aside',
-        ),
-      );
-      // Tag the open drawer so the capture can restrict drawer checks to it.
-      const open = candidates.find((el) => {
-        const s = getComputedStyle(el);
-        if (s.display === 'none' || s.visibility === 'hidden' || Number.parseFloat(s.opacity) === 0)
-          return false;
-        const r = el.getBoundingClientRect();
-        const onScreen =
-          r.width > 120 &&
-          r.height > 120 &&
-          r.left < vw &&
-          r.right > 0 &&
-          r.top < vh &&
-          r.bottom > 0;
-        const text = (el.innerText || '').toLowerCase();
-        return (
-          onScreen &&
-          (s.position === 'fixed' ||
-            s.position === 'absolute' ||
-            el.tagName.toLowerCase() === 'cart-drawer') &&
-          /cart|bag|basket|checkout|subtotal/.test(text)
-        );
-      });
-      if (!open) return false;
-      document
-        .querySelectorAll('[data-sl-drawer]')
-        .forEach((n) => n.removeAttribute('data-sl-drawer'));
-      open.setAttribute('data-sl-drawer', '1');
-      return true;
-    })
-    .catch(() => false);
-
+  // Poll for a drawer (themes and cart apps animate in over 0.3–3s) or a navigation.
+  let drawerOpened = false;
+  for (let waited = 0; waited < 6_000; waited += 500) {
+    await page.waitForTimeout(500);
+    if (page.url() !== before) return { clicked: true, drawerOpened: false, navigated: true };
+    drawerOpened = await page.evaluate(detectOpenDrawer).catch(() => false);
+    if (drawerOpened) break;
+  }
   return { clicked: true, drawerOpened, navigated: false };
+}
+
+/**
+ * Runs in the page: find the open cart drawer, tag it with `data-sl-drawer` (the capture scopes
+ * drawer checks to it) and return whether one is open. Covers theme drawers, native <dialog>
+ * carts and cart apps (Rebuy, Slide Cart, UpCart, …); falls back to any fixed panel on screen
+ * whose text reads like a cart.
+ */
+function detectOpenDrawer(): boolean {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const KNOWN =
+    'cart-drawer, .cart-drawer, #CartDrawer, .drawer--cart, .mini-cart, #mini-cart, .minicart, [data-cart-drawer], .cart-popup, .ajaxcart, .side-cart, cart-notification, .cart-notification, dialog[open], [role="dialog"], #rebuy-cart, .rebuy-cart__flyout, [id*="cart" i][class*="drawer" i], [class*="cart-drawer" i], [class*="cart-dialog" i], [class*="side-cart" i], [class*="slide-cart" i], [class*="slidecart" i], [class*="upcart" i], [class*="mini-cart" i], [class*="cart-flyout" i], .drawer, aside';
+  const CART_TEXT = /cart|bag|basket|checkout|subtotal/;
+  const isOpen = (el: HTMLElement, requirePositioned: boolean): boolean => {
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden' || Number.parseFloat(s.opacity) === 0)
+      return false;
+    const r = el.getBoundingClientRect();
+    const onScreen =
+      r.width > 120 && r.height > 120 && r.left < vw && r.right > 0 && r.top < vh && r.bottom > 0;
+    if (!onScreen) return false;
+    const tag = el.tagName.toLowerCase();
+    const positioned =
+      s.position === 'fixed' ||
+      s.position === 'absolute' ||
+      tag === 'cart-drawer' ||
+      (tag === 'dialog' && (el as HTMLDialogElement).open);
+    return (!requirePositioned || positioned) && CART_TEXT.test((el.innerText || '').toLowerCase());
+  };
+  const known = Array.from(document.querySelectorAll<HTMLElement>(KNOWN));
+  let open = known.find((el) => isOpen(el, true));
+  if (!open) {
+    // Fallback: a large fixed panel that appeared on screen and mentions the cart.
+    open = Array.from(document.querySelectorAll<HTMLElement>('body *')).find((el) => {
+      if (getComputedStyle(el).position !== 'fixed') return false;
+      const r = el.getBoundingClientRect();
+      return (
+        r.height > vh * 0.4 &&
+        r.width > Math.min(280, vw * 0.6) &&
+        isOpen(el, false) &&
+        /subtotal|checkout|your (cart|bag)/i.test(el.innerText || '')
+      );
+    });
+  }
+  if (!open) return false;
+  document.querySelectorAll('[data-sl-drawer]').forEach((n) => n.removeAttribute('data-sl-drawer'));
+  open.setAttribute('data-sl-drawer', '1');
+  return true;
 }

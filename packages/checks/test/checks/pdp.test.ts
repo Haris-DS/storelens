@@ -451,7 +451,7 @@ describe('pdp.photo_reviews', () => {
     const ctx = await contextFor(productPage(), 'product', { devices: ['mobile'] });
     expect(evaluate(photoReviews, ctx).status).toBe('fail');
   });
-  it('warns when a photo-review app is installed but nothing rendered', async () => {
+  it('cannot verify when a reviews app is installed but its gallery did not render', async () => {
     const ctx = await contextFor(productPage(), 'product', {
       devices: ['mobile'],
       platform: {
@@ -459,6 +459,6 @@ describe('pdp.photo_reviews', () => {
         detectedApps: [{ name: 'Loox', category: 'reviews', matchedOn: 'x' }],
       },
     });
-    expect(evaluate(photoReviews, ctx).status).toBe('warning');
+    expect(evaluate(photoReviews, ctx).status).toBe('not_detectable');
   });
 });

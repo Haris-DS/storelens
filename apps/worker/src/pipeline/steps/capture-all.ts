@@ -182,8 +182,10 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
         } catch (error) {
           input.log.warn({ err: error }, 'cart drawer capture failed');
         }
-      } else if (click.clicked && !click.drawerOpened && !click.navigated) {
-        // Record the negative result so cart.type can fail with evidence.
+      } else if (click.clicked && !click.drawerOpened) {
+        // Record the negative result (no drawer, or a redirect to /cart) so cart.type can fail
+        // with evidence. When the click never happened there is no marker: cart.type is then
+        // not verifiable rather than a guessed fail.
         const neg = captures.find((c) => c.pageType === 'product' && c.device === device);
         if (neg) {
           // Empty scope: drawer checks see no elements (not the product page's), so they can
@@ -192,6 +194,7 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
             ...neg,
             pageType: 'cart_drawer',
             drawerOpened: false,
+            ...(click.navigated ? { url: pdp.url() } : {}),
             screenshots: { fullPage: null, aboveFold: null },
             scope: { idx: [], text: '' },
           };

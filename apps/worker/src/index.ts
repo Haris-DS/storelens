@@ -127,6 +127,34 @@ async function main(): Promise<void> {
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+
+  // On-demand mode (ADR-014): drain the queues, then exit so the host stops billing/running.
+  const idleLimit = env.WORKER_EXIT_WHEN_IDLE_MS;
+  const maxRuntime = env.WORKER_MAX_RUNTIME_MS;
+  if (idleLimit !== undefined || maxRuntime !== undefined) {
+    const startedAt = Date.now();
+    let idleSince = Date.now();
+    const timer = setInterval(() => {
+      void (async () => {
+        if (maxRuntime !== undefined && Date.now() - startedAt >= maxRuntime) {
+          clearInterval(timer);
+          await shutdown('MAX_RUNTIME');
+          return;
+        }
+        if (idleLimit === undefined) return;
+        const [a, p] = await Promise.all([
+          queues.audit.getJobCounts('waiting', 'active', 'delayed', 'prioritized'),
+          queues.pdf.getJobCounts('waiting', 'active', 'delayed', 'prioritized'),
+        ]);
+        const pending = [...Object.values(a), ...Object.values(p)].reduce((x, y) => x + y, 0);
+        if (pending > 0 || health.activeJobs > 0) idleSince = Date.now();
+        else if (Date.now() - idleSince >= idleLimit) {
+          clearInterval(timer);
+          await shutdown('IDLE');
+        }
+      })().catch((error: unknown) => logger.warn({ err: error }, 'idle check failed'));
+    }, 5_000);
+  }
 }
 
 main().catch((error: unknown) => {

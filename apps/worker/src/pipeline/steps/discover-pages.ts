@@ -74,6 +74,46 @@ export function extractLinks(html: string, origin: string): string[] {
 const COLLECTION_PATH_RE = /^\/collections\/(?!all\/?$)[^/?#]+\/?$/;
 const PRODUCT_PATH_RE = /^\/(?:collections\/[^/?#]+\/)?products\/([^/?#]+)\/?$/;
 const GENERIC_COLLECTION_RE = /\/(collections?|category|categories|shop|catalog|c)\/[^/?#]+\/?$/i;
+/**
+ * Handles that are not representative merchandise: auditing a gift card or a shipping-protection
+ * add-on produces meaningless product-page findings (no reviews, variants or delivery info).
+ */
+function urlPath(u: string): string {
+  try {
+    return new URL(u).pathname;
+  } catch {
+    return u;
+  }
+}
+
+const NON_MERCH_HANDLE_RE =
+  /gift-?card|e-?gift|giftcard|donat|shipping-?protection|package-?protection|route-?protection|insurance|warranty|members?(hip|-only)|sample|free-?gift|tip\b|custom-?order|deposit/i;
+
+export function isMerchProductUrl(url: string): boolean {
+  const handle = PRODUCT_PATH_RE.exec(urlPath(url))?.[1];
+  return handle !== undefined && !NON_MERCH_HANDLE_RE.test(handle);
+}
+
+/**
+ * Pick the most representative product link from a page: merchandise only, preferring links
+ * that appear more than once (product grids link both the image and the title; header menus
+ * usually link a product once), otherwise the first merchandise link.
+ */
+export function pickProductLink(
+  links: readonly string[],
+  allowed: (url: string) => boolean = () => true,
+): string | undefined {
+  const merch = links.filter((l) => isMerchProductUrl(l) && allowed(l));
+  const counts = new Map<string, number>();
+  for (const l of merch) {
+    const key = PRODUCT_PATH_RE.exec(urlPath(l))?.[1] ?? l;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (
+    merch.find((l) => (counts.get(PRODUCT_PATH_RE.exec(urlPath(l))?.[1] ?? l) ?? 0) > 1) ?? merch[0]
+  );
+}
+
 const GENERIC_PRODUCT_RE = /\/(products?|item|p|dp)\/[^/?#]+\/?$/i;
 
 /**
@@ -129,7 +169,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
     await input.throttle();
     const res = await http.fetch(bestSelling, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = extractLinks(res.body, origin).find((l) => PRODUCT_PATH_RE.test(pathOf(l)));
+      const first = pickProductLink(extractLinks(res.body, origin));
       if (first) {
         product = first;
         productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
@@ -148,7 +188,9 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
       if (parsed?.success) {
         const candidates = parsed.data.products.filter(
           (p) =>
-            (p.variants ?? []).some((v) => v.available !== false) && (p.images ?? []).length > 0,
+            !NON_MERCH_HANDLE_RE.test(p.handle) &&
+            (p.variants ?? []).some((v) => v.available !== false) &&
+            (p.images ?? []).length > 0,
         );
         const pick = candidates[0] ?? parsed.data.products[0];
         if (pick) {
@@ -161,7 +203,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   }
 
   if (!product) {
-    const first = links.find((l) => PRODUCT_PATH_RE.test(pathOf(l)) && robots.canFetch(l));
+    const first = pickProductLink(links, (l) => robots.canFetch(l));
     if (first) {
       product = first;
       productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
@@ -173,7 +215,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
     await input.throttle();
     const res = await http.fetch(collection, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = extractLinks(res.body, origin).find((l) => PRODUCT_PATH_RE.test(pathOf(l)));
+      const first = pickProductLink(extractLinks(res.body, origin));
       if (first) {
         product = first;
         productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;

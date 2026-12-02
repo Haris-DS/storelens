@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { PlatformInfo } from '@storelens/shared';
 import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http';
 import { type AuditError } from '../../src/pipeline/errors';
-import { discoverPages, extractLinks } from '../../src/pipeline/steps/discover-pages';
+import {
+  discoverPages,
+  extractLinks,
+  isMerchProductUrl,
+  pickProductLink,
+} from '../../src/pipeline/steps/discover-pages';
 import type { RobotsPolicy } from '../../src/services/robots';
 
 const ORIGIN = 'https://store.example';
@@ -194,5 +199,31 @@ describe('discoverPages (non-Shopify)', () => {
       productHandle: null,
     });
     expect(http.calls).toEqual([]);
+  });
+});
+
+describe('pickProductLink', () => {
+  const o = 'https://shop.example';
+  it('skips gift cards and other non-merchandise in header menus', () => {
+    expect(
+      pickProductLink([
+        `${o}/products/gift-card`,
+        `${o}/products/shipping-protection`,
+        `${o}/products/dark-roast`,
+      ]),
+    ).toBe(`${o}/products/dark-roast`);
+  });
+  it('prefers products linked more than once (grid image + title)', () => {
+    expect(
+      pickProductLink([
+        `${o}/products/menu-feature`,
+        `${o}/products/bestseller`,
+        `${o}/collections/all/products/bestseller`,
+      ]),
+    ).toBe(`${o}/products/bestseller`);
+  });
+  it('returns undefined when only non-merchandise is linked', () => {
+    expect(pickProductLink([`${o}/products/e-gift-card`])).toBeUndefined();
+    expect(isMerchProductUrl(`${o}/products/linen-shirt`)).toBe(true);
   });
 });
