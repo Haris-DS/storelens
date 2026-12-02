@@ -34,6 +34,7 @@ export interface CreateAuditParams {
   /** Market the store sells to (validated playbook code). */
   targetMarket?: string;
   additionalMarkets?: string[];
+  marketShares?: Record<string, number>;
 }
 
 export interface CreateAuditResult {
@@ -170,6 +171,12 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
   ]
     .filter((m) => m !== targetMarket)
     .slice(0, 5);
+  // Shares only for the markets of this audit, rounded to one decimal; omitted when empty.
+  const chosenMarkets = [...(targetMarket ? [targetMarket] : []), ...additionalMarkets];
+  const shareEntries = Object.entries(params.marketShares ?? {})
+    .map(([k, v]) => [k.toUpperCase(), Math.round(v * 10) / 10] as const)
+    .filter(([k, v]) => chosenMarkets.includes(k) && v > 0);
+  const marketShares = shareEntries.length > 0 ? Object.fromEntries(shareEntries) : undefined;
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
     const now = Date.now();
@@ -201,7 +208,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
       if (targetMarket)
         await prisma.audit.update({
           where: { id: pick.audit.id },
-          data: { targetMarket, additionalMarkets },
+          data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
         });
       return { auditId: pick.audit.id, cached: true };
     }
@@ -227,6 +234,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     notifyEmail: params.notifyEmail ?? null,
     targetMarket: targetMarket ?? null,
     additionalMarkets,
+    ...(marketShares ? { marketShares } : {}),
     entryUrl: normalized.entryUrl,
     expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
     steps: [],

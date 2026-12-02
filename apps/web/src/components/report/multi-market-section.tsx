@@ -1,8 +1,17 @@
 'use client';
 
-import { CheckCircle2, FlaskConical, Globe2, Rocket, Store, Wrench, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  FlaskConical,
+  Globe2,
+  Rocket,
+  Store,
+  Target,
+  Wrench,
+  XCircle,
+} from 'lucide-react';
 import { useState } from 'react';
-import type { MarketReport, MultiMarketInsights } from '@storelens/analytics';
+import type { FocusItem, MarketReport, MultiMarketInsights } from '@storelens/analytics';
 import { cn } from '@storelens/ui';
 import { DashboardSection, Panel } from './dashboard-sections';
 
@@ -35,7 +44,11 @@ function MarketPanel({ m }: { m: MarketReport }) {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              {m.primary ? 'Main market' : 'Also selling / testing here'}
+              {m.share !== null
+                ? `${m.share}% of sales (as you told us)${m.primary ? ' · main market' : ''}`
+                : m.primary
+                  ? 'Main market'
+                  : 'Also selling / testing here'}
             </div>
             <div className="mt-1 text-xl font-semibold tracking-tight">{m.name}</div>
           </div>
@@ -173,6 +186,39 @@ function MarketPanel({ m }: { m: MarketReport }) {
   );
 }
 
+function FocusPanel({ items, otherShare }: { items: FocusItem[]; otherShare: number | null }) {
+  if (items.length === 0) return null;
+  return (
+    <Panel className="mb-4 p-5">
+      <Heading icon={<Target className="h-4 w-4 text-primary" aria-hidden />}>
+        Where to focus first
+      </Heading>
+      <p className="-mt-1 mb-3 text-xs text-muted-foreground">
+        Fixes ranked by how much of your sales they reach, using the country split you gave us
+        {otherShare ? ` (${otherShare}% of sales is in other countries)` : ''}.
+      </p>
+      <ol className="space-y-2.5">
+        {items.map((f, i) => (
+          <li key={f.title} className="flex gap-3 text-sm">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 font-medium">
+                {f.title}
+                <span className="text-xs font-normal text-muted-foreground">
+                  reaches {f.reach}% of sales · {f.markets.map((m) => m.name).join(', ')}
+                </span>
+              </div>
+              <p className="text-muted-foreground">{f.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
 /**
  * Markets section for stores that sell or split-test in several countries: one tab per country
  * (main market first), each with its own storefront check, payments, improvements, A/B tests
@@ -196,6 +242,7 @@ export function MultiMarketSection({
       title={`Your store in ${insights.markets.length} countries`}
       subtitle={`A separate view for each country you sell or split-test in. Storefront and payment checks are evidence from your pages, captured from the ${insights.capturedFrom}; offers shown only to visitors in other countries may not be visible to us. Tests are hypotheses to validate, and sales figures per country need your own analytics.`}
     >
+      <FocusPanel items={insights.focus} otherShare={insights.otherShare} />
       {print ? (
         <div className="space-y-8">
           {insights.markets.map((m) => (
@@ -220,7 +267,9 @@ export function MultiMarketSection({
                 )}
               >
                 {m.name}
-                {m.primary ? (
+                {m.share !== null ? (
+                  <span className="ml-1 text-[11px] text-muted-foreground">{m.share}%</span>
+                ) : m.primary ? (
                   <span className="ml-1 text-[11px] text-muted-foreground">main</span>
                 ) : null}
               </button>

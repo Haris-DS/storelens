@@ -123,3 +123,22 @@ describe('CreateAuditInputSchema additionalMarkets', () => {
     );
   });
 });
+
+describe('CreateAuditInputSchema marketShares', () => {
+  const base = { url: 'https://shop.example', turnstileToken: 't' };
+  it('accepts a split that adds up to 100% or less', () => {
+    const r = CreateAuditInputSchema.parse({
+      ...base,
+      marketShares: { US: 65, GB: 20, CA: 7.5, AU: 7.5 },
+    });
+    expect(r.marketShares?.US).toBe(65);
+  });
+  it('rejects a split above 100% or out-of-range values', () => {
+    expect(
+      CreateAuditInputSchema.safeParse({ ...base, marketShares: { US: 80, GB: 30 } }).success,
+    ).toBe(false);
+    expect(CreateAuditInputSchema.safeParse({ ...base, marketShares: { US: 120 } }).success).toBe(
+      false,
+    );
+  });
+});

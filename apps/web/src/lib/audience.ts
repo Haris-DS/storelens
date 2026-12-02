@@ -155,6 +155,16 @@ export interface CaptureInsights {
   multiMarket: MultiMarketInsights | null;
 }
 
+/** Merchant-reported market shares stored as JSON ({ "US": 65, ... }); invalid entries dropped. */
+function parseShares(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^[A-Z]{2}$/.test(k) && typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 /** Text the market module searches for payment icons, scripts and cross-border hints. */
 export function marketHaystack(captures: CaptureLike[]): string {
   return captures
@@ -174,6 +184,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
       status: true,
       targetMarket: true,
       additionalMarkets: true,
+      marketShares: true,
       store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
       findings: {
         where: { status: { in: ['fail', 'warning'] } },
@@ -225,6 +236,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
             currency: audienceSignals.currency,
             locale: audienceSignals.locale,
             failing: audit.findings,
+            shares: parseShares(audit.marketShares),
           })
         : null,
   };

@@ -54,6 +54,8 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
   // Other countries the store sells to or split-tests in; each gets its own report section.
   const [extraMarkets, setExtraMarkets] = useState<string[]>([]);
   const [showMarkets, setShowMarkets] = useState(false);
+  // Optional split of sales/traffic per country (percent), as the merchant knows it.
+  const [shares, setShares] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState(false);
   const tokenRef = useRef<string | null>(siteKey ? null : 'dev-bypass');
   const [phase, setPhase] = useState<'idle' | 'verifying' | 'submitting'>('idle');
@@ -61,6 +63,13 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
 
   const inputError = touched ? validateStoreInput(url) : null;
   const marketError = touched && !market ? 'Choose the market you mainly sell to.' : null;
+  const shareMarkets = market ? [market, ...extraMarkets.filter((m) => m !== market)] : [];
+  const shareValues = shareMarkets
+    .map((code) => [code, Number.parseFloat(shares[code] ?? '')] as const)
+    .filter(([, v]) => Number.isFinite(v) && v > 0);
+  const shareTotal = Math.round(shareValues.reduce((sum, [, v]) => sum + v, 0) * 10) / 10;
+  const shareError =
+    shareTotal > 100 ? `The shares add up to ${shareTotal}%; they can be at most 100%.` : null;
   const busy = phase !== 'idle';
 
   /** The invisible check usually finishes before the visitor clicks; wait briefly if not. */
@@ -76,7 +85,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (validateStoreInput(url) || !market) return;
+    if (validateStoreInput(url) || !market || shareError) return;
     setPhase('verifying');
     const token = await waitForToken(8_000);
     if (!token) {
@@ -94,6 +103,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
           turnstileToken: token,
           targetMarket: market,
           additionalMarkets: extraMarkets.filter((m) => m !== market),
+          ...(shareValues.length > 0 ? { marketShares: Object.fromEntries(shareValues) } : {}),
         }),
       });
       const data = (await res.json()) as { auditId?: string; error?: { message: string } };
@@ -248,6 +258,54 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
                     );
                   })}
               </div>
+              {extraMarkets.length > 0 && market ? (
+                <div className="mt-3 border-t border-border pt-3">
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Optional: share of sales per country. We rank the advice by it, so the biggest
+                    markets come first.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {shareMarkets.map((code) => {
+                      const name =
+                        MARKET_REGIONS.flatMap((r) => r.markets).find((m) => m.code === code)
+                          ?.name ?? code;
+                      return (
+                        <label
+                          key={code}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs"
+                        >
+                          <span className="text-muted-foreground">{name}</span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            max={100}
+                            step="0.5"
+                            placeholder="—"
+                            value={shares[code] ?? ''}
+                            onChange={(e) => setShares((p) => ({ ...p, [code]: e.target.value }))}
+                            disabled={busy}
+                            aria-label={`${name} share of sales in percent`}
+                            className="w-12 bg-transparent text-right text-foreground outline-none"
+                          />
+                          <span className="text-muted-foreground">%</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {shareValues.length > 0 ? (
+                    <p
+                      className={cn(
+                        'mt-2 text-xs',
+                        shareError ? 'text-destructive' : 'text-muted-foreground',
+                      )}
+                    >
+                      {shareError ??
+                        `Total ${shareTotal}%${shareTotal < 100 ? ` · the other ${Math.round((100 - shareTotal) * 10) / 10}% is treated as other countries` : ''}`}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </fieldset>
           )}
         </div>

@@ -196,6 +196,7 @@ function demoInsights(): CaptureInsights {
       currency: 'GBP',
       locale: 'en-GB',
       failing: [{ checkId: 'pdp.delivery_estimate', title: 'Delivery estimate near Add to cart' }],
+      shares: { GB: 70, US: 20, DE: 10 },
     }),
     // Sample footer: Shop Pay, Apple Pay and PayPal icons; no Klarna/Clearpay; ships to the EU.
     markets: buildMarketInsights({

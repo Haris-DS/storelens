@@ -46,6 +46,7 @@ export function POST(req: Request): Promise<Response> {
       force: input.force,
       targetMarket: input.targetMarket,
       additionalMarkets: input.additionalMarkets,
+      marketShares: input.marketShares,
     });
     return NextResponse.json(result, { status: result.cached ? 200 : 201 });
   });
