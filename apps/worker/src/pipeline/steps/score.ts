@@ -9,7 +9,12 @@ export interface ScoreResult {
 /** Step 8 — score & prioritize (PRD §4). priorityScore is already on each finding. */
 export function scoreFindings(findings: readonly EvaluatedFinding[]): ScoreResult {
   const categoryScores = computeCategoryScores(
-    findings.map((f) => ({ category: f.check.category, status: f.status, impact: f.impact })),
+    findings.map((f) => ({
+      category: f.check.category,
+      status: f.status,
+      impact: f.impact,
+      confidence: f.confidence,
+    })),
   );
   return { categoryScores, overallScore: computeOverallScore(categoryScores) };
 }

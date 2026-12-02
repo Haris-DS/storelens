@@ -3,6 +3,7 @@
 import { Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LensKey } from '@storelens/analytics';
+import { findingBasis } from '@storelens/shared';
 import { FindingCard, cn } from '@storelens/ui';
 import { issueAnchor, SEVERITY_META, type IssueItem, type Severity } from '@/lib/report-model';
 import { FindingActions } from './finding-actions';
@@ -175,6 +176,14 @@ export function IssuesExplorer({
                       <span className="text-primary">Quick win</span>
                     </>
                   ) : null}
+                  <span>·</span>
+                  {findingBasis(i.finding.confidence) === 'observed' ? (
+                    <span title="Seen directly on your store when we captured it.">Observed</span>
+                  ) : (
+                    <span title="Inferred from indirect signals (for example, no app script found). Please verify on your store.">
+                      Likely — please verify
+                    </span>
+                  )}
                 </div>
               ) : null}
               <FindingCard
