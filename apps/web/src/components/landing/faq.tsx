@@ -1,11 +1,14 @@
 import { ChevronDown } from 'lucide-react';
 import { ALL_CHECKS } from '@storelens/checks';
 
+const PAGE_CHECKS = ALL_CHECKS.filter((c) => c.meta.pageType === 'landing').length;
+const STORE_CHECKS = ALL_CHECKS.length - PAGE_CHECKS;
+
 /** Answers reflect how the product actually works today. */
 const FAQ: Array<[string, string]> = [
   [
     'What does StoreLens actually check?',
-    `A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run ${ALL_CHECKS.length} conversion, trust, UX, speed and order-value checks, read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.`,
+    `A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run ${STORE_CHECKS} conversion, trust, UX, speed and order-value checks (plus ${PAGE_CHECKS} page checks when you paste a specific page, which is reported first), read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.`,
   ],
   [
     'Do you need access to my Shopify admin?',

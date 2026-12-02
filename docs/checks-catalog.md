@@ -2,17 +2,17 @@
 
 > Generated from `packages/checks/src/registry.ts` by `pnpm --filter @storelens/checks catalog`. Do not edit by hand.
 
-Total checks: **49** (47 rule, 1 LLM, 1 hybrid).
+Total checks: **54** (52 rule, 1 LLM, 1 hybrid).
 
 | Category               | Checks |
 | ---------------------- | ------ |
 | Speed                  | 9      |
-| Trust                  | 10     |
+| Trust                  | 11     |
 | Product Page           | 8      |
-| Navigation & Discovery | 7      |
+| Navigation & Discovery | 10     |
 | Cart & Checkout        | 5      |
 | AOV Levers             | 8      |
-| Mobile UX              | 2      |
+| Mobile UX              | 3      |
 
 ## Columns
 
@@ -203,6 +203,7 @@ Steps:
 
 | Id                            | Title                                                                    | Page    | Devices         | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift       |
 | ----------------------------- | ------------------------------------------------------------------------ | ------- | --------------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------------ |
+| `landing.social_proof`        | Your page shows reviews or testimonials                                  | landing | mobile          | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —            |
 | `global.announcement_bar`     | Announcement bar communicates an offer or free-shipping threshold        | home    | mobile          | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
 | `global.policies_linked`      | Shipping, returns, privacy and contact pages are linked in the footer    | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 1.5%–4.6% CR |
 | `global.contact_reachability` | A real way to reach you (email, phone or chat) is visible                | home    | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —            |
@@ -213,6 +214,23 @@ Steps:
 | `pdp.trust_badges`            | Guarantee and secure-payment reassurance near the buy button             | product | mobile          | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | 2.2%–6.6% CR |
 | `pdp.photo_reviews`           | Customer photos or videos appear on the product page                     | product | mobile          | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —            |
 | `pdp.urgency_honest`          | Urgency cues are present and honest (no fake countdowns)                 | product | mobile          | rule   | 2      | 1      | *          | trust_risk          | merchant | 0.5   | —            |
+
+### `landing.social_proof` — Your page shows reviews or testimonials
+
+_Why it matters:_ Visitors arriving on a content page often do not know the brand yet. Reviews from real customers make the claims on the page believable.
+
+**Fix:** Add a few customer reviews, a star rating summary or testimonials to the page, near the shopping button.
+
+Steps:
+
+1. Pick 3–5 reviews that match the topic of this page.
+2. Add your reviews app’s carousel or testimonial block to the page template ({{themeName}}).
+3. Or add a “Testimonials” / “Multicolumn” section with quotes, names and star ratings.
+4. Place it near the shopping button.
+
+- _Free option:_ A Multicolumn section with customer quotes (with permission) — no app needed.
+- _App option:_ A reviews app (category: reviews) with a carousel block.
+- _Measure:_ Click-through from this page to products, before and after adding reviews.
 
 ### `global.announcement_bar` — Announcement bar communicates an offer or free-shipping threshold
 
@@ -574,6 +592,9 @@ Steps:
 
 | Id                         | Title                                                             | Page       | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
 | -------------------------- | ----------------------------------------------------------------- | ---------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `landing.cta_above_fold`   | Your page shows a shopping button in the first screen on mobile   | landing    | mobile  | rule   | 4      | 2      | *          | quick_win_candidate | merchant | 1.5   | —      |
+| `landing.product_links`    | Your page links to the products it talks about                    | landing    | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `landing.seo_basics`       | Your page has a clear title, description and one main heading     | landing    | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 | `global.search_visible`    | Search is visible in the header on mobile                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 | `home.primary_cta`         | A clear call-to-action button is visible above the fold on mobile | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 | `home.bestsellers`         | Homepage shows a product grid with prices                         | home       | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
@@ -581,6 +602,57 @@ Steps:
 | `collection.price_visible` | Product cards show the price (and compare-at price when on sale)  | collection | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 | `collection.quick_add`     | Collection cards offer quick add or quick view                    | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 | `collection.badges`        | Product cards use badges (Sale, Best seller, New)                 | collection | mobile  | rule   | 2      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+
+### `landing.cta_above_fold` — Your page shows a shopping button in the first screen on mobile
+
+_Why it matters:_ Visitors who land on a content or campaign page need an obvious next step. Without a button to shop in the first screen, most read and leave.
+
+**Fix:** Add a clear button (e.g. “Shop the collection”) near the top of the page that links to the products the page is about.
+
+Steps:
+
+1. Open the page in Online Store → Themes → Customize and select this page’s template ({{themeName}}).
+2. Add a “Rich text” or “Image banner” section at the top with a button.
+3. Link the button to the most relevant collection or product, not the homepage.
+4. Use action words that match the page (“Shop frequency healing tools”).
+5. Check on a phone that the button is visible without scrolling.
+
+- _Free option:_ Theme sections with buttons are built into every Online Store 2.0 theme.
+- _App option:_ A page builder app can add sticky or inline shop buttons to content pages.
+- _Measure:_ Click-through rate from this page to product pages (Shopify Analytics → Reports → Landing pages).
+
+### `landing.product_links` — Your page links to the products it talks about
+
+_Why it matters:_ Readers who are convinced by the page need a direct path to buy. Pages that only link to the menu leave the sale to chance.
+
+**Fix:** Link to the specific products (or a collection) mentioned on the page, inside the content and at the end.
+
+Steps:
+
+1. List the products or collection this page should sell.
+2. In the page editor, link product names in the text to their product pages.
+3. Add a “Featured product” or “Featured collection” section at the end of the page ({{themeName}}).
+4. Avoid linking only to the homepage.
+
+- _Free option:_ Featured product / collection sections are built into Online Store 2.0 themes.
+- _App option:_ A shoppable content app can embed product cards inside blog posts and pages.
+- _Measure:_ Product views and add-to-carts from sessions that landed on this page.
+
+### `landing.seo_basics` — Your page has a clear title, description and one main heading
+
+_Why it matters:_ Content pages are often found through Google. A clear title, a written meta description and one main heading help the page rank and earn the click.
+
+**Fix:** Give the page a 30–60 character title, a 70–160 character meta description and exactly one H1 heading.
+
+Steps:
+
+1. Online Store → Pages (or Blog posts) → open this page.
+2. Scroll to “Search engine listing” → Edit: write the page title and meta description.
+3. Make sure the page has one main heading (the page title usually is the H1) and use H2 for sections.
+
+- _Free option:_ Built into Shopify’s page editor.
+- _App option:_ An SEO app can bulk-check titles and descriptions.
+- _Measure:_ Impressions and clicks for this page in Google Search Console.
 
 ### `global.search_visible` — Search is visible in the header on mobile
 
@@ -980,10 +1052,28 @@ Steps:
 
 ## Mobile UX
 
-| Id                   | Title                                               | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
-| -------------------- | --------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
-| `global.tap_targets` | Primary buttons are easy to tap on mobile (≥ 44 px) | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
-| `pdp.sticky_atc`     | Sticky add-to-cart bar on mobile product pages      | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| Id                    | Title                                               | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| --------------------- | --------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `landing.readability` | Your page is easy to read on a phone                | landing | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `global.tap_targets`  | Primary buttons are easy to tap on mobile (≥ 44 px) | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `pdp.sticky_atc`      | Sticky add-to-cart bar on mobile product pages      | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+
+### `landing.readability` — Your page is easy to read on a phone
+
+_Why it matters:_ Small text and long walls of text make mobile visitors skim and leave before they reach the products.
+
+**Fix:** Use at least 16 px body text on mobile and break long paragraphs into short ones (2–4 sentences) with subheadings.
+
+Steps:
+
+1. Theme settings → Typography: set the body font size to at least 16 px ({{themeName}}).
+2. Split paragraphs longer than about 4 sentences.
+3. Add a subheading every few paragraphs so readers can scan.
+4. Use bullet lists for benefits and features.
+
+- _Free option:_ Typography settings and page formatting are built into Shopify.
+- _App option:_ Not needed.
+- _Measure:_ Scroll depth and time on page for this page (GA4 or Shopify Analytics).
 
 ### `global.tap_targets` — Primary buttons are easy to tap on mobile (≥ 44 px)
 

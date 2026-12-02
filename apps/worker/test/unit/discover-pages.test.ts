@@ -255,13 +255,29 @@ describe('discoverPages with a pasted page link', () => {
     });
     expect(pages.collection).toBe(`${ORIGIN}/collections/summer`);
   });
-  it('falls back to normal discovery for other pages and says so', async () => {
+  it('audits any other pasted page first as a landing page, plus the store', async () => {
     const pages = await discoverPages({
       ...base,
       http: fakeHttp({}),
-      entryUrl: 'https://store.example/pages/about-us',
+      entryUrl: 'https://store.example/pages/hidden-benefits/',
     });
+    expect(pages.landing).toBe(`${ORIGIN}/pages/hidden-benefits`);
     expect(pages.collection).toBe(`${ORIGIN}/collections/hoodies`);
-    expect(pages.notes.join(' ')).toMatch(/not a product or collection page/);
+    expect(pages.notes.join(' ')).toMatch(/page you entered first/);
+  });
+});
+
+describe('collection discovery', () => {
+  it('skips Shopify’s hidden frontpage collection', async () => {
+    const pages = await discoverPages({
+      origin: ORIGIN,
+      homepageHtml:
+        '<a href="/collections/frontpage">x</a><a href="/collections/tees">y</a><a href="/products/tee">z</a>',
+      platform: shopify,
+      robots: allowAll,
+      http: fakeHttp({}),
+      throttle: noThrottle,
+    });
+    expect(pages.collection).toBe(`${ORIGIN}/collections/tees`);
   });
 });

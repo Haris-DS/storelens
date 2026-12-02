@@ -335,6 +335,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     elementTextChars: LIMITS.elementText,
     bodyTextChars: LIMITS.bodyTextChars,
     htmlBytes: LIMITS.htmlSnapshotBytes,
+    keepParagraphs: pageType === 'landing',
   });
   const dom: DomSnapshot = DomSnapshotSchema.parse(rawDom);
 

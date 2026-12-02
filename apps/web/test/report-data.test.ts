@@ -207,3 +207,46 @@ describe('buildReportData', () => {
     expect(sticky && 'platformSpecific' in sticky.fixGuide).toBe(false);
   });
 });
+
+describe('entry page ("Your page")', () => {
+  const landingFinding = (i: number, status: FindingRowLike['status']) =>
+    finding(100 + i, {
+      checkId: `landing.check_${i}`,
+      pageType: 'landing',
+      category: 'navigation_discovery',
+      status,
+    });
+
+  it('reports a pasted landing page first and keeps its issues out of the store list', () => {
+    const data = buildReportData(
+      {
+        ...audit,
+        entryUrl: 'https://s.example/pages/hidden-benefits',
+        findings: [...audit.findings, landingFinding(1, 'pass'), landingFinding(2, 'fail')],
+      },
+      'admin',
+    );
+    expect(data.entryPage?.kind).toBe('landing');
+    expect(data.entryPage?.findings.map((f) => f.checkId)).toEqual(
+      expect.arrayContaining(['landing.check_1', 'landing.check_2']),
+    );
+    expect(data.entryPage?.score).toBe(50);
+    expect(data.entryPage?.sharedWithStore).toBe(false);
+    expect(data.findings.some((f) => f.pageType === 'landing')).toBe(false);
+  });
+
+  it('uses the product findings for a pasted product link (also kept in the store list)', () => {
+    const data = buildReportData(
+      { ...audit, entryUrl: 'https://s.example/products/linen-shirt' },
+      'admin',
+    );
+    expect(data.entryPage?.kind).toBe('product');
+    expect(data.entryPage?.sharedWithStore).toBe(true);
+    expect(data.entryPage?.findings.length).toBeGreaterThan(0);
+    expect(data.findings.some((f) => f.pageType === 'product')).toBe(true);
+  });
+
+  it('has no entry page for a homepage audit', () => {
+    expect(buildReportData(audit, 'admin').entryPage).toBeNull();
+  });
+});

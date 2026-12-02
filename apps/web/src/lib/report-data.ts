@@ -1,6 +1,7 @@
 import { parseJsonColumnOr } from '@storelens/db';
 import { adapterFor } from '@storelens/platform';
 import {
+  computePageScore,
   CategoryScoresSchema,
   CHECK_CATEGORIES,
   EvidenceSchema,
@@ -40,6 +41,8 @@ export interface ReportData {
     userId: string | null;
     /** Market the merchant chose (playbook code), or null when inferred. */
     targetMarket: string | null;
+    /** The page the merchant pasted, or null for a homepage audit. */
+    entryUrl: string | null;
   };
   store: {
     id: string;
@@ -68,6 +71,38 @@ export interface ReportData {
   revenue: RevenueSummary | null;
   /** Plan features of the audit owner (what this report may show). */
   features: PlanFeatures;
+  /** The page the merchant pasted, reported first ("Your page"); null for homepage audits. */
+  entryPage: EntryPageReport | null;
+}
+
+export type EntryPageKind = 'landing' | 'product' | 'collection';
+
+export interface EntryPageReport {
+  url: string;
+  kind: EntryPageKind;
+  /** Page score from this page's findings only (null when too little was verifiable). */
+  score: number | null;
+  /** This page's findings, highest priority first (respecting the viewer's restrictions). */
+  findings: FindingView[];
+  counts: { pass: number; fail: number; warning: number; notDetectable: number };
+  /**
+   * True when the findings are also in the store issue list (product/collection pages): the
+   * section then links to them instead of repeating the cards.
+   */
+  sharedWithStore: boolean;
+}
+
+/** Which kind of page a pasted link is, from its path (same rules as the worker). */
+export function entryPageKind(url: string): EntryPageKind {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return 'landing';
+  }
+  if (/^\/(?:collections\/[^/]+\/)?products\/[^/]+\/?$/.test(path)) return 'product';
+  if (/^\/collections\/[^/]+\/?$/.test(path)) return 'collection';
+  return 'landing';
 }
 
 export interface StoreMetricsView {
@@ -103,6 +138,8 @@ export interface AuditRowLike {
   pdfUrl: string | null;
   userId: string | null;
   targetMarket?: string | null;
+  /** The page the merchant pasted (null = homepage audit). */
+  entryUrl?: string | null;
   categoryScores: unknown;
   store: {
     id: string;
@@ -267,7 +304,7 @@ export function buildReportData(
   // matters, where, the evidence and the impact, and can hire our CRO developer for the fix.
   // The steps are removed from the data itself, not just hidden in the UI.
   const fixesHidden = viewer !== 'admin' && options.showFixes !== true;
-  const findings = audit.findings
+  const allFindings = audit.findings
     .map((row) => toFindingView(row, metrics, audit.store.platform))
     .map((f) =>
       fixesHidden
@@ -275,6 +312,11 @@ export function buildReportData(
         : f,
     )
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
+  // The pasted landing page has its own section; its findings are not store issues.
+  const entryUrl = audit.entryUrl ?? null;
+  const entryKind = entryUrl ? entryPageKind(entryUrl) : null;
+  const pageFindings = entryKind ? allFindings.filter((f) => f.pageType === entryKind) : [];
+  const findings = allFindings.filter((f) => f.pageType !== 'landing');
   const gated = viewer === 'creator';
   // Free-tier report (signed-in owner without a plan, or a share link of one).
   const limited = !gated && viewer !== 'admin' && options.paid === false;
@@ -306,6 +348,7 @@ export function buildReportData(
       pdfUrl: gated ? null : audit.pdfUrl,
       userId: audit.userId,
       targetMarket: audit.targetMarket ?? null,
+      entryUrl,
     },
     store: {
       id: audit.store.id,
@@ -328,5 +371,26 @@ export function buildReportData(
     metrics,
     revenue: summarizeRevenue(findings, metrics),
     features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
+    entryPage:
+      entryUrl && entryKind
+        ? {
+            url: entryUrl,
+            kind: entryKind,
+            score: computePageScore(pageFindings),
+            // Restricted viewers see the page's actionable issues (up to the free allowance).
+            findings: restricted
+              ? pageFindings
+                  .filter((f) => f.status === 'fail' || f.status === 'warning')
+                  .slice(0, FREE_FINDINGS)
+              : pageFindings,
+            counts: {
+              pass: pageFindings.filter((f) => f.status === 'pass').length,
+              fail: pageFindings.filter((f) => f.status === 'fail').length,
+              warning: pageFindings.filter((f) => f.status === 'warning').length,
+              notDetectable: pageFindings.filter((f) => f.status === 'not_detectable').length,
+            },
+            sharedWithStore: entryKind !== 'landing',
+          }
+        : null,
   };
 }

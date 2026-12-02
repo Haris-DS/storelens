@@ -77,6 +77,7 @@ enum PageType {
   product
   cart
   cart_drawer
+  landing
 }
 
 enum Device {
