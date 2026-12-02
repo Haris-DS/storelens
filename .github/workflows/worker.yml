@@ -25,8 +25,9 @@ jobs:
     name: Process audit queue
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Never on forks: they have no secrets and must not consume production queues.
-    if: github.repository == 'Haris-DS/storelens'
+    # Never on forks (no secrets; must not consume production queues), and only once the owner
+    # has added the secrets and set the repository variable WORKER_ENABLED=true.
+    if: github.repository == 'Haris-DS/storelens' && vars.WORKER_ENABLED == 'true'
     env:
       NODE_ENV: production
       LOG_LEVEL: info

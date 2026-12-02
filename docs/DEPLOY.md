@@ -104,7 +104,9 @@ repository is public.
    else). Put it on Vercel (Production) as `WORKER_DISPATCH_TOKEN`, and set
    `WORKER_DISPATCH_REPO=Haris-DS/storelens`. Remove `WORKER_WAKE_URL` (it points to a Render
    service that does not exist).
-5. Redeploy Vercel, then **Actions → Worker → Run workflow** once to check the secrets: the run
+5. Add the repository **variable** `WORKER_ENABLED=true` (until then the workflow is skipped, so
+   the schedule never fails while secrets are missing).
+6. Redeploy Vercel, then **Actions → Worker → Run workflow** once to check the secrets: the run
    fails fast with a list of anything missing.
-6. Run an audit on the live site and watch **Actions → Worker**: a run starts within seconds,
+7. Run an audit on the live site and watch **Actions → Worker**: a run starts within seconds,
    processes the audit and exits about 90 seconds after the queue empties.
