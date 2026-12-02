@@ -12,6 +12,7 @@ import {
   LineChart,
   ListChecks,
   Lock,
+  Rocket,
   Search,
   ShoppingCart,
   Users,
@@ -31,6 +32,7 @@ export type ReportSectionId =
   | 'markets'
   | 'revenue'
   | 'roadmap'
+  | 'growth-plan'
   | 'tests'
   | 'measurement'
   | 'upgrade'
@@ -49,6 +51,7 @@ const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   audience: Users,
   markets: Globe2,
   revenue: Wallet,
+  'growth-plan': Rocket,
   roadmap: CalendarDays,
   tests: FlaskConical,
   measurement: LineChart,

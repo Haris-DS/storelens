@@ -7,6 +7,7 @@ import type { Env } from '../env';
 import { runLlmChecks } from './checks';
 import { LlmClient } from './client';
 import { personalizeFindings } from './personalize';
+import { GeminiProvider } from './gemini';
 import { AnthropicProvider, MockProvider, type LlmProvider } from './provider';
 
 export interface LlmStageInput {
@@ -33,6 +34,8 @@ export interface LlmStageResult {
 export function createProvider(env: Env): LlmProvider {
   if (env.LLM_PROVIDER === 'anthropic' && env.ANTHROPIC_API_KEY)
     return new AnthropicProvider(env.ANTHROPIC_API_KEY);
+  if (env.LLM_PROVIDER === 'gemini' && env.GOOGLE_GENERATIVE_AI_API_KEY)
+    return new GeminiProvider(env.GOOGLE_GENERATIVE_AI_API_KEY, env.GEMINI_MODEL);
   return new MockProvider();
 }
 

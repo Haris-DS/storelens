@@ -2,7 +2,7 @@
 
 > Generated from `packages/checks/src/registry.ts` by `pnpm --filter @storelens/checks catalog`. Do not edit by hand.
 
-Total checks: **54** (52 rule, 1 LLM, 1 hybrid).
+Total checks: **55** (53 rule, 1 LLM, 1 hybrid).
 
 | Category               | Checks |
 | ---------------------- | ------ |
@@ -12,7 +12,7 @@ Total checks: **54** (52 rule, 1 LLM, 1 hybrid).
 | Navigation & Discovery | 10     |
 | Cart & Checkout        | 5      |
 | AOV Levers             | 8      |
-| Mobile UX              | 3      |
+| Mobile UX              | 4      |
 
 ## Columns
 
@@ -1052,11 +1052,12 @@ Steps:
 
 ## Mobile UX
 
-| Id                    | Title                                               | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
-| --------------------- | --------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
-| `landing.readability` | Your page is easy to read on a phone                | landing | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
-| `global.tap_targets`  | Primary buttons are easy to tap on mobile (≥ 44 px) | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
-| `pdp.sticky_atc`      | Sticky add-to-cart bar on mobile product pages      | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| Id                     | Title                                                   | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| ---------------------- | ------------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `landing.readability`  | Your page is easy to read on a phone                    | landing | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `global.accessibility` | No serious accessibility problems (automated WCAG scan) | home    | mobile  | rule   | 3      | 3      | *          | trust_risk          | merchant | 4     | —      |
+| `global.tap_targets`   | Primary buttons are easy to tap on mobile (≥ 44 px)     | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `pdp.sticky_atc`       | Sticky add-to-cart bar on mobile product pages          | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 
 ### `landing.readability` — Your page is easy to read on a phone
 
@@ -1074,6 +1075,25 @@ Steps:
 - _Free option:_ Typography settings and page formatting are built into Shopify.
 - _App option:_ Not needed.
 - _Measure:_ Scroll depth and time on page for this page (GA4 or Shopify Analytics).
+
+### `global.accessibility` — No serious accessibility problems (automated WCAG scan)
+
+_Why it matters:_ Low-contrast text, unlabelled buttons and images without descriptions make the store hard to use for many shoppers — including anyone on a phone in bright light — and create legal risk in markets with accessibility laws.
+
+**Fix:** Fix the accessibility problems the automated scan found, starting with the serious ones (contrast, button and form labels, image descriptions).
+
+Steps:
+
+1. Work through the issues listed in the evidence, most affected elements first.
+2. Contrast: darken light-grey text and buttons until they pass (aim for 4.5:1); in {{themeName}} adjust colours under Theme settings → Colors.
+3. Buttons and links without names: add visible text or an accessible label (common on icon-only cart, search and menu buttons).
+4. Images: add alt text in Shopify Admin → Products → media → Add alt text.
+5. Form fields: give every input a visible label (newsletter, search, quantity).
+6. Re-run the audit to confirm, and test once with a screen reader for the checkout path.
+
+- _Free option:_ Fix contrast and alt text in theme settings and product media; no app needed. Browser extensions like axe DevTools show each issue.
+- _App option:_ Avoid overlay widgets that claim instant compliance; fix the theme itself (a developer can do this in a few hours for most stores).
+- _Measure:_ Number of serious and critical issues in the next audit (target zero).
 
 ### `global.tap_targets` — Primary buttons are easy to tap on mobile (≥ 44 px)
 

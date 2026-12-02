@@ -18,6 +18,7 @@ import collectionBadges from './checks/collection/collection.badges';
 import collectionFiltersSort from './checks/collection/collection.filters_sort';
 import collectionPriceVisible from './checks/collection/collection.price_visible';
 import collectionQuickAdd from './checks/collection/collection.quick_add';
+import globalAccessibility from './checks/global/global.accessibility';
 import globalAnnouncementBar from './checks/global/global.announcement_bar';
 import globalBrokenConsole from './checks/global/global.broken_console';
 import globalCls from './checks/global/global.cls';
@@ -68,6 +69,7 @@ const REGISTERED: readonly CheckDefinition[] = [
   landingSeoBasics,
   // Global / Speed / Trust
   globalLcpMobile,
+  globalAccessibility,
   globalInpMobile,
   globalMainThreadBlocking,
   globalRenderBlocking,

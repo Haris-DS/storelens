@@ -7,6 +7,7 @@ import contact from '../../src/checks/global/global.contact_reachability';
 import reviews from '../../src/checks/global/global.reviews_app';
 import brokenConsole from '../../src/checks/global/global.broken_console';
 import tapTargets from '../../src/checks/global/global.tap_targets';
+import accessibility from '../../src/checks/global/global.accessibility';
 import {
   buildContext,
   captureFixture,
@@ -320,5 +321,49 @@ describe('real-store footer patterns', () => {
       device: 'mobile',
     });
     expect(evaluate(contact, buildContext([page])).status).toBe('warning');
+  });
+});
+
+describe('global.accessibility', () => {
+  const withA11y = async (a11y: PageCapture['a11y']) => {
+    const page = await captureFixture(
+      '<html><body><main><button class="icon-cart"></button><p>Hello</p></main></body></html>',
+      { pageType: 'home', device: 'mobile' },
+    );
+    return buildContext([{ ...page, ...(a11y ? { a11y } : {}) }]);
+  };
+  const v = (impact: 'minor' | 'serious', nodes = 2) => ({
+    id: impact === 'serious' ? 'color-contrast' : 'region',
+    impact,
+    help:
+      impact === 'serious'
+        ? 'Elements must have sufficient color contrast'
+        : 'Content should be in landmarks',
+    helpUrl: 'https://dequeuniversity.com/rules/axe/4.10/color-contrast',
+    nodes,
+    targets: ['.icon-cart'],
+  });
+
+  it('is not verifiable when the scan did not run', async () => {
+    expect(evaluate(accessibility, await withA11y(undefined)).status).toBe('not_detectable');
+  });
+  it('passes when the scan found nothing', async () => {
+    expect(evaluate(accessibility, await withA11y({ violations: [], passes: 30 })).status).toBe(
+      'pass',
+    );
+  });
+  it('fails on serious issues and points at the element', async () => {
+    const res = evaluate(
+      accessibility,
+      await withA11y({ violations: [v('serious', 4)], passes: 20 }),
+    );
+    expect(res.status).toBe('fail');
+    expect(res.summary).toMatch(/1 serious/);
+    expect(res.evidence[0]?.note).toMatch(/contrast/);
+  });
+  it('only warns on minor issues', async () => {
+    expect(
+      evaluate(accessibility, await withA11y({ violations: [v('minor')], passes: 20 })).status,
+    ).toBe('warning');
   });
 });

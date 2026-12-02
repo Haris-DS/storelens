@@ -110,3 +110,23 @@ repository is public.
    fails fast with a list of anything missing.
 7. Run an audit on the live site and watch **Actions → Worker**: a run starts within seconds,
    processes the audit and exits about 90 seconds after the queue empties.
+
+## Free AI (Gemini) for the AI-judged checks
+
+1. Copy your Google AI Studio key (the same one Vercel uses as `GOOGLE_GENERATIVE_AI_API_KEY`;
+   create one free at aistudio.google.com → Get API key).
+2. GitHub → Settings → Secrets and variables → Actions → **New repository secret**:
+   `GOOGLE_GENERATIVE_AI_API_KEY`. The worker then uses Gemini automatically (no code change);
+   without it the AI-judged checks stay "not verifiable". Optional variable `GEMINI_MODEL` pins a
+   model; otherwise the newest Flash model your key can use is picked, with Flash-Lite as
+   fallback when the free tier is busy. Free-tier calls cost nothing.
+
+## Developer shown in reports ("Your growth plan")
+
+Optional Vercel variables (Production), then redeploy:
+
+- `DEVELOPER_NAME` — e.g. your name; reports then say "Hire <name>".
+- `DEVELOPER_TITLE` — defaults to "Shopify developer & CRO specialist".
+- `DEVELOPER_BOOKING_URL` — https link (calendar, WhatsApp, contact page). Without it the
+  button opens the report's request form.
+- `DEVELOPER_PHOTO_URL` — https link to a square photo.
