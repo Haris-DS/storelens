@@ -99,7 +99,9 @@ export async function runLlmChecks(input: RunLlmChecksInput): Promise<EvaluatedF
           ? 'The AI review budget for this audit was used up before this check ran.'
           : res.reason === 'unavailable'
             ? 'The AI review was not available for this audit.'
-            : 'The AI review did not return a usable answer, so this check was not scored.';
+            : res.reason === 'time_budget'
+              ? 'The AI review ran out of time for this audit, so this check was not scored.'
+              : 'The AI review did not return a usable answer, so this check was not scored.';
       findings.push(
         toFinding(check.meta, result.notDetectable(reason), input.ctx.vars, {
           viaLlm: true,

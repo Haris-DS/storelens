@@ -23,6 +23,8 @@ export interface LlmStageInput {
   log: Logger;
   /** Test hook: inject a provider (e.g. a scripted MockProvider). */
   provider?: LlmProvider;
+  /** Every AI call must finish by this time (ms since epoch); see LlmClientOptions.deadline. */
+  deadline?: number;
 }
 
 export interface LlmStageResult {
@@ -76,6 +78,7 @@ export async function runLlmStage(input: LlmStageInput): Promise<LlmStageResult>
     maxCostCents: input.env.LLM_MAX_COST_CENTS_PER_AUDIT,
     prisma: input.prisma,
     log: input.log,
+    deadline: input.deadline,
   });
 
   const llmFindings = await runLlmChecks({
