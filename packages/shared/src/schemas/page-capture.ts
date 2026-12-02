@@ -119,6 +119,20 @@ export const PageCaptureSchema = z.object({
     })
     .optional(),
   /**
+   * Tracking requests the page sent while loading, by pixel key (see pixels.ts): proof a tag
+   * fired, including tags inside Shopify's sandboxed Customer Events.
+   */
+  pixelHits: z
+    .array(
+      z.object({
+        key: z.string().max(40),
+        count: z.number().int().min(0),
+        ids: z.array(z.string().max(64)).max(5),
+      }),
+    )
+    .max(40)
+    .optional(),
+  /**
    * Automated accessibility scan (axe-core, WCAG 2 A/AA rules) of this page, when it ran.
    * Only rule violations are kept; axe cannot detect every accessibility problem.
    */

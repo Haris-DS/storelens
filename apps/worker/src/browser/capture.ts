@@ -6,12 +6,14 @@ import {
   LIMITS,
   PageCaptureSchema,
   VIEWPORTS,
+  classifyPixelRequest,
   isThirdParty,
   type ConsoleError,
   type Device,
   type DomSnapshot,
   type PageCapture,
   type PageType,
+  type PixelHit,
   type ResourceSummary,
   type StoredImage,
 } from '@storelens/shared';
@@ -63,6 +65,8 @@ class PageMonitor {
   private readonly thirdPartyHosts = new Set<string>();
   private thirdPartyScripts = 0;
   private firstPartyScripts = 0;
+  /** Tracking requests by pixel (proof a tag fired, incl. Shopify sandboxed web pixels). */
+  private readonly pixels = new Map<string, { count: number; ids: Set<string> }>();
 
   constructor(
     page: Page,
@@ -74,6 +78,25 @@ class PageMonitor {
     });
     page.on('pageerror', (error) => this.pushError(error.message, undefined));
     page.on('response', (response) => void this.record(response));
+    // Requests (not responses): beacons are often fire-and-forget and may never be answered.
+    page.on('request', (request) => this.recordPixel(request.url()));
+  }
+
+  private recordPixel(url: string) {
+    const hit = classifyPixelRequest(url);
+    if (!hit) return;
+    const entry = this.pixels.get(hit.key) ?? { count: 0, ids: new Set<string>() };
+    entry.count += 1;
+    if (hit.id && entry.ids.size < 5) entry.ids.add(hit.id);
+    this.pixels.set(hit.key, entry);
+  }
+
+  pixelHits(): PixelHit[] {
+    return [...this.pixels.entries()].map(([key, v]) => ({
+      key,
+      count: v.count,
+      ids: [...v.ids],
+    }));
   }
 
   private pushError(message: string, source: string | undefined) {
@@ -379,6 +402,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     screenshots: { fullPage, aboveFold },
     consoleErrors: monitor.consoleErrors,
     resources: monitor.summary(),
+    pixelHits: monitor.pixelHits(),
     ...(scope ? { scope } : {}),
     ...(a11y ? { a11y } : {}),
     capturedAt: new Date().toISOString(),
