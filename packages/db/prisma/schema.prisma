@@ -219,6 +219,7 @@ model User {
 
   payments           Payment[]
   shopifyConnections ShopifyConnection[]
+  storeScans         StoreScan[]
   subscription       Subscription?
   planRequests       PlanRequest[]
   ownedOrganizations Organization[]      @relation("OrganizationOwner")
@@ -825,4 +826,28 @@ model ShopifyConnection {
 
   @@unique([userId, shopDomain])
   @@index([shopDomain])
+}
+
+/// A scan of a store's PUBLIC catalogue (/products.json, /collections.json): competitor and
+/// own-store product intelligence. Compact product rows only (no descriptions or images).
+model StoreScan {
+  id           String   @id @default(cuid())
+  userId       String
+  /// e.g. deathwishcoffee.com
+  domain       String
+  origin       String
+  productCount Int
+  /// More products existed than were read (5,000 limit or time budget).
+  truncated    Boolean  @default(false)
+  /// CatalogSummary (packages/shared/src/catalog.ts).
+  summary      Json
+  /// CatalogProduct[].
+  products     Json
+  /// CatalogCollection[].
+  collections  Json
+  scannedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, domain, scannedAt])
 }

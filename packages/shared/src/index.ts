@@ -11,3 +11,4 @@ export * from './rate-limit';
 export * from './billing';
 export * from './pixels';
 export * from './store-insights';
+export * from './catalog';
