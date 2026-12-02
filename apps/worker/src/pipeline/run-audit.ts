@@ -200,7 +200,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         await probeContext.close().catch(() => undefined);
         probeContext = undefined;
         const found =
-          [pages.collection && 'collection', pages.product && 'product', pages.cart && 'cart']
+          [
+            pages.landing && 'your page',
+            pages.collection && 'collection',
+            pages.product && 'product',
+            pages.cart && 'cart',
+          ]
             .filter(Boolean)
             .join(', ') || 'homepage only';
         // Tell the merchant whether the page they pasted was used (or why not).

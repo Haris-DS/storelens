@@ -111,6 +111,11 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
   for (const device of ['mobile', 'desktop'] as const) {
     const context = await input.browser.newContext(device);
     try {
+      // The page the merchant pasted comes first so it is never lost to the crawl budget.
+      if (input.pages.landing) {
+        const landing = await visit(context, input.pages.landing, 'landing', device);
+        await landing?.close().catch(() => undefined);
+      }
       const home = await visit(context, input.pages.home, 'home', device);
       await home?.close().catch(() => undefined);
 

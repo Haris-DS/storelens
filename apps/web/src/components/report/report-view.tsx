@@ -16,6 +16,7 @@ import {
 } from './dashboard-sections';
 import { DemographicsSection, MarketsSection } from './audience-markets';
 import { EmailGate } from './email-gate';
+import { EntryPageSection } from './entry-page-section';
 import { IssuesExplorer } from './issues-explorer';
 import { PlanLocked } from './plan-locked';
 import { UpgradeWall } from './upgrade-wall';
@@ -83,11 +84,13 @@ export function ReportView({
   const sections: SidebarSection[] = restricted
     ? [
         { id: 'overview', label: 'Overview' },
+        ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
         { id: 'issues', label: 'Top issues', badge: summary.critical || undefined },
         { id: data.limited ? 'upgrade' : 'unlock', label: 'Full report' },
       ]
     : [
         { id: 'overview', label: 'Overview' },
+        ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
         { id: 'issues', label: 'Issues', badge: summary.critical || undefined },
         { id: 'cro', label: 'CRO' },
         { id: 'analytics', label: 'Analytics' },
@@ -164,6 +167,15 @@ export function ReportView({
           }
           toolbar={!print && !demo ? <ReportToolbar data={data} /> : undefined}
         />
+
+        {data.entryPage ? (
+          <EntryPageSection
+            page={data.entryPage}
+            canTrack={canTrack}
+            print={print}
+            fixesHidden={data.fixesHidden}
+          />
+        ) : null}
 
         {aiTarget && !print && !demo ? <ReportAi target={aiTarget} /> : null}
 

@@ -1,5 +1,10 @@
 import type { CheckDefinition } from './define-check';
 import { withUplift } from './lib/uplift';
+import landingCtaAboveFold from './checks/landing/landing.cta_above_fold';
+import landingProductLinks from './checks/landing/landing.product_links';
+import landingReadability from './checks/landing/landing.readability';
+import landingSocialProof from './checks/landing/landing.social_proof';
+import landingSeoBasics from './checks/landing/landing.seo_basics';
 import aovFreeShippingThreshold from './checks/aov/aov.free_shipping_threshold';
 import aovGiftOptions from './checks/aov/aov.gift_options';
 import aovPostPurchaseUpsell from './checks/aov/aov.post_purchase_upsell';
@@ -55,6 +60,12 @@ import pdpVariantUx from './checks/pdp/pdp.variant_ux';
  * src/checks is registered). Order determines report order within a category.
  */
 const REGISTERED: readonly CheckDefinition[] = [
+  // The merchant’s own page first (only runs when they pasted one).
+  landingCtaAboveFold,
+  landingProductLinks,
+  landingReadability,
+  landingSocialProof,
+  landingSeoBasics,
   // Global / Speed / Trust
   globalLcpMobile,
   globalInpMobile,

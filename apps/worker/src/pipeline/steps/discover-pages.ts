@@ -11,6 +11,8 @@ export interface DiscoveredPages {
   /** Shopify product handle for `/products/<handle>.js`. */
   productHandle: string | null;
   cart: string | null;
+  /** A non-product/collection page the merchant pasted; captured first and audited on its own. */
+  landing?: string | null;
   notes: string[];
 }
 
@@ -73,7 +75,8 @@ export function extractLinks(html: string, origin: string): string[] {
   return out;
 }
 
-const COLLECTION_PATH_RE = /^\/collections\/(?!all\/?$)[^/?#]+\/?$/;
+// `frontpage` is Shopify's hidden homepage collection, not a real category page.
+const COLLECTION_PATH_RE = /^\/collections\/(?!(?:all|frontpage)\/?$)[^/?#]+\/?$/;
 const PRODUCT_PATH_RE = /^\/(?:collections\/[^/?#]+\/)?products\/([^/?#]+)\/?$/;
 const GENERIC_COLLECTION_RE = /\/(collections?|category|categories|shop|catalog|c)\/[^/?#]+\/?$/i;
 /**
@@ -132,6 +135,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   // (the homepage may have redirected, e.g. shop.com → www.shop.com).
   let entryProduct: string | null = null;
   let entryCollection: string | null = null;
+  let landing: string | null = null;
   if (input.entryUrl) {
     const entryPath = urlPath(input.entryUrl).replace(/\/+$/, '');
     const entry = `${origin}${entryPath}`;
@@ -149,9 +153,10 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
       entryCollection = entry;
     } else if (!shopify && GENERIC_PRODUCT_RE.test(entryPath)) {
       entryProduct = entry;
-    } else {
+    } else if (entryPath && entryPath !== '/') {
+      landing = entry;
       notes.push(
-        'The page you entered is not a product or collection page, so we audited the store’s main pages (homepage, a collection, a product and the cart).',
+        'Audited the page you entered first, then the store’s main pages (homepage, a collection, a product and the cart).',
       );
     }
   }
@@ -178,7 +183,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
     }
     const cart = links.find((l) => /\/(cart|basket|bag)\/?$/i.test(pathOf(l))) ?? null;
     if (!product) notes.push('No product page link found on the homepage (limited audit).');
-    return { home: origin + '/', collection, product, productHandle: null, cart, notes };
+    return { home: origin + '/', collection, product, productHandle: null, cart, landing, notes };
   }
 
   // --- Collection --------------------------------------------------------------------
@@ -284,7 +289,15 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   // Canonicalize nested collection product URLs to /products/<handle>.
   if (productHandle) product = `${origin}/products/${productHandle}`;
 
-  return { home: `${origin}/`, collection, product, productHandle, cart: `${origin}/cart`, notes };
+  return {
+    home: `${origin}/`,
+    collection,
+    product,
+    productHandle,
+    cart: `${origin}/cart`,
+    landing,
+    notes,
+  };
 }
 
 function safeJson(text: string): unknown {

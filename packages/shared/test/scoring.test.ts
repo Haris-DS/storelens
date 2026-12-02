@@ -9,6 +9,7 @@ import {
   scoreBand,
   selectAovOpportunities,
   selectQuickWins,
+  computePageScore,
   findingBasis,
   type PrioritizableFinding,
 } from '../src/index';
@@ -168,5 +169,22 @@ describe('coverage gating and inferred findings', () => {
   it('labels findings as observed or inferred', () => {
     expect(findingBasis(0.9)).toBe('observed');
     expect(findingBasis(0.55)).toBe('inferred');
+  });
+});
+
+describe('computePageScore', () => {
+  it('scores the pasted page from its own findings', () => {
+    expect(
+      computePageScore([f({ status: 'pass', impact: 4 }), f({ status: 'fail', impact: 4 })]),
+    ).toBe(50);
+  });
+  it('returns null when too little of the page could be verified', () => {
+    expect(
+      computePageScore([
+        f({ status: 'pass' }),
+        f({ status: 'not_detectable' }),
+        f({ status: 'not_detectable' }),
+      ]),
+    ).toBeNull();
   });
 });

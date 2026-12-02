@@ -13,7 +13,15 @@ export const AUDIT_STATUSES = [
 ] as const;
 export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 
-export const PAGE_TYPES = ['home', 'collection', 'product', 'cart', 'cart_drawer'] as const;
+/** `landing`: any other store page the merchant pasted (blog post, /pages/…), audited first. */
+export const PAGE_TYPES = [
+  'home',
+  'collection',
+  'product',
+  'cart',
+  'cart_drawer',
+  'landing',
+] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 export const DEVICES = ['mobile', 'desktop'] as const;

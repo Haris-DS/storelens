@@ -56,8 +56,11 @@ export function runDeterministicChecks(
   const findings: EvaluatedFinding[] = [];
   const deferred: CheckDefinition[] = [];
 
+  const hasLanding = ctx.pages.some((p) => p.pageType === 'landing');
   for (const check of checks) {
     if (!checkApplies(check.meta, ctx.platform.platform)) continue;
+    // Page checks for a pasted landing page only exist when the merchant pasted one.
+    if (check.meta.pageType === 'landing' && !hasLanding) continue;
 
     if (!check.evaluate) {
       deferred.push(check);

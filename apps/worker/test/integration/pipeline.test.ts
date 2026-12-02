@@ -124,9 +124,12 @@ describe('runAudit (end-to-end against the fixture store)', () => {
     expect(persisted).not.toBeNull();
     if (!persisted) return;
 
-    // Every registered check produced exactly one finding.
+    // Every registered store check produced exactly one finding (landing-page checks only run
+    // when the merchant pasted a page, which this homepage audit did not).
     expect(persisted.findings.map((f) => f.check.id).sort()).toEqual(
-      ALL_CHECKS.map((c) => c.id).sort(),
+      ALL_CHECKS.filter((c) => c.meta.pageType !== 'landing')
+        .map((c) => c.id)
+        .sort(),
     );
     // No finding without evidence unless not_detectable (PRD acceptance criterion).
     for (const f of persisted.findings) {

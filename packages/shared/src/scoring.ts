@@ -125,6 +125,30 @@ export function computeCategoryScores(findings: readonly ScorableFinding[]): Cat
 }
 
 /**
+ * One score for a single page (the page the merchant pasted): the same weighting as category
+ * scores (impact, inferred findings at half weight, warnings at half credit) and the same
+ * coverage rule, across all of the page's findings. Null when too little could be verified.
+ */
+export function computePageScore(findings: readonly ScorableFinding[]): number | null {
+  let earned = 0;
+  let possible = 0;
+  let detectable = 0;
+  for (const f of findings) {
+    if (f.status === 'not_detectable') continue;
+    detectable += 1;
+    const weight =
+      f.impact * (findingBasis(f.confidence ?? 1) === 'observed' ? 1 : INFERRED_WEIGHT);
+    possible += weight;
+    if (f.status === 'pass') earned += weight;
+    else if (f.status === 'warning') earned += weight * WARNING_PASS_CREDIT;
+  }
+  const covered =
+    detectable >= Math.min(2, findings.length) &&
+    detectable / Math.max(findings.length, 1) >= MIN_CATEGORY_COVERAGE;
+  return possible > 0 && covered ? round((earned / possible) * 100, 0) : null;
+}
+
+/**
  * Weighted average of category scores. Categories with `score: null` are excluded and the
  * remaining weights are renormalized. Returns null when no category is scorable.
  */
