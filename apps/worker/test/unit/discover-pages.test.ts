@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { PlatformInfo } from '@storelens/shared';
 import type { SafeFetchResult, SafeHttpClient } from '../../src/net/http';
 import { type AuditError } from '../../src/pipeline/errors';
-import { discoverPages, extractLinks } from '../../src/pipeline/steps/discover-pages';
+import {
+  discoverPages,
+  extractLinks,
+  isMerchProductUrl,
+  pickProductLink,
+} from '../../src/pipeline/steps/discover-pages';
 import type { RobotsPolicy } from '../../src/services/robots';
 
 const ORIGIN = 'https://store.example';
@@ -194,5 +199,69 @@ describe('discoverPages (non-Shopify)', () => {
       productHandle: null,
     });
     expect(http.calls).toEqual([]);
+  });
+});
+
+describe('pickProductLink', () => {
+  const o = 'https://shop.example';
+  it('skips gift cards and other non-merchandise in header menus', () => {
+    expect(
+      pickProductLink([
+        `${o}/products/gift-card`,
+        `${o}/products/shipping-protection`,
+        `${o}/products/dark-roast`,
+      ]),
+    ).toBe(`${o}/products/dark-roast`);
+  });
+  it('prefers products linked more than once (grid image + title)', () => {
+    expect(
+      pickProductLink([
+        `${o}/products/menu-feature`,
+        `${o}/products/bestseller`,
+        `${o}/collections/all/products/bestseller`,
+      ]),
+    ).toBe(`${o}/products/bestseller`);
+  });
+  it('returns undefined when only non-merchandise is linked', () => {
+    expect(pickProductLink([`${o}/products/e-gift-card`])).toBeUndefined();
+    expect(isMerchProductUrl(`${o}/products/linen-shirt`)).toBe(true);
+  });
+});
+
+describe('discoverPages with a pasted page link', () => {
+  const base = {
+    origin: ORIGIN,
+    homepageHtml: '<a href="/collections/hoodies">x</a><a href="/products/auto-pick">y</a>',
+    platform: shopify,
+    robots: allowAll,
+    throttle: noThrottle,
+  };
+  it('audits the product the merchant pasted, even via a collection path', async () => {
+    const http = fakeHttp({});
+    const pages = await discoverPages({
+      ...base,
+      http,
+      entryUrl: 'https://store.example/collections/sale/products/linen-shirt/',
+    });
+    expect(pages.product).toBe(`${ORIGIN}/products/linen-shirt`);
+    expect(pages.productHandle).toBe('linen-shirt');
+    expect(http.calls.some((c) => c.includes('sort_by'))).toBe(false);
+  });
+  it('audits the collection the merchant pasted', async () => {
+    const pages = await discoverPages({
+      ...base,
+      http: fakeHttp({}),
+      entryUrl: 'https://store.example/collections/summer',
+    });
+    expect(pages.collection).toBe(`${ORIGIN}/collections/summer`);
+  });
+  it('falls back to normal discovery for other pages and says so', async () => {
+    const pages = await discoverPages({
+      ...base,
+      http: fakeHttp({}),
+      entryUrl: 'https://store.example/pages/about-us',
+    });
+    expect(pages.collection).toBe(`${ORIGIN}/collections/hoodies`);
+    expect(pages.notes.join(' ')).toMatch(/not a product or collection page/);
   });
 });

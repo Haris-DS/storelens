@@ -206,6 +206,8 @@ export const ANON_RETENTION_DAYS = 30;
 
 /** Minimum tap target size for primary actions on mobile (CSS px). */
 export const MIN_TAP_TARGET_PX = 44;
+/** WCAG 2.2 AA (2.5.8 Target Size, Minimum): below this a control is genuinely hard to tap. */
+export const MIN_TAP_TARGET_AA_PX = 24;
 
 /** Core Web Vitals "good" thresholds. */
 export const CWV_THRESHOLDS = {

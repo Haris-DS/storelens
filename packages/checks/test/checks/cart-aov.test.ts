@@ -42,9 +42,9 @@ describe('cart.type', () => {
     const res = evaluate(cartType, buildContext([pdp, drawer]));
     expect(res.status).toBe('fail');
   });
-  it('fails with only a cart page', async () => {
+  it('is not verifiable with only a cart page (add to cart was never clicked)', async () => {
     const cart = await captureFixture(cartPage(), { pageType: 'cart', device: 'mobile' });
-    expect(evaluate(cartType, buildContext([cart])).status).toBe('fail');
+    expect(evaluate(cartType, buildContext([cart])).status).toBe('not_detectable');
   });
 });
 

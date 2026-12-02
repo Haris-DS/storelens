@@ -5,6 +5,7 @@ import { ArrowRight, Globe, Loader2, MapPin } from 'lucide-react';
 import { MARKET_REGIONS } from '@storelens/analytics/markets';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
+import { InvalidStoreUrlError, normalizeStoreUrl } from '@storelens/shared';
 import { cn } from '@storelens/ui';
 
 interface Props {
@@ -16,15 +17,21 @@ interface Props {
   className?: string;
 }
 
-const URLISH = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i;
-
-/** Client-side check only (the server normalizes and validates authoritatively). */
+/**
+ * Client-side check using the same normalizer as the server, so any link the server accepts
+ * (homepage, product, collection or other page, with tracking parameters) is accepted here too.
+ */
 export function validateStoreInput(raw: string): string | null {
   const v = raw.trim();
   if (!v) return 'Enter a website address, like yourstore.com';
   if (/\s/.test(v)) return 'Website addresses cannot contain spaces.';
-  if (!URLISH.test(v)) return 'That does not look like a website address. Try yourstore.com';
-  return null;
+  try {
+    normalizeStoreUrl(v);
+    return null;
+  } catch (error) {
+    if (error instanceof InvalidStoreUrlError) return error.message;
+    return 'That does not look like a website address. Try yourstore.com';
+  }
 }
 
 /**
@@ -106,7 +113,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
         <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3">
           <Globe className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           <label htmlFor="store-url" className="sr-only">
-            Your store URL
+            Store or page URL
           </label>
           <input
             id="store-url"

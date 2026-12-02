@@ -53,13 +53,34 @@ export function queues(): QueueBundle {
  * may freeze the process as soon as the response is sent.
  */
 export async function wakeWorker(): Promise<void> {
-  const url = env().WORKER_WAKE_URL;
-  if (!url) return;
-  try {
-    await fetch(url, { method: 'GET', signal: AbortSignal.timeout(2_500), cache: 'no-store' });
-  } catch {
-    // Expected while the worker is booting; the queued job waits for it.
+  const { WORKER_WAKE_URL: url, WORKER_DISPATCH_REPO: repo, WORKER_DISPATCH_TOKEN: token } = env();
+  const calls: Array<Promise<unknown>> = [];
+  if (url) {
+    calls.push(
+      fetch(url, { method: 'GET', signal: AbortSignal.timeout(2_500), cache: 'no-store' }),
+    );
   }
+  if (repo && token) {
+    // On-demand worker (ADR-014). GitHub keeps at most one queued run per concurrency group, so
+    // repeated dispatches while a run is active are harmless: that run drains the whole queue.
+    calls.push(
+      fetch(`https://api.github.com/repos/${repo}/actions/workflows/worker.yml/dispatches`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: `Bearer ${token}`,
+          'x-github-api-version': '2022-11-28',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+        signal: AbortSignal.timeout(2_500),
+        cache: 'no-store',
+      }).then((res) => {
+        if (!res.ok) console.error(`[queue] worker dispatch failed: HTTP ${res.status}`);
+      }),
+    );
+  }
+  // Failures are expected while a worker boots and never fail the caller: the job is durable.
+  await Promise.allSettled(calls);
 }
 
 export async function enqueueAudit(auditId: string): Promise<string | undefined> {

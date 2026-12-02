@@ -72,11 +72,11 @@ export const GIFT_RE =
 
 export const POLICY_PATHS = {
   shipping:
-    /\/policies\/shipping-policy|\/pages\/[^/?#]*(shipping|delivery|versand|livraison|envio)/i,
+    /\/policies\/shipping-policy|\/(pages|help|faqs?|support)\/[^?#]*(shipping|delivery|versand|livraison|envio)/i,
   returns:
-    /\/policies\/refund-policy|\/pages\/[^/?#]*(return|refund|exchange|rückgabe|retour|devolucion)/i,
+    /\/policies\/refund-policy|\/(pages|help|faqs?|support)\/[^?#]*(return|refund|exchange|rückgabe|retour|devolucion)|\/\/(returns|exchanges?)\./i,
   privacy:
-    /\/policies\/privacy-policy|\/pages\/[^/?#]*(privacy|datenschutz|confidentialite|privacidad)/i,
+    /\/policies\/privacy-policy|\/(pages|help|faqs?|support)\/[^?#]*(privacy|datenschutz|confidentialite|privacidad)/i,
   terms: /\/policies\/terms-of-service|\/pages\/[^/?#]*(terms|agb|conditions)/i,
   contact: /\/pages\/[^/?#]*(contact|kontakt|contacto)|\/contact|^mailto:/i,
 } as const;

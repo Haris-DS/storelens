@@ -305,6 +305,9 @@ model Audit {
   parentAuditId String?
   /// Market the merchant sells to (MARKET_PLAYBOOKS code, e.g. GB, AE); drives market advice.
   targetMarket  String?
+  /// The exact store page the merchant pasted (origin + path), null for the homepage. Product and
+  /// collection links are audited as that page instead of an auto-picked one.
+  entryUrl      String?
   /// AI CRO analyst brief, cached per variant: { full?: AiBrief, limited?: AiBrief }.
   aiBrief       Json?
   status        AuditStatus @default(queued)

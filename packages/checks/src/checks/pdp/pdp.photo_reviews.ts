@@ -20,8 +20,6 @@ const UGC_CONTAINERS = [
 /** Containers are often not snapshotted themselves (no text), so match the media inside them. */
 const UGC_SELECTOR = UGC_CONTAINERS.flatMap((c) => [`${c} img`, `${c} video`]).join(', ');
 
-const PHOTO_REVIEW_APP_RE = /loox|junip/i;
-
 export default defineCheck({
   id: 'pdp.photo_reviews',
   category: 'trust',
@@ -73,24 +71,18 @@ export default defineCheck({
     }
 
     const reviewApps = ctx.appsIn('reviews');
-    const photoApp = reviewApps.find((a) => PHOTO_REVIEW_APP_RE.test(a.name));
-    if (photoApp) {
-      // Photo-first apps load their galleries lazily; absence in the snapshot is a weak signal.
-      return result.warning(
-        [
-          page.evidenceMissing(
-            `${photoApp.name} (a photo-review app) is installed, but no customer photos were visible when the page was captured.`,
-          ),
-        ],
-        { summary: 'Photo-review app installed; no photos visible.', confidence: 0.5 },
+    if (reviewApps.length > 0) {
+      // Review widgets (Okendo, Yotpo, Judge.me, Loox…) render photos lazily, after scrolling or
+      // a tab click, so not seeing them in the snapshot is not evidence they are missing.
+      const names = reviewApps.map((a) => a.name).join(', ');
+      return result.notDetectable(
+        `A reviews app (${names}) is installed, but its photo gallery had not loaded when the page was captured, so customer photos could not be verified.`,
       );
     }
     return result.fail(
       [
         page.evidenceMissing(
-          reviewApps.length > 0
-            ? `Reviews are collected (${reviewApps.map((a) => a.name).join(', ')}), but no customer photos or videos were visible on the product page.`
-            : 'No customer photos, videos or UGC gallery were found on the product page.',
+          'No reviews app, customer photos, videos or UGC gallery were found on the product page.',
         ),
       ],
       { summary: 'No customer photos on the product page.', confidence: 0.65 },

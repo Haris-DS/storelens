@@ -194,16 +194,20 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           robots,
           http: storeHttp,
           throttle: () => throttle.wait(),
+          entryUrl: audit.entryUrl ?? null,
         });
         await storeHttp.close();
         await probeContext.close().catch(() => undefined);
         probeContext = undefined;
-        await tracker.done(
-          'discover_pages',
+        const found =
           [pages.collection && 'collection', pages.product && 'product', pages.cart && 'cart']
             .filter(Boolean)
-            .join(', ') || 'homepage only',
-        );
+            .join(', ') || 'homepage only';
+        // Tell the merchant whether the page they pasted was used (or why not).
+        const entryNote = audit.entryUrl
+          ? pages.notes.find((n) => /you entered/i.test(n))
+          : undefined;
+        await tracker.done('discover_pages', entryNote ? `${entryNote} (${found})` : found);
 
         // 5. Performance (starts now, awaited after capture) ---------------------------
         await tracker.start('performance');

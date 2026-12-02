@@ -22,6 +22,8 @@ export interface DiscoverInput {
   http: HttpFetcher;
   /** Called before each extra HTTP request (1 req/s throttle). */
   throttle(): Promise<void>;
+  /** The page the merchant pasted, if not the homepage; product/collection links are honoured. */
+  entryUrl?: string | null;
 }
 
 const ProductsJsonSchema = z.object({
@@ -74,6 +76,46 @@ export function extractLinks(html: string, origin: string): string[] {
 const COLLECTION_PATH_RE = /^\/collections\/(?!all\/?$)[^/?#]+\/?$/;
 const PRODUCT_PATH_RE = /^\/(?:collections\/[^/?#]+\/)?products\/([^/?#]+)\/?$/;
 const GENERIC_COLLECTION_RE = /\/(collections?|category|categories|shop|catalog|c)\/[^/?#]+\/?$/i;
+/**
+ * Handles that are not representative merchandise: auditing a gift card or a shipping-protection
+ * add-on produces meaningless product-page findings (no reviews, variants or delivery info).
+ */
+function urlPath(u: string): string {
+  try {
+    return new URL(u).pathname;
+  } catch {
+    return u;
+  }
+}
+
+const NON_MERCH_HANDLE_RE =
+  /gift-?card|e-?gift|giftcard|donat|shipping-?protection|package-?protection|route-?protection|insurance|warranty|members?(hip|-only)|sample|free-?gift|tip\b|custom-?order|deposit/i;
+
+export function isMerchProductUrl(url: string): boolean {
+  const handle = PRODUCT_PATH_RE.exec(urlPath(url))?.[1];
+  return handle !== undefined && !NON_MERCH_HANDLE_RE.test(handle);
+}
+
+/**
+ * Pick the most representative product link from a page: merchandise only, preferring links
+ * that appear more than once (product grids link both the image and the title; header menus
+ * usually link a product once), otherwise the first merchandise link.
+ */
+export function pickProductLink(
+  links: readonly string[],
+  allowed: (url: string) => boolean = () => true,
+): string | undefined {
+  const merch = links.filter((l) => isMerchProductUrl(l) && allowed(l));
+  const counts = new Map<string, number>();
+  for (const l of merch) {
+    const key = PRODUCT_PATH_RE.exec(urlPath(l))?.[1] ?? l;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (
+    merch.find((l) => (counts.get(PRODUCT_PATH_RE.exec(urlPath(l))?.[1] ?? l) ?? 0) > 1) ?? merch[0]
+  );
+}
+
 const GENERIC_PRODUCT_RE = /\/(products?|item|p|dp)\/[^/?#]+\/?$/i;
 
 /**
@@ -86,11 +128,54 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   const links = extractLinks(homepageHtml, origin);
   const pathOf = (u: string) => new URL(u).pathname;
 
+  // The merchant's own link wins over auto-discovery. The path is re-applied to the final origin
+  // (the homepage may have redirected, e.g. shop.com → www.shop.com).
+  let entryProduct: string | null = null;
+  let entryCollection: string | null = null;
+  if (input.entryUrl) {
+    const entryPath = urlPath(input.entryUrl).replace(/\/+$/, '');
+    const entry = `${origin}${entryPath}`;
+    const shopify = platform.platform === 'shopify';
+    const handle = shopify ? PRODUCT_PATH_RE.exec(entryPath)?.[1] : undefined;
+    if (!robots.canFetch(entry)) {
+      notes.push('The page you entered is blocked by robots.txt, so we audited other pages.');
+    } else if (handle) {
+      entryProduct = `${origin}/products/${handle}`;
+    } else if (
+      shopify
+        ? COLLECTION_PATH_RE.test(entryPath) || entryPath === '/collections/all'
+        : GENERIC_COLLECTION_RE.test(entryPath)
+    ) {
+      entryCollection = entry;
+    } else if (!shopify && GENERIC_PRODUCT_RE.test(entryPath)) {
+      entryProduct = entry;
+    } else {
+      notes.push(
+        'The page you entered is not a product or collection page, so we audited the store’s main pages (homepage, a collection, a product and the cart).',
+      );
+    }
+  }
+
   if (platform.platform !== 'shopify') {
     const collection =
-      links.find((l) => GENERIC_COLLECTION_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
-    const product =
-      links.find((l) => GENERIC_PRODUCT_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
+      entryCollection ??
+      links.find((l) => GENERIC_COLLECTION_RE.test(pathOf(l)) && robots.canFetch(l)) ??
+      null;
+    const isGenericProduct = (l: string) =>
+      GENERIC_PRODUCT_RE.test(pathOf(l)) &&
+      !NON_MERCH_HANDLE_RE.test(pathOf(l)) &&
+      robots.canFetch(l);
+    let product: string | null = entryProduct ?? links.find(isGenericProduct) ?? null;
+    // JavaScript-rendered storefronts often link only a few nav items in their HTML; their
+    // collection pages usually server-render the product grid.
+    if (!product && collection) {
+      await input.throttle();
+      const res = await http.fetch(collection, { timeoutMs: 15_000 }).catch(() => null);
+      if (res && res.status === 200) {
+        product = extractLinks(res.body, origin).find(isGenericProduct) ?? null;
+        if (product) notes.push('Product chosen from the collection page.');
+      }
+    }
     const cart = links.find((l) => /\/(cart|basket|bag)\/?$/i.test(pathOf(l))) ?? null;
     if (!product) notes.push('No product page link found on the homepage (limited audit).');
     return { home: origin + '/', collection, product, productHandle: null, cart, notes };
@@ -98,7 +183,9 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
 
   // --- Collection --------------------------------------------------------------------
   let collection: string | null =
-    links.find((l) => COLLECTION_PATH_RE.test(pathOf(l)) && robots.canFetch(l)) ?? null;
+    entryCollection ??
+    links.find((l) => COLLECTION_PATH_RE.test(pathOf(l)) && robots.canFetch(l)) ??
+    null;
   if (!collection) {
     const url = `${origin}/collections.json?limit=10`;
     if (robots.canFetch(url)) {
@@ -121,15 +208,19 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   }
 
   // --- Product (bestseller-looking) ---------------------------------------------------
-  let product: string | null = null;
-  let productHandle: string | null = null;
+  let product: string | null = entryProduct;
+  let productHandle: string | null = entryProduct
+    ? (PRODUCT_PATH_RE.exec(pathOf(entryProduct))?.[1] ?? null)
+    : null;
+  if (entryProduct) notes.push('Audited the product page you entered.');
+  if (entryCollection) notes.push('Audited the collection page you entered.');
 
   const bestSelling = `${origin}/collections/all?sort_by=best-selling`;
-  if (robots.canFetch(bestSelling)) {
+  if (!product && robots.canFetch(bestSelling)) {
     await input.throttle();
     const res = await http.fetch(bestSelling, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = extractLinks(res.body, origin).find((l) => PRODUCT_PATH_RE.test(pathOf(l)));
+      const first = pickProductLink(extractLinks(res.body, origin));
       if (first) {
         product = first;
         productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
@@ -148,7 +239,9 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
       if (parsed?.success) {
         const candidates = parsed.data.products.filter(
           (p) =>
-            (p.variants ?? []).some((v) => v.available !== false) && (p.images ?? []).length > 0,
+            !NON_MERCH_HANDLE_RE.test(p.handle) &&
+            (p.variants ?? []).some((v) => v.available !== false) &&
+            (p.images ?? []).length > 0,
         );
         const pick = candidates[0] ?? parsed.data.products[0];
         if (pick) {
@@ -161,7 +254,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   }
 
   if (!product) {
-    const first = links.find((l) => PRODUCT_PATH_RE.test(pathOf(l)) && robots.canFetch(l));
+    const first = pickProductLink(links, (l) => robots.canFetch(l));
     if (first) {
       product = first;
       productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
@@ -173,7 +266,7 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
     await input.throttle();
     const res = await http.fetch(collection, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = extractLinks(res.body, origin).find((l) => PRODUCT_PATH_RE.test(pathOf(l)));
+      const first = pickProductLink(extractLinks(res.body, origin));
       if (first) {
         product = first;
         productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;

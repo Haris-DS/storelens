@@ -7,7 +7,26 @@ export const logger: Logger = pino({
   level,
   base: { service: 'storelens-worker' },
   redact: {
-    paths: ['*.authorization', '*.apiKey', '*.password', 'req.headers.authorization'],
+    paths: [
+      '*.authorization',
+      '*.apiKey',
+      '*.password',
+      'req.headers.authorization',
+      // Public log sinks (GitHub Actions logs on a public repository): hide which stores are
+      // audited, report/PDF links and email addresses.
+      ...(process.env.LOG_REDACT === 'true'
+        ? [
+            'url',
+            'storeUrl',
+            'email',
+            'notifyEmail',
+            '*.url',
+            '*.storeUrl',
+            '*.email',
+            '*.notifyEmail',
+          ]
+        : []),
+    ],
     censor: '[redacted]',
   },
   ...(pretty

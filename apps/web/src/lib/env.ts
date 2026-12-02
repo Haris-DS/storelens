@@ -11,6 +11,16 @@ const ServerEnvSchema = z.object({
    * web app pings it whenever it enqueues a job (ADR-013). Unset = no-op.
    */
   WORKER_WAKE_URL: z.url().optional(),
+  /**
+   * Optional: run the worker on demand as a GitHub Actions job (ADR-014). When both are set, the
+   * web app dispatches `.github/workflows/worker.yml` whenever it enqueues a job. The token must
+   * be a fine-grained PAT limited to this repository with "Actions: read and write" only.
+   */
+  WORKER_DISPATCH_REPO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
+    .optional(),
+  WORKER_DISPATCH_TOKEN: z.string().min(20).optional(),
   AUTH_SECRET: z
     .string()
     .min(16, 'AUTH_SECRET must be at least 16 characters (openssl rand -base64 32)'),
