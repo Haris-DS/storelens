@@ -9,3 +9,4 @@ export * from './shopify-control';
 export * from './revenue';
 export * from './rate-limit';
 export * from './billing';
+export * from './store-insights';

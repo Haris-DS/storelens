@@ -8,6 +8,7 @@ import { cn } from '@storelens/ui';
 import { AppShell } from '@/components/app-shell';
 import { ConnectionActions } from '@/components/shopify/connection-actions';
 import { PixelsForm } from '@/components/shopify/pixels-form';
+import { StoreInsightsPanel } from '@/components/shopify/store-insights';
 import { StorePerformance } from '@/components/shopify/store-performance';
 import { db } from '@/lib/db';
 import { pixelsOf, settingsOf, snapshotOf } from '@/lib/shopify';
@@ -100,6 +101,18 @@ export default async function StoreControlPage({
             )}
           </div>
         </section>
+
+        {snap?.insights ? (
+          <section className="glass rounded-2xl p-5 sm:p-6">
+            <h2 className="text-lg font-semibold tracking-tight">Store data analysis</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              From your real orders in the last 30 days — totals only, no customer details.
+            </p>
+            <div className="mt-4">
+              <StoreInsightsPanel insights={snap.insights} />
+            </div>
+          </section>
+        ) : null}
 
         <section className="glass rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">

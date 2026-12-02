@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { isStaff } from '@storelens/shared';
 import { AppShell } from '@/components/app-shell';
+import { ConnectAppForm } from '@/components/shopify/connect-app-form';
 import { ConnectShopifyForm } from '@/components/shopify/connect-form';
 import { ConnectionActions } from '@/components/shopify/connection-actions';
 import { StorePerformance } from '@/components/shopify/store-performance';
@@ -124,19 +125,24 @@ export default async function ShopifyPage({
           <h2 className="text-lg font-semibold tracking-tight">
             {connections.length ? 'Connect another store' : 'Connect your Shopify store'}
           </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Connect with your own Shopify app’s credentials to see real sales, countries, channels,
+            timing and returning customers next to your audits.
+          </p>
+          <div className="mt-4">
+            <ConnectAppForm />
+          </div>
           {enabled ? (
-            <div className="mt-4">
+            <div className="mt-6 border-t border-border pt-5">
+              <p className="mb-3 text-sm font-medium">Or install the StoreLens app (one click)</p>
               <ConnectShopifyForm />
             </div>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Shopify connections are being set up and will be available soon.
-            </p>
-          )}
+          ) : null}
           <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
             <li className="flex gap-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-              Read-only access to orders, products and themes. StoreLens can’t change your store.
+              Read-only access to orders and products. Credentials are encrypted; we never show them
+              again.
             </li>
             <li className="flex gap-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
