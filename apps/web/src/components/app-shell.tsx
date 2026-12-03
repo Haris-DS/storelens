@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import {
+  Binoculars,
   CreditCard,
   LayoutDashboard,
   ScanSearch,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@storelens/ui';
 
-export type ShellSection = 'dashboard' | 'stores' | 'billing' | 'profile' | 'security';
+export type ShellSection = 'dashboard' | 'stores' | 'scans' | 'billing' | 'profile' | 'security';
 
 const NAV: Array<{
   key: ShellSection | 'audit' | 'pricing';
@@ -23,6 +24,7 @@ const NAV: Array<{
   { key: 'dashboard', href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'audit', href: '/dashboard#new-audit', label: 'Run an audit', icon: ScanSearch },
   { key: 'stores', href: '/account/shopify', label: 'Store performance', icon: Store },
+  { key: 'scans', href: '/account/scans', label: 'Store scans', icon: Binoculars },
   { key: 'billing', href: '/account/billing', label: 'Plan & billing', icon: CreditCard },
   { key: 'profile', href: '/account', label: 'Profile', icon: UserRound },
   { key: 'security', href: '/account/password', label: 'Security', icon: ShieldCheck },
