@@ -24,8 +24,12 @@ enum UserRole {
 
 /// Account state managed by admins. Suspended accounts cannot run audits or use the app.
 enum UserStatus {
+  /// Signed up; waiting for an admin to approve (sign-up approval setting).
+  pending
   active
   suspended
+  /// An admin declined the sign-up.
+  rejected
 }
 
 /// Subscription lifecycle. `trialing`/`active` grant the plan's entitlements; payment-related

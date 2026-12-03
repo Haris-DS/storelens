@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { isStaff } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { apiError, handle } from '@/lib/request';
+import { apiError, handle, inactiveAccountError } from '@/lib/request';
 import { syncConnection } from '@/lib/shopify';
 
 export const runtime = 'nodejs';
@@ -13,8 +13,7 @@ export function POST(_req: Request, ctx: { params: Promise<{ id: string }> }): P
   return handle(async () => {
     const user = await currentUser();
     if (!user) return apiError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
-    if (user.status === 'suspended')
-      return apiError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended.');
+    if (user.status !== 'active') return inactiveAccountError(user.status);
     const { id } = await ctx.params;
     const c = await db().shopifyConnection.findUnique({ where: { id }, select: { userId: true } });
     if (!c || (c.userId !== user.id && !isStaff(user.role)))

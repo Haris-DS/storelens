@@ -1,24 +1,32 @@
 import 'server-only';
-import { monthStart, monthlyRevenueCents, isStaff, isSuperAdmin } from '@storelens/shared';
+import {
+  monthStart,
+  monthlyRevenueCents,
+  isStaff,
+  isSuperAdmin,
+  type UserStatus,
+} from '@storelens/shared';
 import { currentUser } from './auth';
 import { db } from './db';
 
 /** Route-handler guard: the current user if admin, else null (callers answer 404). */
 export async function adminOrNull() {
   const user = await currentUser();
-  return user && isStaff(user.role) && user.status !== 'suspended' ? user : null;
+  return user && isStaff(user.role) && user.status === 'active' ? user : null;
 }
 
 /** Owner-only API guard: the current user if super admin, else null (callers answer 404). */
 export async function superAdminOrNull() {
   const user = await currentUser();
-  return user && isSuperAdmin(user.role) && user.status !== 'suspended' ? user : null;
+  return user && isSuperAdmin(user.role) && user.status === 'active' ? user : null;
 }
 
 export interface BusinessStats {
   users: number;
   newUsers30d: number;
   suspended: number;
+  /** Sign-ups waiting for approval. */
+  pendingUsers: number;
   byPlan: Array<{ planId: string; planName: string; trialing: number; active: number }>;
   pendingRequests: number;
   mrrByCurrency: Array<{ currency: string; cents: number }>;
@@ -28,20 +36,29 @@ export interface BusinessStats {
 /** Platform-wide account, subscription and revenue numbers (real data only). */
 export async function loadBusinessStats(now = new Date()): Promise<BusinessStats> {
   const prisma = db();
-  const [users, newUsers30d, suspended, plans, subs, pendingRequests, auditsThisMonth] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({
-        where: { createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } },
-      }),
-      prisma.user.count({ where: { status: 'suspended' } }),
-      prisma.plan.findMany({ orderBy: { sortOrder: 'asc' } }),
-      prisma.subscription.findMany({
-        select: { planId: true, status: true, interval: true, trialEndsAt: true },
-      }),
-      prisma.planRequest.count({ where: { status: 'pending' } }),
-      prisma.audit.count({ where: { createdAt: { gte: monthStart(now) } } }),
-    ]);
+  const [
+    users,
+    newUsers30d,
+    suspended,
+    pendingUsers,
+    plans,
+    subs,
+    pendingRequests,
+    auditsThisMonth,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({
+      where: { createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } },
+    }),
+    prisma.user.count({ where: { status: 'suspended' } }),
+    prisma.user.count({ where: { status: 'pending' } }),
+    prisma.plan.findMany({ orderBy: { sortOrder: 'asc' } }),
+    prisma.subscription.findMany({
+      select: { planId: true, status: true, interval: true, trialEndsAt: true },
+    }),
+    prisma.planRequest.count({ where: { status: 'pending' } }),
+    prisma.audit.count({ where: { createdAt: { gte: monthStart(now) } } }),
+  ]);
   const mrr = new Map<string, number>();
   const byPlan = plans.map((p) => {
     const mine = subs.filter((s) => s.planId === p.id);
@@ -61,6 +78,7 @@ export async function loadBusinessStats(now = new Date()): Promise<BusinessStats
     users,
     newUsers30d,
     suspended,
+    pendingUsers,
     byPlan,
     pendingRequests,
     mrrByCurrency: [...mrr.entries()].map(([currency, cents]) => ({ currency, cents })),
@@ -84,20 +102,27 @@ export interface AdminUserRow {
   auditsThisMonth: number;
 }
 
-export async function listUsers(query: string | null, now = new Date()): Promise<AdminUserRow[]> {
+export async function listUsers(
+  query: string | null,
+  now = new Date(),
+  status?: UserStatus,
+): Promise<AdminUserRow[]> {
   const prisma = db();
   const users = await prisma.user.findMany({
-    where: query
-      ? {
-          OR: [
-            { email: { contains: query.toLowerCase() } },
-            { firstName: { contains: query, mode: 'insensitive' } },
-            { lastName: { contains: query, mode: 'insensitive' } },
-            { storeUrl: { contains: query.toLowerCase() } },
-            { phone: { contains: query } },
-          ],
-        }
-      : undefined,
+    where: {
+      ...(status ? { status } : {}),
+      ...(query
+        ? {
+            OR: [
+              { email: { contains: query.toLowerCase() } },
+              { firstName: { contains: query, mode: 'insensitive' } },
+              { lastName: { contains: query, mode: 'insensitive' } },
+              { storeUrl: { contains: query.toLowerCase() } },
+              { phone: { contains: query } },
+            ],
+          }
+        : {}),
+    },
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: { subscription: { include: { plan: { select: { name: true } } } } },

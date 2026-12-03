@@ -1,5 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
+import { isStaff } from '@storelens/shared';
 import { loadAccountOverview, type AccountOverview } from './account';
 import { currentUser, type CurrentUser } from './auth';
 import { db } from './db';
@@ -22,6 +23,10 @@ export interface WorkspaceContext {
 export async function loadWorkspace(nextPath: string): Promise<WorkspaceContext> {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  // Accounts waiting for approval (or declined) see why instead of the workspace. Suspended
+  // accounts keep read-only access with a banner, as before.
+  if ((user.status === 'pending' || user.status === 'rejected') && !isStaff(user.role))
+    redirect('/account/review');
   const [row, overview] = await Promise.all([
     db().user.findUnique({
       where: { id: user.id },

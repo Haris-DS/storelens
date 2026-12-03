@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { normalizeShopDomain } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { apiError, handle, parseBody } from '@/lib/request';
+import { apiError, handle, parseBody, inactiveAccountError } from '@/lib/request';
 import {
   ShopifyApiError,
   mintClientCredentialsToken,
@@ -51,8 +51,7 @@ export function POST(req: Request): Promise<Response> {
   return handle(async () => {
     const user = await currentUser();
     if (!user) return apiError(401, 'SIGN_IN_REQUIRED', 'Sign in to connect a store.');
-    if (user.status === 'suspended')
-      return apiError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended.');
+    if (user.status !== 'active') return inactiveAccountError(user.status);
     const input = await parseBody(req, Input);
     const shop = normalizeShopDomain(input.shop);
     if (!shop)

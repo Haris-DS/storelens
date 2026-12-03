@@ -3,7 +3,7 @@ import { PlanRequestInputSchema } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { apiError, handle, parseBody } from '@/lib/request';
+import { apiError, handle, parseBody, inactiveAccountError } from '@/lib/request';
 import { ensureCustomer, stripe } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -20,12 +20,7 @@ export function POST(req: Request): Promise<Response> {
     if (!s) return apiError(409, 'PAYMENTS_DISABLED', 'Online payments are not available yet.');
     const user = await currentUser();
     if (!user) return apiError(401, 'SIGN_IN_REQUIRED', 'Sign in to choose a plan.');
-    if (user.status === 'suspended')
-      return apiError(
-        403,
-        'ACCOUNT_SUSPENDED',
-        'Your account is suspended. Please contact support.',
-      );
+    if (user.status !== 'active') return inactiveAccountError(user.status);
     const input = await parseBody(req, PlanRequestInputSchema);
     const plan = await db().plan.findUnique({ where: { id: input.planId } });
     if (!plan?.active) return apiError(404, 'PLAN_NOT_FOUND', 'That plan is not available.');

@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { normalizeStoreUrl, type UserRole, type UserStatus } from '@storelens/shared';
-import { startSignupTrial } from './billing';
+import { getSignupSetting, startSignupTrial } from './billing';
 import { db } from './db';
 import { bootstrapRole } from './env';
 import { createServerSupabase } from './supabase';
@@ -11,7 +11,10 @@ export interface CurrentUser {
   id: string;
   email: string;
   role: UserRole;
-  /** Suspended accounts can sign in (to see why) but cannot run audits or manage stores. */
+  /**
+   * Only `active` accounts use the app. Pending (awaiting approval), rejected and suspended
+   * accounts can sign in to see why, but cannot run audits or manage stores.
+   */
   status: UserStatus;
 }
 
@@ -68,6 +71,13 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
   const shouldBeAdmin = envRole !== null;
   const profile = profileFromMetadata(meta);
   const existing = await prisma.user.findUnique({ where: { id } });
+  // With sign-up approval on, new customer accounts wait for an admin (admins never wait).
+  const needsApproval =
+    !existing && !shouldBeAdmin
+      ? await getSignupSetting()
+          .then((s) => s.requireApproval)
+          .catch(() => true)
+      : false;
   const user =
     existing ??
     (await prisma.user.create({
@@ -76,6 +86,7 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
         email: lower,
         ...profile,
         role: envRole ?? 'user',
+        status: needsApproval ? 'pending' : 'active',
         ownedOrganizations: {
           create: {
             name: profile.name ? `${profile.name}’s workspace` : 'Personal workspace',
@@ -83,13 +94,17 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
         },
       },
     }));
-  // New customer accounts start the configured trial (admins need no plan).
-  if (!existing && !shouldBeAdmin) await startSignupTrial(id).catch(() => undefined);
+  // New customer accounts start the configured trial (admins need no plan). Accounts waiting
+  // for approval start it when approved, so the wait does not use up trial days.
+  if (!existing && !shouldBeAdmin && !needsApproval)
+    await startSignupTrial(id).catch(() => undefined);
 
   // Keep the mirror current: role bootstrap, email changes, and profile fields that were
   // missing (e.g. accounts created before sign-up collected them).
   const patch: Record<string, string> = {};
   if (existing) {
+    // Admins appointed by env never wait for approval.
+    if (shouldBeAdmin && existing.status === 'pending') patch.status = 'active';
     // Env-granted roles only ever promote (super admin > admin > user), never demote.
     const rank = { user: 0, admin: 1, superadmin: 2 } as const;
     if (envRole && rank[envRole] > rank[existing.role]) patch.role = envRole;
@@ -104,7 +119,7 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
     id: user.id,
     email: lower,
     role: (patch.role as UserRole | undefined) ?? user.role,
-    status: user.status,
+    status: (patch.status as UserStatus | undefined) ?? user.status,
   };
 }
 
