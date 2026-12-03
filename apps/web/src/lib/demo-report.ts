@@ -67,6 +67,22 @@ const SAMPLE: Record<string, { status: FindingStatus; note: string }> = {
     note: 'No bundle or quantity-break offer on the product page.',
   },
   'pdp.delivery_estimate': { status: 'fail', note: 'No delivery date or window near the button.' },
+  'global.popup_timing': {
+    status: 'fail',
+    note: 'A 10%-off email popup covers the homepage 1.2 s after a first visit on mobile.',
+  },
+  'pdp.overlay_blocks_buy': {
+    status: 'fail',
+    note: 'The chat bubble sits on top of the Add to cart button on mobile.',
+  },
+  'global.behaviour_analytics': {
+    status: 'fail',
+    note: 'No heatmap or session-recording tool (e.g. Microsoft Clarity) was found.',
+  },
+  'global.ab_testing_ready': {
+    status: 'warning',
+    note: 'No A/B testing tool found: changes cannot be proven with a split test yet.',
+  },
   'pdp.reviews_near_title': {
     status: 'warning',
     note: 'Stars are shown, but 600px below the title, under the description.',
@@ -93,6 +109,67 @@ const SAMPLE: Record<string, { status: FindingStatus; note: string }> = {
     note: 'The description could not be read reliably on the sample page.',
   },
 };
+
+/** Sample shopper journey (no screenshots: the store is fictional). */
+const DEMO_PAGES: NonNullable<AuditRowLike['pages']> = [
+  {
+    pageType: 'home',
+    device: 'mobile',
+    url: `${DEMO_URL}/`,
+    finalUrl: null,
+    screenshotUrls: {},
+    metrics: {
+      loadTimeMs: 3900,
+      overlays: {
+        watchedMs: 8000,
+        popups: [
+          {
+            kind: 'discount',
+            appearedAfterMs: 1200,
+            coverage: 0.86,
+            text: 'Get 10% off your first order — join the Harbor & Pine list',
+            hasOffer: true,
+            hasEmailInput: true,
+            screenshot: null,
+          },
+        ],
+        floating: [],
+      },
+    },
+  },
+  {
+    pageType: 'collection',
+    device: 'mobile',
+    url: `${DEMO_URL}/collections/shirts`,
+    finalUrl: null,
+    screenshotUrls: {},
+    metrics: { loadTimeMs: 2800 },
+  },
+  {
+    pageType: 'product',
+    device: 'mobile',
+    url: `${DEMO_URL}/products/everyday-linen-shirt`,
+    finalUrl: null,
+    screenshotUrls: {},
+    metrics: {
+      loadTimeMs: 4400,
+      overlays: {
+        watchedMs: 0,
+        popups: [],
+        floating: [],
+        atcCoveredBy: { kind: 'chat', label: 'Chat with us' },
+      },
+    },
+  },
+  {
+    pageType: 'cart_drawer',
+    device: 'mobile',
+    url: `${DEMO_URL}/products/everyday-linen-shirt`,
+    finalUrl: null,
+    screenshotUrls: {},
+    metrics: {},
+  },
+];
 
 function demoRows(): {
   rows: FindingRowLike[];
@@ -142,6 +219,7 @@ function demoRows(): {
         : [],
       fixGuide: renderFixGuide(m.fixGuide, vars),
       isAov: m.category === 'aov_levers',
+      check: { uplift: m.uplift ?? null, upliftOverride: null },
     };
   });
   const categoryScores = computeCategoryScores(rows);
@@ -262,6 +340,7 @@ export function loadDemoReport(now: Date = new Date()): {
       themeName: 'Dawn',
     },
     findings: rows,
+    pages: DEMO_PAGES,
   };
   // The demo shows every feature (it is a showcase, not a plan).
   const data = buildReportData(row, 'share', { features: ALL_FEATURES });

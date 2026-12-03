@@ -32,6 +32,7 @@ export const LENS_OF_CATEGORY: Record<CheckCategory, LensKey> = {
   navigation_discovery: 'ux',
   mobile_ux: 'ux',
   speed: 'performance',
+  measurement: 'performance',
 };
 
 export interface IssueItem {
@@ -40,6 +41,15 @@ export interface IssueItem {
   severity: Severity | null;
   lens: LensKey;
   quickWin: boolean;
+  /** Developer-level health item (speed, errors, accessibility): listed in the technical appendix. */
+  technical: boolean;
+}
+
+/** Checks that are site health rather than a direct sales lever. */
+const TECHNICAL_CHECKS = new Set(['global.broken_console', 'global.accessibility']);
+
+export function isTechnical(f: Pick<FindingView, 'category' | 'checkId'>): boolean {
+  return f.category === 'speed' || TECHNICAL_CHECKS.has(f.checkId);
 }
 
 export interface ReportSummary {
@@ -62,6 +72,7 @@ export function buildIssueItems(findings: FindingView[]): IssueItem[] {
     severity: actionable(f) ? SEVERITY_OF[levelFor(f)] : null,
     lens: LENS_OF_CATEGORY[f.category],
     quickWin: actionable(f) && f.effort <= 2 && f.impact >= 3,
+    technical: isTechnical(f),
   }));
 }
 

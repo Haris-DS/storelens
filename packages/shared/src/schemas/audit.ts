@@ -17,7 +17,7 @@ import {
   ScoreSchema,
   StepStatusSchema,
 } from './common';
-import { CheckIdSchema, EvidenceSchema, FixGuideSchema } from './check';
+import { CheckIdSchema, EvidenceSchema, FixGuideSchema, UpliftRangeSchema } from './check';
 
 const stepKeys = PIPELINE_STEPS.map((s) => s.key) as [
   (typeof PIPELINE_STEPS)[number]['key'],
@@ -81,6 +81,11 @@ export const FindingViewSchema = z.object({
   progress: ProgressStateSchema.nullable(),
   /** Phase 2 (B1): present only when store metrics and a sourced uplift range exist. */
   revenue: RevenueEstimateSchema.nullable().optional(),
+  /**
+   * Published benchmark range for this kind of fix (relative lift + source), shown to every
+   * viewer as a labelled estimate — never a promise. Null when no sourced range exists.
+   */
+  uplift: UpliftRangeSchema.nullable().optional(),
 });
 export type FindingView = z.infer<typeof FindingViewSchema>;
 

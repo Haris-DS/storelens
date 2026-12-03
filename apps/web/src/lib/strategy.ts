@@ -116,9 +116,17 @@ const METRIC_BY_CATEGORY: Record<CheckCategory, { metric: string; guardrail: str
   trust: { metric: 'Conversion rate', guardrail: 'Add-to-cart rate' },
   navigation_discovery: { metric: 'Product page views per session', guardrail: 'Conversion rate' },
   mobile_ux: { metric: 'Mobile add-to-cart rate', guardrail: 'Mobile conversion rate' },
-  // Speed and technical issues are fixed, not A/B tested.
+  // Speed, technical and measurement set-up issues are fixed, not A/B tested.
   speed: null,
+  measurement: null,
 };
+
+/** How a fix in this category is proven: the A/B test metric + guardrail, or null (fix, then compare). */
+export function proofPlanFor(
+  category: CheckCategory,
+): { metric: string; guardrail: string } | null {
+  return METRIC_BY_CATEGORY[category];
+}
 
 function firstSentence(s: string): string {
   const t = s.trim().split(/(?<=[.!?])\s/)[0] ?? s;

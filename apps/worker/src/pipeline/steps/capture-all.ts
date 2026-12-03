@@ -45,6 +45,9 @@ export interface CaptureAllResult {
   skipped: string[];
 }
 
+/** How long a shopper's first page is watched for popups (most appear within 3–8 s). */
+const POPUP_WATCH_MS = 8_000;
+
 export const artifactKey = (pageType: PageType, device: Device): string => `${pageType}:${device}`;
 
 /**
@@ -68,6 +71,9 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
     for (const s of capture.dom.scriptSrcs) scriptUrls.add(s);
   };
 
+  // The first mobile page is a shopper's first visit (fresh session): watch it for popups.
+  let firstMobileVisit = true;
+
   const visit = async (
     context: BrowserContext,
     url: string,
@@ -85,8 +91,15 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
     await input.throttle.wait();
     urlsVisited += 1;
     input.onProgress?.(`Capturing ${pageType} page on ${device}`);
+    const watchPopupsMs =
+      device === 'mobile' && firstMobileVisit && remaining() > 60_000 ? POPUP_WATCH_MS : 0;
+    if (device === 'mobile') firstMobileVisit = false;
     try {
       const result = await capturePage({
+        watchPopupsMs,
+        detectOverlays:
+          device === 'mobile' &&
+          (pageType === 'home' || pageType === 'product' || pageType === 'landing'),
         context,
         url,
         pageType,

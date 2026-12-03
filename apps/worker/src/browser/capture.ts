@@ -11,6 +11,8 @@ import {
   type ConsoleError,
   type Device,
   type DomSnapshot,
+  type OverlayReport,
+  type PopupObservation,
   type PageCapture,
   type PageType,
   type PixelHit,
@@ -20,6 +22,7 @@ import {
 import type { Logger } from 'pino';
 import { auditAssetKey, type Storage } from '../services/storage';
 import { runAccessibilityScan } from './a11y';
+import { detectAtcCover, detectFloating, watchPopups } from './overlays';
 
 export interface CapturePageOptions {
   context: BrowserContext;
@@ -36,6 +39,13 @@ export interface CapturePageOptions {
   existingPage?: Page;
   /** Skip navigation (page already shows the state to capture, e.g. an open drawer). */
   skipNavigation?: boolean;
+  /**
+   * Watch for popups this long after navigation (a shopper's first page in a fresh session),
+   * recording them before they are dismissed. 0/undefined = do not watch.
+   */
+  watchPopupsMs?: number;
+  /** Record fixed elements on screen and (product pages) what covers add-to-cart. */
+  detectOverlays?: boolean;
 }
 
 export interface CaptureArtifacts {
@@ -294,6 +304,40 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   }
   const loadTimeMs = Date.now() - started;
 
+  // Mystery-shopper view: what popups interrupt a first-time visitor, before we close them.
+  let popups: PopupObservation[] | undefined;
+  if (!options.skipNavigation && options.watchPopupsMs && options.watchPopupsMs > 0) {
+    popups = await watchPopups(page, {
+      startedAt: started,
+      watchMs: options.watchPopupsMs,
+      deadline,
+      screenshot: async () => {
+        const png = await page.screenshot({
+          type: 'png',
+          clip: { x: 0, y: 0, width: vp.width, height: vp.height },
+          timeout: 8_000,
+          caret: 'hide',
+        });
+        const shot = await screenshotToWebp(png, 80);
+        const stored = await storage.put(
+          auditAssetKey(auditId, 'webp', `${pageType}-${device}-popup`),
+          shot.buffer,
+          'image/webp',
+        );
+        return {
+          key: stored.key,
+          url: stored.url,
+          width: shot.width,
+          height: shot.height,
+          scale: vp.deviceScaleFactor,
+        };
+      },
+    }).catch((error: unknown) => {
+      log.warn({ err: error, pageType, device }, 'popup watch failed');
+      return [];
+    });
+  }
+
   // Never dismiss overlays when capturing an already-open state (the cart drawer *is* the
   // overlay: Escape / close buttons / overlay hiding would close it before the screenshot).
   const popupsDismissed = options.skipNavigation ? 0 : await dismissPopups(page);
@@ -391,6 +435,20 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
       .catch(() => ({ idx: [] as number[], text: '' }));
   }
 
+  // Fixed elements left on screen (chat bubbles, sticky bars) and what covers add-to-cart.
+  let overlays: OverlayReport | undefined;
+  if (popups || (options.detectOverlays && !options.skipNavigation)) {
+    const floating = options.detectOverlays ? await detectFloating(page) : [];
+    const atcCoveredBy =
+      options.detectOverlays && pageType === 'product' ? await detectAtcCover(page) : undefined;
+    overlays = {
+      watchedMs: popups ? (options.watchPopupsMs ?? 0) : 0,
+      popups: popups ?? [],
+      floating,
+      ...(atcCoveredBy !== undefined ? { atcCoveredBy } : {}),
+    };
+  }
+
   const capture: PageCapture = PageCaptureSchema.parse({
     pageType,
     device,
@@ -405,6 +463,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     pixelHits: monitor.pixelHits(),
     ...(scope ? { scope } : {}),
     ...(a11y ? { a11y } : {}),
+    ...(overlays ? { overlays } : {}),
     capturedAt: new Date().toISOString(),
   });
   if (popupsDismissed > 0)

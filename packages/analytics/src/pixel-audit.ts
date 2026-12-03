@@ -38,7 +38,8 @@ const CATEGORY_ORDER: Record<PixelCategory, number> = {
   analytics: 0,
   ads: 1,
   behaviour: 2,
-  email_sms: 3,
+  testing: 3,
+  email_sms: 4,
 };
 const STATUS_ORDER: Record<PixelStatus, number> = { firing: 0, installed: 1, missing: 2 };
 

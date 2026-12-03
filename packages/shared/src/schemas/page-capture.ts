@@ -86,6 +86,57 @@ export const ProductSummarySchema = z.object({
 });
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 
+const OverlayBoxSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  w: z.number().min(0),
+  h: z.number().min(0),
+});
+
+/** A popup / modal seen while a shopper's first page loaded (before we dismissed it). */
+export const PopupObservationSchema = z.object({
+  kind: z.enum(['newsletter', 'discount', 'cookie', 'age_gate', 'geo', 'other']),
+  /** Time from navigation start until the popup was first visible. */
+  appearedAfterMs: z.number().int().min(0),
+  /** Share of the viewport it covers (0–1). */
+  coverage: z.number().min(0).max(1),
+  hasEmailInput: z.boolean(),
+  /** A discount / free gift / % off offer is mentioned. */
+  hasOffer: z.boolean(),
+  /** Visible text of the popup (headline + offer), truncated. */
+  text: z.string().max(240),
+  /** Close control: found, and its tap size in CSS px (null when none was found). */
+  close: z.object({ w: z.number().min(0), h: z.number().min(0) }).nullable(),
+  /** Page scrolling was locked while it was open. */
+  locksScroll: z.boolean(),
+  box: OverlayBoxSchema,
+  /** Viewport screenshot taken when the popup appeared. */
+  screenshot: StoredImageSchema.nullable(),
+});
+export type PopupObservation = z.infer<typeof PopupObservationSchema>;
+
+/** A small element fixed on screen (chat bubble, sticky bar, cookie bar) after popups closed. */
+export const FloatingElementSchema = z.object({
+  kind: z.enum(['chat', 'cookie_bar', 'sticky_bar', 'other']),
+  label: z.string().max(80),
+  /** Viewport coordinates at scroll position 0. */
+  box: OverlayBoxSchema,
+});
+export type FloatingElement = z.infer<typeof FloatingElementSchema>;
+
+export const OverlayReportSchema = z.object({
+  /** How long we watched for popups (ms from navigation start). */
+  watchedMs: z.number().int().min(0),
+  popups: z.array(PopupObservationSchema).max(5),
+  floating: z.array(FloatingElementSchema).max(12),
+  /**
+   * Product pages: what covered the add-to-cart button when it was scrolled into view
+   * (null = nothing covered it; absent = not tested).
+   */
+  atcCoveredBy: FloatingElementSchema.pick({ kind: true, label: true }).nullable().optional(),
+});
+export type OverlayReport = z.infer<typeof OverlayReportSchema>;
+
 export const PageCaptureSchema = z.object({
   pageType: PageTypeSchema,
   device: DeviceSchema,
@@ -122,6 +173,11 @@ export const PageCaptureSchema = z.object({
    * Tracking requests the page sent while loading, by pixel key (see pixels.ts): proof a tag
    * fired, including tags inside Shopify's sandboxed Customer Events.
    */
+  /**
+   * Popups seen on a shopper's first page (fresh session) and elements fixed on screen
+   * afterwards. Present on the first mobile page and on mobile product pages.
+   */
+  overlays: OverlayReportSchema.optional(),
   pixelHits: z
     .array(
       z.object({

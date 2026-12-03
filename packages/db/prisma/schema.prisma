@@ -103,6 +103,7 @@ enum CheckCategory {
   cart_checkout
   aov_levers
   mobile_ux
+  measurement
 }
 
 enum FindingStatus {
