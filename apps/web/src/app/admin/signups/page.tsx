@@ -213,22 +213,20 @@ export default async function AdminSignupsPage({
                         {e.user?.status === 'pending' ? (
                           <ApprovalButtons userId={e.user.id} email={e.email} />
                         ) : null}
-                        {e.user ? (
-                          <EditLink href={`/admin/users/${e.user.id}`} what={e.email} />
-                        ) : null}
-                        {owner && e.user && e.user.role !== 'superadmin' ? (
-                          <DeleteButton
-                            url={`/api/admin/users/${e.user.id}`}
-                            what={`the account ${e.email}`}
-                            confirmText={e.email}
-                            compact
-                          />
-                        ) : owner && !e.user ? (
-                          // No account behind this entry (failed sign-in, unconfirmed sign-up):
-                          // only the log entry itself can be removed.
+                        {/* Every row: edit the account (when there is one) and delete the log entry. */}
+                        <EditLink
+                          href={e.user ? `/admin/users/${e.user.id}` : null}
+                          what={e.email}
+                          disabledReason={
+                            e.kind === 'signup'
+                              ? 'No account to edit yet: the email has not been confirmed'
+                              : 'No account to edit: no account exists for this email'
+                          }
+                        />
+                        {owner ? (
                           <DeleteButton
                             url={`/api/admin/auth-events/${e.id}`}
-                            what="this log entry"
+                            what={`this log entry for ${e.email} (the account itself is not deleted)`}
                             compact
                           />
                         ) : null}
