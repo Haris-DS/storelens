@@ -26,7 +26,7 @@ test.describe('audit flow', () => {
       page
         .getByRole('main')
         .getByText('Audit pipeline')
-        .or(page.getByRole('heading', { name: /top \d+ issues/i })),
+        .or(page.getByRole('heading', { name: /top \d+ (issues|sales opportunities)/i })),
     ).toBeVisible();
 
     // The worker finishes within the 3-minute budget; the page redirects to the report.
@@ -43,7 +43,7 @@ test.describe('audit flow', () => {
     await expect(page.getByRole('heading', { name: /unlock the full report/i })).toBeVisible();
 
     // Customers see what to change and a "get this fixed" call to action — never fix steps.
-    await expect(findings.first().getByText(/What to change:/)).toBeVisible();
+    await expect(findings.first().getByText(/What (to|we’ll) change:/)).toBeVisible();
     await expect(findings.first().getByRole('link', { name: /get this fixed/i })).toBeVisible();
     await expect(findings.first().getByRole('button', { name: /show me how to fix/i })).toHaveCount(
       0,
@@ -87,7 +87,9 @@ test.describe('audit flow', () => {
     const token = await shareTokenFor(page, auditId);
     await page.goto(`/r/${token}`);
     await expect(page.getByRole('main').getByText(/shared read-only report/i)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /your top \d+ issues/i })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /your top \d+ (issues|sales opportunities)/i }),
+    ).toBeVisible();
     const shown = await page.getByRole('main').locator('#issues article').count();
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThanOrEqual(3);
@@ -105,7 +107,7 @@ test.describe('audit flow', () => {
     await expect(
       page
         .getByRole('main')
-        .getByText(/What to change:/)
+        .getByText(/What (to|we’ll) change:/)
         .first(),
     ).toBeVisible();
   });
