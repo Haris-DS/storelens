@@ -8,6 +8,7 @@ import {
   FlaskConical,
   Gauge,
   Globe2,
+  Footprints,
   LayoutDashboard,
   LineChart,
   ListChecks,
@@ -24,6 +25,7 @@ import { cn } from '@storelens/ui';
 export type ReportSectionId =
   | 'overview'
   | 'your-page'
+  | 'journey'
   | 'issues'
   | 'cro'
   | 'analytics'
@@ -43,6 +45,7 @@ export type ReportSectionId =
 const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   overview: LayoutDashboard,
   'your-page': FileText,
+  journey: Footprints,
   upgrade: Lock,
   unlock: Lock,
   issues: ListChecks,

@@ -19,6 +19,7 @@ import { MultiMarketSection } from './multi-market-section';
 import { EmailGate } from './email-gate';
 import { EntryPageSection } from './entry-page-section';
 import { IssuesExplorer } from './issues-explorer';
+import { JourneySection } from './journey-section';
 import { PlanLocked } from './plan-locked';
 import { UpgradeWall } from './upgrade-wall';
 import { ReportAi } from '@/components/ai/report-ai';
@@ -95,12 +96,18 @@ export function ReportView({
     ? [
         { id: 'overview', label: 'Overview' },
         ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
+        ...(data.journey.steps.length
+          ? [{ id: 'journey' as const, label: 'Shopper journey' }]
+          : []),
         { id: 'issues', label: 'Top issues', badge: summary.critical || undefined },
         { id: data.limited ? 'upgrade' : 'unlock', label: 'Full report' },
       ]
     : [
         { id: 'overview', label: 'Overview' },
         ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
+        ...(data.journey.steps.length
+          ? [{ id: 'journey' as const, label: 'Shopper journey' }]
+          : []),
         { id: 'issues', label: 'Issues', badge: summary.critical || undefined },
         { id: 'cro', label: 'CRO' },
         { id: 'analytics', label: 'Analytics' },
@@ -191,14 +198,18 @@ export function ReportView({
 
         {aiTarget && !print && !demo ? <ReportAi target={aiTarget} /> : null}
 
+        <JourneySection journey={data.journey} print={print} />
+
         <DashboardSection
           id="issues"
           icon={<ListChecks className="h-4 w-4" aria-hidden />}
-          eyebrow="Issues & recommendations"
+          eyebrow="Sales opportunities"
           title={
-            restricted ? `Your top ${data.findings.length} issues` : 'Every issue, prioritized'
+            restricted
+              ? `Your top ${data.findings.length} sales opportunities`
+              : 'What is costing you sales, and what we will change'
           }
-          subtitle="Severity combines business impact, how confidently the issue was detected and the effort to fix it. Open an issue for the evidence, why it matters and the exact fix."
+          subtitle="Each item shows what we saw on your store, why it costs sales, what we will change, the published benchmark for that change and how we will prove it with an A/B test. Speed and code health are under Technical health."
         >
           <IssuesExplorer
             items={items}

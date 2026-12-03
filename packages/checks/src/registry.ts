@@ -22,6 +22,12 @@ import globalAccessibility from './checks/global/global.accessibility';
 import globalAnnouncementBar from './checks/global/global.announcement_bar';
 import globalBrokenConsole from './checks/global/global.broken_console';
 import globalCls from './checks/global/global.cls';
+import globalAnalyticsGa4 from './checks/global/global.analytics_ga4';
+import globalBehaviourAnalytics from './checks/global/global.behaviour_analytics';
+import globalAbTestingReady from './checks/global/global.ab_testing_ready';
+import globalPopupTiming from './checks/global/global.popup_timing';
+import globalPopupIntrusive from './checks/global/global.popup_intrusive';
+import pdpOverlayBlocksBuy from './checks/pdp/pdp.overlay_blocks_buy';
 import globalContactReachability from './checks/global/global.contact_reachability';
 import globalLcpMobile from './checks/global/global.lcp_mobile';
 import globalInpMobile from './checks/global/global.inp_mobile';
@@ -85,6 +91,8 @@ const REGISTERED: readonly CheckDefinition[] = [
   globalReviewsApp,
   globalBrokenConsole,
   globalTapTargets,
+  globalPopupTiming,
+  globalPopupIntrusive,
   // Homepage
   homeValuePropAboveFold,
   homePrimaryCta,
@@ -97,6 +105,7 @@ const REGISTERED: readonly CheckDefinition[] = [
   collectionBadges,
   // Product page
   pdpAtcAboveFoldMobile,
+  pdpOverlayBlocksBuy,
   pdpStickyAtc,
   pdpImageCount,
   pdpReviewsNearTitle,
@@ -123,6 +132,10 @@ const REGISTERED: readonly CheckDefinition[] = [
   aovFreeShippingThreshold,
   aovPostPurchaseUpsell,
   aovGiftOptions,
+  // Measurement & testing readiness (not scored)
+  globalAnalyticsGa4,
+  globalBehaviourAnalytics,
+  globalAbTestingReady,
 ];
 
 /** Registered checks with their sourced uplift ranges attached (Phase 2, B1 — see lib/uplift.ts). */

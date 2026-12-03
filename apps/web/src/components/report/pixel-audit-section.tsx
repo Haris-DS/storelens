@@ -20,6 +20,7 @@ const CATEGORY_LABEL: Record<PixelRow['category'], string> = {
   analytics: 'Analytics',
   ads: 'Ads',
   behaviour: 'Heatmaps',
+  testing: 'A/B testing',
   email_sms: 'Email / SMS',
 };
 

@@ -159,6 +159,8 @@ export class PrismaAuditRepository implements AuditRepository {
             drawerOpened: c.drawerOpened ?? null,
             cartItemCount: c.cart?.itemCount ?? null,
             productTitle: c.product?.title ?? null,
+            // Popups / overlays seen as a first-time shopper (report: shopper journey).
+            overlays: c.overlays ?? null,
           }),
         })),
         skipDuplicates: true,

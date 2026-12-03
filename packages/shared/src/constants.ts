@@ -58,6 +58,8 @@ export const CHECK_CATEGORIES = [
   'cart_checkout',
   'aov_levers',
   'mobile_ux',
+  /** Analytics, heatmaps and A/B testing readiness (shown, not part of the overall score). */
+  'measurement',
 ] as const;
 export type CheckCategory = (typeof CHECK_CATEGORIES)[number];
 
@@ -69,6 +71,7 @@ export const CHECK_CATEGORY_LABELS: Record<CheckCategory, string> = {
   cart_checkout: 'Cart & Checkout',
   aov_levers: 'AOV Levers',
   mobile_ux: 'Mobile UX',
+  measurement: 'Measurement & testing',
 };
 
 export const CHECK_TAGS = ['aov', 'quick_win_candidate', 'trust_risk'] as const;

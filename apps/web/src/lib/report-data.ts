@@ -1,3 +1,4 @@
+import { buildJourney, type Journey, type PageRowLike } from './journey';
 import { parseJsonColumnOr } from '@storelens/db';
 import { adapterFor } from '@storelens/platform';
 import {
@@ -7,6 +8,7 @@ import {
   EvidenceSchema,
   FixGuideSchema,
   UpliftRangeSchema,
+  type UpliftRange,
   estimateFindingRevenue,
   selectAovOpportunities,
   selectQuickWins,
@@ -73,6 +75,8 @@ export interface ReportData {
   features: PlanFeatures;
   /** The page the merchant pasted, reported first ("Your page"); null for homepage audits. */
   entryPage: EntryPageReport | null;
+  /** Mystery-shopper walk-through of the captured pages, with measurement set-up. */
+  journey: Journey;
 }
 
 export type EntryPageKind = 'landing' | 'product' | 'collection';
@@ -150,6 +154,8 @@ export interface AuditRowLike {
     metrics?: StoreMetricsView | null;
   };
   findings: FindingRowLike[];
+  /** Captured pages (screenshots, load time, popups) for the shopper journey. */
+  pages?: PageRowLike[];
 }
 
 export interface FindingRowLike {
@@ -203,6 +209,15 @@ export function revenueForFinding(
   return estimateFindingRevenue({ metrics, uplift: range });
 }
 
+function upliftForFinding(row: FindingRowLike): UpliftRange | null {
+  if (!row.check) return null;
+  return (
+    UpliftRangeSchema.safeParse(row.check.upliftOverride).data ??
+    UpliftRangeSchema.safeParse(row.check.uplift).data ??
+    null
+  );
+}
+
 export function toFindingView(
   row: FindingRowLike,
   metrics?: StoreMetricsView | null,
@@ -237,6 +252,7 @@ export function toFindingView(
     isAov: row.isAov,
     progress: row.progress?.[0]?.state ?? null,
     revenue: revenueForFinding(row, metrics),
+    uplift: row.status === 'fail' || row.status === 'warning' ? upliftForFinding(row) : null,
   };
 }
 
@@ -370,6 +386,11 @@ export function buildReportData(
     hiddenCount: restricted ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
     revenue: summarizeRevenue(findings, metrics),
+    journey: buildJourney({
+      pages: audit.pages ?? [],
+      allFindings: findings,
+      visibleFindings: visible,
+    }),
     features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
     entryPage:
       entryUrl && entryKind

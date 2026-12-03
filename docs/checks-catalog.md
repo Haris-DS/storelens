@@ -2,7 +2,7 @@
 
 > Generated from `packages/checks/src/registry.ts` by `pnpm --filter @storelens/checks catalog`. Do not edit by hand.
 
-Total checks: **55** (53 rule, 1 LLM, 1 hybrid).
+Total checks: **61** (59 rule, 1 LLM, 1 hybrid).
 
 | Category               | Checks |
 | ---------------------- | ------ |
@@ -12,7 +12,8 @@ Total checks: **55** (53 rule, 1 LLM, 1 hybrid).
 | Navigation & Discovery | 10     |
 | Cart & Checkout        | 5      |
 | AOV Levers             | 8      |
-| Mobile UX              | 4      |
+| Mobile UX              | 7      |
+| Measurement & testing  | 3      |
 
 ## Columns
 
@@ -1052,12 +1053,15 @@ Steps:
 
 ## Mobile UX
 
-| Id                     | Title                                                   | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
-| ---------------------- | ------------------------------------------------------- | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
-| `landing.readability`  | Your page is easy to read on a phone                    | landing | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
-| `global.accessibility` | No serious accessibility problems (automated WCAG scan) | home    | mobile  | rule   | 3      | 3      | *          | trust_risk          | merchant | 4     | —      |
-| `global.tap_targets`   | Primary buttons are easy to tap on mobile (≥ 44 px)     | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
-| `pdp.sticky_atc`       | Sticky add-to-cart bar on mobile product pages          | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| Id                       | Title                                                                                | Page    | Devices | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| ------------------------ | ------------------------------------------------------------------------------------ | ------- | ------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `landing.readability`    | Your page is easy to read on a phone                                                 | landing | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `global.accessibility`   | No serious accessibility problems (automated WCAG scan)                              | home    | mobile  | rule   | 3      | 3      | *          | trust_risk          | merchant | 4     | —      |
+| `global.tap_targets`     | Primary buttons are easy to tap on mobile (≥ 44 px)                                  | product | mobile  | rule   | 3      | 2      | *          | —                   | merchant | 1.5   | —      |
+| `global.popup_timing`    | Popups wait until the shopper is engaged (not in the first seconds)                  | home    | mobile  | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `global.popup_intrusive` | Mobile popups are easy to close and do not stack                                     | home    | mobile  | rule   | 3      | 1      | *          | trust_risk          | merchant | 0.5   | —      |
+| `pdp.overlay_blocks_buy` | Nothing covers the Add to cart button on mobile (chat bubbles, cookie bars, widgets) | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `pdp.sticky_atc`         | Sticky add-to-cart bar on mobile product pages                                       | product | mobile  | rule   | 4      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
 
 ### `landing.readability` — Your page is easy to read on a phone
 
@@ -1114,6 +1118,54 @@ Steps:
 - _App option:_ Not needed. If your theme does not expose these settings, a theme developer can adjust button sizes in a short CSS change on a duplicate theme.
 - _Measure:_ Add-to-cart rate and cart-to-checkout rate on mobile in Shopify Analytics, compared with desktop; the gap should narrow.
 
+### `global.popup_timing` — Popups wait until the shopper is engaged (not in the first seconds)
+
+_Why it matters:_ A popup in the first seconds asks for an email before the shopper has seen a single product. Many close it — or the tab — and the first impression is an interruption instead of your offer.
+
+**Fix:** Delay the email/discount popup until the shopper shows interest (e.g. after 15–30 seconds, 40% scroll, a second page view, or exit intent on desktop).
+
+Steps:
+
+1. Open your popup app’s display rules (Klaviyo / Privy / Omnisend / Shopify Forms → Behaviour).
+2. Replace “show immediately” with “after 15 seconds” or “after scrolling 40%”, and “on exit intent” for desktop.
+3. Suppress it on the cart and checkout pages and for returning subscribers.
+
+- _Free option:_ Display rules are included in all common popup apps.
+- _App option:_ An email capture app with behavioural triggers (category: email marketing).
+- _Measure:_ Popup sign-up rate and homepage bounce rate, 2 weeks before vs after.
+
+### `global.popup_intrusive` — Mobile popups are easy to close and do not stack
+
+_Why it matters:_ A full-screen popup with a tiny close button, or several popups in a row, traps mobile shoppers. Google also treats intrusive mobile interstitials as a ranking negative.
+
+**Fix:** Make mobile popups a bottom sheet or a smaller card with a large close button, and never show more than one at a time.
+
+Steps:
+
+1. In your popup app, switch the mobile layout to a bottom “slide-in” or “flyout” instead of full screen.
+2. Make the close (×) target at least 44×44 px, with a visible “No thanks” text link.
+3. Sequence popups: cookie notice first, marketing popup only after it is answered — never two at once.
+
+- _Free option:_ Mobile layout and close-button settings in your popup app.
+- _App option:_ An email capture app with separate mobile designs (category: email marketing).
+- _Measure:_ Popup close rate vs sign-up rate, and mobile bounce rate on the landing page.
+
+### `pdp.overlay_blocks_buy` — Nothing covers the Add to cart button on mobile (chat bubbles, cookie bars, widgets)
+
+_Why it matters:_ When a chat bubble or banner sits on top of Add to cart, the tap opens the widget instead of adding the product — shoppers think the button is broken.
+
+**Fix:** Move or hide the floating element on product pages so it never overlaps the Add to cart button.
+
+Steps:
+
+1. In the chat/widget app settings, set a mobile offset (e.g. 90px from the bottom) or move it to the left side.
+2. Hide the widget on product pages on mobile if it cannot be moved.
+3. Make the cookie banner a small bottom bar that closes on “Accept” and remembers the choice.
+
+- _Free option:_ Position / visibility settings in the widget app.
+- _App option:_ None needed.
+- _Measure:_ Mobile add-to-cart rate on product pages, 2 weeks before vs after.
+
 ### `pdp.sticky_atc` — Sticky add-to-cart bar on mobile product pages
 
 _Why it matters:_ Shoppers read reviews and descriptions far down the page; a sticky bar lets them buy the moment they decide instead of scrolling back up.
@@ -1132,3 +1184,60 @@ Steps:
 - _Free option:_ Built-in sticky add-to-cart setting in many current themes.
 - _App option:_ A sticky add-to-cart app (category: conversion / sticky bar) — most have a free tier.
 - _Measure:_ Mobile add-to-cart rate on product pages (Shopify Analytics, filtered by device), 2 weeks before vs after.
+
+## Measurement & testing
+
+| Id                           | Title                                                                              | Page | Devices         | Method | Impact | Effort | Applies to | Tags                | Owner    | Hours | Uplift |
+| ---------------------------- | ---------------------------------------------------------------------------------- | ---- | --------------- | ------ | ------ | ------ | ---------- | ------------------- | -------- | ----- | ------ |
+| `global.analytics_ga4`       | Google Analytics 4 is installed and sending data                                   | home | mobile, desktop | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `global.behaviour_analytics` | Heatmaps and session recordings are running (Microsoft Clarity, Hotjar or similar) | home | mobile, desktop | rule   | 3      | 1      | *          | quick_win_candidate | merchant | 0.5   | —      |
+| `global.ab_testing_ready`    | An A/B testing tool is in place to prove changes increase sales                    | home | mobile, desktop | rule   | 2      | 2      | *          | —                   | merchant | 1.5   | —      |
+
+### `global.analytics_ga4` — Google Analytics 4 is installed and sending data
+
+_Why it matters:_ Without GA4 you cannot see where visitors come from, which pages lose them or which campaigns sell — every growth decision becomes a guess.
+
+**Fix:** Install GA4 through Shopify’s Google & YouTube channel (or Google Tag Manager) and confirm page views and purchases arrive.
+
+Steps:
+
+1. Shopify admin → Sales channels → Google & YouTube → connect your Google account and GA4 property.
+2. Check Settings → Customer events: the Google pixel should be “Connected”.
+3. In GA4 → Reports → Realtime, open the store in another tab and confirm your visit appears.
+4. Mark “purchase” as a key event so revenue reports work.
+
+- _Free option:_ GA4 and the Google & YouTube channel are free.
+- _App option:_ A server-side tracking app (category: analytics) for more complete data.
+- _Measure:_ GA4 Realtime shows your own visit within a minute; purchases appear in Monetisation reports.
+
+### `global.behaviour_analytics` — Heatmaps and session recordings are running (Microsoft Clarity, Hotjar or similar)
+
+_Why it matters:_ Heatmaps and recordings show what shoppers actually do — where they stop scrolling, what they tap that isn’t clickable, where they rage-click — which numbers alone cannot explain.
+
+**Fix:** Install a heatmap and session-recording tool and review recordings of visitors who added to cart but did not buy.
+
+Steps:
+
+1. Create a free Microsoft Clarity project for the store domain.
+2. Shopify admin → Settings → Customer events → Add custom pixel, or add the Clarity app from the Shopify App Store.
+3. After 3–7 days, review mobile heatmaps for the homepage and best-selling product page, and filter recordings by “rage clicks” and “quick backs”.
+
+- _Free option:_ Microsoft Clarity is free with no traffic limit.
+- _App option:_ Hotjar, Lucky Orange or Mouseflow (category: heatmaps & recordings).
+- _Measure:_ Recordings appear in the tool within an hour of installation.
+
+### `global.ab_testing_ready` — An A/B testing tool is in place to prove changes increase sales
+
+_Why it matters:_ Without a test, a sales change after a redesign could be seasonality or ads. An A/B test splits traffic so you know the change itself made the difference.
+
+**Fix:** Set up a Shopify-compatible A/B testing tool and run the first test from this report’s test plan.
+
+Steps:
+
+1. Pick a tool that fits Shopify (theme tests, price or shipping tests).
+2. Start with one high-traffic page (best-selling product page or homepage).
+3. Run each test for at least two full weeks and until the planned sample size is reached.
+
+- _Free option:_ Shopify theme duplicates with a before/after comparison (weaker than a true split test).
+- _App option:_ An A/B testing app for Shopify (category: A/B testing).
+- _Measure:_ Each test reports conversion rate and revenue per visitor for control vs variant.

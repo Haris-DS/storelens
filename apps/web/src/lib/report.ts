@@ -37,6 +37,16 @@ export async function loadReport(
         : { shareToken: params.shareToken, isPublic: true },
     include: {
       store: { include: { metrics: true } },
+      pages: {
+        select: {
+          pageType: true,
+          device: true,
+          url: true,
+          finalUrl: true,
+          screenshotUrls: true,
+          metrics: true,
+        },
+      },
       findings: {
         orderBy: [{ priorityScore: 'desc' }, { impact: 'desc' }],
         include: {

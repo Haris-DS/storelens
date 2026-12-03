@@ -5,7 +5,7 @@
  * request URLs: the tag fired while we loaded the page — including tags running inside Shopify's
  * sandboxed Customer Events (web pixels), which never appear in the page HTML.
  */
-export type PixelCategory = 'analytics' | 'ads' | 'behaviour' | 'email_sms';
+export type PixelCategory = 'analytics' | 'ads' | 'behaviour' | 'testing' | 'email_sms';
 
 export interface PixelSpec {
   key: string;
@@ -145,6 +145,86 @@ export const PIXELS: readonly PixelSpec[] = [
     script: /tools\.luckyorange\.com|luckyorange\.(com|net)\/[^"']*\.js/i,
     beacon: /\.luckyorange\.(com|net)\//i,
     purpose: 'Heatmaps and session recordings.',
+  },
+  {
+    key: 'fullstory',
+    name: 'FullStory',
+    category: 'behaviour',
+    script: /edge\.fullstory\.com\/s\/fs\.js|fullstory\.com\/s\/fs/i,
+    beacon: /rs\.fullstory\.com\/rec/i,
+    purpose: 'Session replay and frustration signals (rage clicks, dead clicks).',
+  },
+  {
+    key: 'mouseflow',
+    name: 'Mouseflow',
+    category: 'behaviour',
+    script: /cdn\.mouseflow\.com/i,
+    beacon: /(^https?:\/\/)?(o\d*|a|n\d*)\.mouseflow\.com\//i,
+    purpose: 'Heatmaps, recordings and funnel drop-off.',
+  },
+  {
+    key: 'crazy_egg',
+    name: 'Crazy Egg',
+    category: 'behaviour',
+    script: /script\.crazyegg\.com/i,
+    beacon: /tracking\.crazyegg\.com/i,
+    purpose: 'Heatmaps, scroll maps and simple A/B tests.',
+  },
+  {
+    key: 'contentsquare',
+    name: 'Contentsquare',
+    category: 'behaviour',
+    script: /t\.contentsquare\.net\/uxa/i,
+    beacon: /\.contentsquare\.net\//i,
+    purpose: 'Enterprise experience analytics (zoning, journeys, replay).',
+  },
+  {
+    key: 'vwo',
+    name: 'VWO',
+    category: 'testing',
+    script: /visualwebsiteoptimizer\.com|_vwo_code/i,
+    beacon: /\.visualwebsiteoptimizer\.com\//i,
+    purpose: 'A/B testing, heatmaps and personalisation.',
+  },
+  {
+    key: 'optimizely',
+    name: 'Optimizely',
+    category: 'testing',
+    script: /cdn\.optimizely\.com\/js/i,
+    beacon: /logx\.optimizely\.com/i,
+    purpose: 'A/B and multivariate testing.',
+  },
+  {
+    key: 'convert',
+    name: 'Convert Experiences',
+    category: 'testing',
+    script: /convertexperiments\.com/i,
+    beacon: /convertexperiments\.com\//i,
+    purpose: 'Privacy-friendly A/B testing.',
+  },
+  {
+    key: 'ab_tasty',
+    name: 'AB Tasty',
+    category: 'testing',
+    script: /try\.abtasty\.com/i,
+    beacon: /ariane\.abtasty\.com/i,
+    purpose: 'A/B testing and personalisation.',
+  },
+  {
+    key: 'intelligems',
+    name: 'Intelligems',
+    category: 'testing',
+    script: /intelligems\.io|cdn\.intelligems/i,
+    beacon: /api\.intelligems\.io/i,
+    purpose: 'Shopify price, shipping and content A/B tests.',
+  },
+  {
+    key: 'shoplift',
+    name: 'Shoplift',
+    category: 'testing',
+    script: /shoplift\.ai|shoplift-script/i,
+    beacon: /shoplift\.ai\//i,
+    purpose: 'Shopify theme A/B tests.',
   },
   {
     key: 'triple_whale',

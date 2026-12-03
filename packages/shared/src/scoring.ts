@@ -13,6 +13,8 @@ export const CATEGORY_WEIGHTS: Record<CheckCategory, number> = {
   aov_levers: 10,
   navigation_discovery: 10,
   mobile_ux: 10,
+  /** Readiness to measure and test; reported, never part of the overall score. */
+  measurement: 0,
 };
 
 /** Effort at or below this is a "quick win" (PRD §4). */
