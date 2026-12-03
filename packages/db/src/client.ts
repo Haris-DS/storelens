@@ -5,6 +5,8 @@ export interface CreatePrismaClientOptions {
   connectionString: string;
   /** Max pool size. Serverless (web) should stay small; the worker can use more. */
   maxConnections?: number;
+  /** Close idle connections after this long (serverless should release them quickly). */
+  idleTimeoutMillis?: number;
   /** Log slow/all queries in development. */
   log?: Array<'query' | 'info' | 'warn' | 'error'>;
 }
@@ -18,7 +20,7 @@ export function createPrismaClient(options: CreatePrismaClientOptions): PrismaCl
     connectionString: options.connectionString,
     max: options.maxConnections ?? 5,
     connectionTimeoutMillis: 5_000,
-    idleTimeoutMillis: 30_000,
+    idleTimeoutMillis: options.idleTimeoutMillis ?? 30_000,
   });
   return new PrismaClient({ adapter, log: options.log ?? ['warn', 'error'] });
 }
@@ -39,10 +41,12 @@ export function getPrisma(): PrismaClient {
     throw new Error('DATABASE_URL is not set');
   }
   const maxConnections = Number.parseInt(process.env.DATABASE_POOL_MAX ?? '', 10);
+  const idleMs = Number.parseInt(process.env.DATABASE_IDLE_MS ?? '', 10);
   const client = createPrismaClient({
     connectionString,
     maxConnections:
       Number.isFinite(maxConnections) && maxConnections > 0 ? maxConnections : undefined,
+    idleTimeoutMillis: Number.isFinite(idleMs) && idleMs > 0 ? idleMs : undefined,
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
   g.__storelensPrisma = client;
