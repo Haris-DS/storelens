@@ -42,12 +42,43 @@ export async function runRetentionCleanup(
   const orphanStores = await input.prisma.store.deleteMany({
     where: { orgId: null, audits: { none: {} } },
   });
-  log.info({ deleted, orphanStores: orphanStores.count }, 'retention cleanup complete');
+  // Sign-up / sign-in activity is kept for 180 days.
+  const oldEvents = await input.prisma.authEvent.deleteMany({
+    where: { createdAt: { lt: new Date(now.getTime() - 180 * 86_400_000) } },
+  });
+  log.info(
+    { deleted, orphanStores: orphanStores.count, authEvents: oldEvents.count },
+    'retention cleanup complete',
+  );
   return { deleted };
 }
 
-export async function runMaintenanceJob(input: RunMaintenanceJobInput): Promise<void> {
+/** Remove stored files (screenshots, PDFs) of audits an admin deleted from the web app. */
+export async function deleteAuditAssets(
+  input: Omit<RunMaintenanceJobInput, 'task'> & { auditIds: string[] },
+): Promise<{ cleaned: number }> {
+  const log = logger.child({ job: 'delete_audit_assets' });
+  const storage = input.storage ?? createStorage(input.env);
+  let cleaned = 0;
+  for (const id of input.auditIds) {
+    try {
+      await storage.deletePrefix(`audits/${id}/`);
+      cleaned += 1;
+    } catch (error) {
+      log.warn({ err: error, auditId: id }, 'storage cleanup failed');
+    }
+  }
+  log.info({ cleaned, requested: input.auditIds.length }, 'deleted audit files');
+  return { cleaned };
+}
+
+export async function runMaintenanceJob(
+  input: RunMaintenanceJobInput & { auditIds?: string[] },
+): Promise<void> {
   switch (input.task) {
+    case 'delete_audit_assets':
+      await deleteAuditAssets({ ...input, auditIds: input.auditIds ?? [] });
+      return;
     case 'retention_cleanup':
       await runRetentionCleanup(input);
       return;

@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 /** `owner` items are visible to super admins only. */
 const NAV = [
   { href: '/admin', label: 'Overview' },
+  { href: '/admin/signups', label: 'Sign-ups & logins' },
   { href: '/admin/users', label: 'Users' },
   { href: '/admin/subscribers', label: 'Subscribers', owner: true },
   { href: '/admin/payments', label: 'Payments', owner: true },

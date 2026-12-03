@@ -14,6 +14,7 @@ import {
   normalizeStoreUrl,
   type AuditErrorCode,
   type AuditStatusView,
+  inactiveAccountMessage,
 } from '@storelens/shared';
 import { randomToken } from '@storelens/shared/server';
 import { parseJsonColumnOr } from '@storelens/db';
@@ -55,11 +56,11 @@ async function enforcePlanAllowance(userId: string, domain: string): Promise<voi
     select: { id: true, role: true, status: true },
   });
   if (!user) return;
-  if (user.status === 'suspended')
+  if (user.status !== 'active')
     throw new ApiError(
       403,
-      'ACCOUNT_SUSPENDED',
-      'Your account is suspended. Please contact support.',
+      `ACCOUNT_${user.status.toUpperCase()}`,
+      inactiveAccountMessage(user.status),
     );
   const ent = await entitlementsFor(user);
   if (!ent) return;

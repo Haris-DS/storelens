@@ -5,7 +5,7 @@ import { analyzeCatalog } from '@storelens/shared';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { allowRequest } from '@/lib/memory-rate-limit';
-import { apiError, handle, parseBody } from '@/lib/request';
+import { apiError, handle, inactiveAccountError, parseBody } from '@/lib/request';
 import { StoreScanError, scanStore } from '@/lib/store-scan';
 import { MAX_TRACKED_STORES, SCANS_KEPT_PER_STORE } from '@/lib/store-scans';
 
@@ -23,8 +23,7 @@ export function POST(req: Request): Promise<Response> {
   return handle(async () => {
     const user = await currentUser();
     if (!user) return apiError(401, 'SIGN_IN_REQUIRED', 'Sign in to scan stores.');
-    if (user.status === 'suspended')
-      return apiError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended.');
+    if (user.status !== 'active') return inactiveAccountError(user.status);
     const { url } = await parseBody(req, Input);
     if (!allowRequest(`scan:${user.id}`, 10, 3_600_000))
       return apiError(429, 'RATE_LIMITED', 'You can run 10 scans an hour. Try again later.', {
