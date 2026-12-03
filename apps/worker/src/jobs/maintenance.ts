@@ -46,8 +46,32 @@ export async function runRetentionCleanup(
   return { deleted };
 }
 
-export async function runMaintenanceJob(input: RunMaintenanceJobInput): Promise<void> {
+/** Remove stored files (screenshots, PDFs) of audits an admin deleted from the web app. */
+export async function deleteAuditAssets(
+  input: Omit<RunMaintenanceJobInput, 'task'> & { auditIds: string[] },
+): Promise<{ cleaned: number }> {
+  const log = logger.child({ job: 'delete_audit_assets' });
+  const storage = input.storage ?? createStorage(input.env);
+  let cleaned = 0;
+  for (const id of input.auditIds) {
+    try {
+      await storage.deletePrefix(`audits/${id}/`);
+      cleaned += 1;
+    } catch (error) {
+      log.warn({ err: error, auditId: id }, 'storage cleanup failed');
+    }
+  }
+  log.info({ cleaned, requested: input.auditIds.length }, 'deleted audit files');
+  return { cleaned };
+}
+
+export async function runMaintenanceJob(
+  input: RunMaintenanceJobInput & { auditIds?: string[] },
+): Promise<void> {
   switch (input.task) {
+    case 'delete_audit_assets':
+      await deleteAuditAssets({ ...input, auditIds: input.auditIds ?? [] });
+      return;
     case 'retention_cleanup':
       await runRetentionCleanup(input);
       return;

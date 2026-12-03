@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Badge } from '@storelens/ui';
+import { DeleteButton } from '@/components/admin/delete-button';
 import { formatCents, formatDate, requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
 
@@ -22,7 +23,8 @@ export default async function AdminAuditsPage({
 }) {
   // Defence in depth: the layout also checks, but layouts are not re-run on every
   // client navigation / RSC request, so each admin page guards itself.
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const owner = admin.role === 'superadmin';
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageParam ?? '1', 10) || 1);
   const prisma = db();
@@ -96,13 +98,22 @@ export default async function AdminAuditsPage({
                   <td className="px-3 py-2 text-xs text-muted-foreground">
                     {a.user?.email ?? 'anonymous'}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
                     <Link
                       href={a.status === 'done' ? `/audits/${a.id}/report` : `/audits/${a.id}`}
                       className="text-primary underline-offset-2 hover:underline"
                     >
                       Open
                     </Link>
+                    {owner ? (
+                      <span className="ml-1 align-middle">
+                        <DeleteButton
+                          url={`/api/admin/audits/${a.id}`}
+                          what={`the report for ${a.store.domain}`}
+                          compact
+                        />
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               );

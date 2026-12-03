@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { AdminUserUpdateSchema } from '@storelens/shared';
-import { adminOrNull } from '@/lib/admin-billing';
+import { adminOrNull, superAdminOrNull } from '@/lib/admin-billing';
+import { deleteUser } from '@/lib/admin-delete';
 import { startSignupTrial } from '@/lib/billing';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
@@ -70,5 +71,24 @@ export function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }): P
       });
     }
     return NextResponse.json({ ok: true });
+  });
+}
+
+/**
+ * DELETE /api/admin/users/:id — super admin only: permanently delete an account, its reports
+ * and its sign-in. Super admins (including yourself) cannot be deleted here.
+ */
+export function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  return handle(async () => {
+    const admin = await superAdminOrNull();
+    if (!admin) return apiError(404, 'NOT_FOUND', 'Not found.');
+    const { id } = await ctx.params;
+    const user = await db().user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!user) return apiError(404, 'NOT_FOUND', 'User not found.');
+    if (user.id === admin.id || user.role === 'superadmin')
+      return apiError(400, 'CANNOT_DELETE', 'Super admin accounts cannot be deleted here.');
+    const result = await deleteUser(id);
+    console.info('[admin] user deleted', { userId: id, by: admin.id, audits: result.audits });
+    return NextResponse.json({ ok: true, ...result });
   });
 }
