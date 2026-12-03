@@ -91,7 +91,7 @@ function detectPopupsInPage(): RawPopup[] {
       ? 'cookie'
       : /verify your age|are you (over|of legal)|\b(18|21)\+|age verification/.test(lower)
         ? 'age_gate'
-        : /ship(ping)? to|select (your )?(country|region)|choose (your )?(country|region)|currency|language/.test(
+        : /ship(ping)? to|select (your )?(country|region)|choose (your )?(country|region)|currency|language|location|you are (in|visiting from)|your country/.test(
               lower,
             ) && !hasEmailInput
           ? 'geo'
@@ -194,10 +194,22 @@ function detectFloatingInPage(): FloatingElement[] {
  * chat bubbles sit) and report the fixed element covering it, if any.
  */
 function atcCoverInPage(): { kind: FloatingElement['kind']; label: string } | null | undefined {
-  const btn = document.querySelector<HTMLElement>(
-    'form[action*="/cart/add"] [type="submit"], form[action*="/cart/add"] button[name="add"], button[name="add"], [data-add-to-cart]',
+  // First visible add-to-cart control (themes often keep hidden copies for other variants).
+  const shown = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
+  };
+  const bySelector = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      'form[action*="/cart/add"] [type="submit"], form[action*="/cart/add"] button[name="add"], button[name="add"], [data-add-to-cart], [id*="AddToCart" i], [class*="add-to-cart" i]',
+    ),
   );
-  if (!btn || btn.getBoundingClientRect().width === 0) return undefined;
+  const byText = Array.from(
+    document.querySelectorAll<HTMLElement>('button, [role="button"]'),
+  ).filter((el) => /^\s*(add to (cart|bag|basket)|buy now)\b/i.test(el.innerText || ''));
+  const btn = [...bySelector, ...byText].find(shown);
+  if (!btn) return undefined;
   const classify = (el: Element) => {
     const meta = `${typeof el.className === 'string' ? el.className : ''} ${el.id} ${el.getAttribute('src') ?? ''}`;
     const text = ((el as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim();
@@ -241,6 +253,19 @@ function atcCoverInPage(): { kind: FloatingElement['kind']; label: string } | nu
   return null;
 }
 
+/**
+ * The worker runs through tsx (esbuild), which wraps named functions in a `__name(...)` helper.
+ * Functions serialised into the page carry those calls but not the helper, so every detector
+ * would throw `__name is not defined`. Define a no-op helper in the page first (a string is
+ * not transformed), then run the detector.
+ */
+const NAME_SHIM = 'globalThis.__name = globalThis.__name || ((f) => f)';
+
+async function inPage<T>(page: Page, fn: () => T, fallback: T): Promise<T> {
+  await page.evaluate(NAME_SHIM).catch(() => undefined);
+  return page.evaluate(fn).catch(() => fallback);
+}
+
 export interface WatchPopupsOptions {
   /** Navigation start (ms since epoch) for appearedAfterMs. */
   startedAt: number;
@@ -257,7 +282,7 @@ export async function watchPopups(page: Page, o: WatchPopupsOptions): Promise<Po
   const seen = new Map<string, PopupObservation>();
   const until = Math.min(o.startedAt + o.watchMs, o.deadline - 10_000);
   while (Date.now() < until && seen.size < 3) {
-    const found = await page.evaluate(detectPopupsInPage).catch(() => [] as RawPopup[]);
+    const found = await inPage(page, detectPopupsInPage, [] as RawPopup[]);
     for (const raw of found) {
       if (seen.has(raw.sig)) continue;
       const { sig, ...rest } = raw;
@@ -276,14 +301,18 @@ export async function watchPopups(page: Page, o: WatchPopupsOptions): Promise<Po
 /** Fixed elements left on screen (after popups were dismissed), at scroll position 0. */
 export async function detectFloating(page: Page): Promise<FloatingElement[]> {
   await page.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
-  return page.evaluate(detectFloatingInPage).catch(() => []);
+  return inPage(page, detectFloatingInPage, [] as FloatingElement[]);
 }
 
 /** What covers the add-to-cart button when scrolled into view (restores scroll to top). */
 export async function detectAtcCover(
   page: Page,
 ): Promise<OverlayReport['atcCoveredBy'] | undefined> {
-  const r = await page.evaluate(atcCoverInPage).catch(() => undefined);
+  const r = await inPage<OverlayReport['atcCoveredBy'] | undefined>(
+    page,
+    atcCoverInPage,
+    undefined,
+  );
   await page.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
   return r;
 }

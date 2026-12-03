@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { cn } from '@storelens/ui';
 import { ApprovalButtons } from '@/components/admin/approval-buttons';
 import { DeleteButton } from '@/components/admin/delete-button';
+import { EditLink } from '@/components/admin/edit-link';
 import { requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
 
@@ -138,6 +139,7 @@ export default async function AdminSignupsPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <ApprovalButtons userId={u.id} email={u.email} />
+                  <EditLink href={`/admin/users/${u.id}`} what={u.email} />
                   {owner ? (
                     <DeleteButton
                       url={`/api/admin/users/${u.id}`}
@@ -211,11 +213,22 @@ export default async function AdminSignupsPage({
                         {e.user?.status === 'pending' ? (
                           <ApprovalButtons userId={e.user.id} email={e.email} />
                         ) : null}
+                        {e.user ? (
+                          <EditLink href={`/admin/users/${e.user.id}`} what={e.email} />
+                        ) : null}
                         {owner && e.user && e.user.role !== 'superadmin' ? (
                           <DeleteButton
                             url={`/api/admin/users/${e.user.id}`}
                             what={`the account ${e.email}`}
                             confirmText={e.email}
+                            compact
+                          />
+                        ) : owner && !e.user ? (
+                          // No account behind this entry (failed sign-in, unconfirmed sign-up):
+                          // only the log entry itself can be removed.
+                          <DeleteButton
+                            url={`/api/admin/auth-events/${e.id}`}
+                            what="this log entry"
                             compact
                           />
                         ) : null}
