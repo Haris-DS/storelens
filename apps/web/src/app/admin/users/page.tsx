@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@storelens/ui';
 import { ApprovalButtons } from '@/components/admin/approval-buttons';
+import { DeleteButton } from '@/components/admin/delete-button';
 import { requireAdmin } from '@/lib/admin';
 import { listUsers } from '@/lib/admin-billing';
 import { db } from '@/lib/db';
@@ -23,7 +24,8 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const owner = admin.role === 'superadmin';
   const { q, status } = await searchParams;
   const onlyPending = status === 'pending';
   const [users, pendingCount] = await Promise.all([
@@ -79,6 +81,7 @@ export default async function AdminUsersPage({
               <th className="px-4 py-2.5 font-medium">Subscription</th>
               <th className="px-4 py-2.5 text-right font-medium">Audits (month)</th>
               <th className="px-4 py-2.5 font-medium">Joined</th>
+              {owner ? <th className="px-4 py-2.5" aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -127,11 +130,23 @@ export default async function AdminUsersPage({
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{u.auditsThisMonth}</td>
                 <td className="px-4 py-2.5 text-muted-foreground">{fmt(u.createdAt)}</td>
+                {owner ? (
+                  <td className="px-4 py-2.5 text-right">
+                    {u.role !== 'superadmin' && u.id !== admin.id ? (
+                      <DeleteButton
+                        url={`/api/admin/users/${u.id}`}
+                        what={`the account ${u.email} and all its reports`}
+                        confirmText={u.email}
+                        compact
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
               </tr>
             ))}
             {users.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={owner ? 7 : 6} className="px-4 py-8 text-center text-muted-foreground">
                   {onlyPending ? 'No sign-ups waiting for approval.' : 'No users found.'}
                 </td>
               </tr>

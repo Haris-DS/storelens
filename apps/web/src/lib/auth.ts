@@ -16,6 +16,8 @@ export interface CurrentUser {
    * accounts can sign in to see why, but cannot run audits or manage stores.
    */
   status: UserStatus;
+  /** True when this call created the account (first confirmed sign-in). */
+  created?: boolean;
 }
 
 /**
@@ -120,6 +122,7 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
     email: lower,
     role: (patch.role as UserRole | undefined) ?? user.role,
     status: (patch.status as UserStatus | undefined) ?? user.status,
+    created: !existing,
   };
 }
 

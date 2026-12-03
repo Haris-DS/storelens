@@ -42,7 +42,14 @@ export async function runRetentionCleanup(
   const orphanStores = await input.prisma.store.deleteMany({
     where: { orgId: null, audits: { none: {} } },
   });
-  log.info({ deleted, orphanStores: orphanStores.count }, 'retention cleanup complete');
+  // Sign-up / sign-in activity is kept for 180 days.
+  const oldEvents = await input.prisma.authEvent.deleteMany({
+    where: { createdAt: { lt: new Date(now.getTime() - 180 * 86_400_000) } },
+  });
+  log.info(
+    { deleted, orphanStores: orphanStores.count, authEvents: oldEvents.count },
+    'retention cleanup complete',
+  );
   return { deleted };
 }
 

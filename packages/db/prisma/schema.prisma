@@ -223,6 +223,7 @@ model User {
 
   payments           Payment[]
   shopifyConnections ShopifyConnection[]
+  authEvents         AuthEvent[]
   subscription       Subscription?
   planRequests       PlanRequest[]
   ownedOrganizations Organization[]      @relation("OrganizationOwner")
@@ -829,4 +830,25 @@ model ShopifyConnection {
 
   @@unique([userId, shopDomain])
   @@index([shopDomain])
+}
+
+/// Sign-up and sign-in activity for the admin "Sign-ups & logins" page. No passwords or raw
+/// IPs: the IP is a salted hash (same as audit rate limiting). Deleted after 180 days.
+model AuthEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  email     String
+  /// signup (form sent, email not confirmed yet) / confirmed (email confirmed, account created)
+  /// / signin / failed (wrong password or unconfirmed email)
+  kind      String
+  /// password / email_link / google
+  method    String?
+  ipHash    String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([email])
 }

@@ -16,7 +16,7 @@ export function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }):
     const audit = await db().audit.findUnique({ where: { id }, select: { id: true } });
     if (!audit) return apiError(404, 'NOT_FOUND', 'Report not found.');
     const deleted = await deleteAudits([id]);
-    console.info('[admin] audit deleted', { auditId: id, by: admin.id, rows: deleted });
+    console.warn('[admin] audit deleted', { auditId: id, by: admin.id, rows: deleted });
     return NextResponse.json({ ok: true, deleted });
   });
 }

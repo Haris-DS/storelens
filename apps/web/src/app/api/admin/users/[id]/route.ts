@@ -88,7 +88,7 @@ export function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }):
     if (user.id === admin.id || user.role === 'superadmin')
       return apiError(400, 'CANNOT_DELETE', 'Super admin accounts cannot be deleted here.');
     const result = await deleteUser(id);
-    console.info('[admin] user deleted', { userId: id, by: admin.id, audits: result.audits });
+    console.warn('[admin] user deleted', { userId: id, by: admin.id, audits: result.audits });
     return NextResponse.json({ ok: true, ...result });
   });
 }
