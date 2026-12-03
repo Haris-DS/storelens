@@ -40,6 +40,13 @@ export default async function AdminOverviewPage() {
   ];
 
   const business = [
+    {
+      label: 'Waiting for approval',
+      value: String(b.pendingUsers),
+      sub: 'new sign-ups to approve',
+      href: '/admin/users?status=pending',
+      tone: b.pendingUsers > 0 ? 'text-primary' : '',
+    },
     { label: 'Registered users', value: String(b.users), sub: `${b.newUsers30d} new in 30 days` },
     { label: 'Suspended', value: String(b.suspended), sub: 'accounts blocked from audits' },
     {

@@ -1,12 +1,18 @@
 import 'server-only';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
-import { QUEUE_NAMES, type AuditJobData, type PdfJobData } from '@storelens/shared';
+import {
+  QUEUE_NAMES,
+  type AuditJobData,
+  type MaintenanceJobData,
+  type PdfJobData,
+} from '@storelens/shared';
 import { env } from './env';
 
 interface QueueBundle {
   audit: Queue<AuditJobData>;
   pdf: Queue<PdfJobData>;
+  maintenance: Queue<MaintenanceJobData>;
 }
 
 type GlobalWithQueues = typeof globalThis & { __storelensQueues?: QueueBundle };
@@ -39,6 +45,15 @@ export function queues(): QueueBundle {
         attempts: 2,
         removeOnComplete: { age: 24 * 3600 },
         removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    maintenance: new Queue<MaintenanceJobData>(QUEUE_NAMES.maintenance, {
+      connection,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: { age: 7 * 24 * 3600 },
+        removeOnFail: { age: 30 * 24 * 3600 },
       },
     }),
   };
@@ -93,4 +108,18 @@ export async function enqueuePdf(auditId: string): Promise<string | undefined> {
   const job = await queues().pdf.add('pdf', { auditId }, { jobId: `pdf-${auditId}-${Date.now()}` });
   await wakeWorker();
   return job.id;
+}
+
+/**
+ * Ask the worker to remove the stored files of deleted audits. Not urgent (the files are
+ * unlinked and unguessable), so the worker is not woken: its next run (an audit, or the daily
+ * schedule) picks the job up.
+ */
+export async function enqueueAuditAssetCleanup(auditIds: string[]): Promise<void> {
+  for (let i = 0; i < auditIds.length; i += 1000) {
+    await queues().maintenance.add('delete_audit_assets', {
+      task: 'delete_audit_assets',
+      auditIds: auditIds.slice(i, i + 1000),
+    });
+  }
 }

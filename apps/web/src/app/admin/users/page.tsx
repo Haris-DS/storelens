@@ -1,6 +1,17 @@
 import Link from 'next/link';
+import { cn } from '@storelens/ui';
+import { ApprovalButtons } from '@/components/admin/approval-buttons';
+import { DeleteButton } from '@/components/admin/delete-button';
 import { requireAdmin } from '@/lib/admin';
 import { listUsers } from '@/lib/admin-billing';
+import { db } from '@/lib/db';
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'waiting for approval',
+  active: 'active',
+  suspended: 'suspended',
+  rejected: 'rejected',
+};
 
 export const metadata = { title: 'Admin · Users' };
 export const dynamic = 'force-dynamic';
@@ -11,14 +22,41 @@ const fmt = (d: Date | null) =>
 export default async function AdminUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  await requireAdmin();
-  const { q } = await searchParams;
-  const users = await listUsers(q?.trim() || null);
+  const admin = await requireAdmin();
+  const owner = admin.role === 'superadmin';
+  const { q, status } = await searchParams;
+  const onlyPending = status === 'pending';
+  const [users, pendingCount] = await Promise.all([
+    listUsers(q?.trim() || null, new Date(), onlyPending ? 'pending' : undefined),
+    db().user.count({ where: { status: 'pending' } }),
+  ]);
+  const tab = (active: boolean) =>
+    cn(
+      'rounded-full border px-3 py-1.5 text-xs',
+      active
+        ? 'border-primary bg-primary/10 font-semibold'
+        : 'border-border text-muted-foreground hover:text-foreground',
+    );
   return (
     <div className="space-y-4">
+      <nav aria-label="Filter users" className="flex flex-wrap gap-1.5">
+        <Link href="/admin/users" className={tab(!onlyPending)}>
+          All users
+        </Link>
+        <Link href="/admin/users?status=pending" className={tab(onlyPending)}>
+          Waiting for approval{pendingCount ? ` (${pendingCount})` : ''}
+        </Link>
+      </nav>
+      {onlyPending && users.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Approve to give the account access (its free trial starts now). Reject to decline it; you
+          can change this later on the user&rsquo;s page.
+        </p>
+      ) : null}
       <form className="flex max-w-md gap-2" action="/admin/users">
+        {onlyPending ? <input type="hidden" name="status" value="pending" /> : null}
         <label htmlFor="user-q" className="sr-only">
           Search users
         </label>
@@ -43,6 +81,7 @@ export default async function AdminUsersPage({
               <th className="px-4 py-2.5 font-medium">Subscription</th>
               <th className="px-4 py-2.5 text-right font-medium">Audits (month)</th>
               <th className="px-4 py-2.5 font-medium">Joined</th>
+              {owner ? <th className="px-4 py-2.5" aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -66,12 +105,21 @@ export default async function AdminUsersPage({
                 </td>
                 <td className="px-4 py-2.5">
                   <span
-                    className={
-                      u.status === 'suspended' ? 'text-destructive' : 'text-muted-foreground'
-                    }
+                    className={cn(
+                      u.status === 'suspended' || u.status === 'rejected'
+                        ? 'text-destructive'
+                        : u.status === 'pending'
+                          ? 'font-semibold text-primary'
+                          : 'text-muted-foreground',
+                    )}
                   >
-                    {u.status}
+                    {STATUS_LABEL[u.status] ?? u.status}
                   </span>
+                  {u.status === 'pending' ? (
+                    <div className="mt-1.5">
+                      <ApprovalButtons userId={u.id} email={u.email} />
+                    </div>
+                  ) : null}
                 </td>
                 <td className="px-4 py-2.5">
                   {u.planName ?? <span className="text-muted-foreground">Free</span>}
@@ -82,12 +130,24 @@ export default async function AdminUsersPage({
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{u.auditsThisMonth}</td>
                 <td className="px-4 py-2.5 text-muted-foreground">{fmt(u.createdAt)}</td>
+                {owner ? (
+                  <td className="px-4 py-2.5 text-right">
+                    {u.role !== 'superadmin' && u.id !== admin.id ? (
+                      <DeleteButton
+                        url={`/api/admin/users/${u.id}`}
+                        what={`the account ${u.email} and all its reports`}
+                        confirmText={u.email}
+                        compact
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
               </tr>
             ))}
             {users.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                  No users found.
+                <td colSpan={owner ? 7 : 6} className="px-4 py-8 text-center text-muted-foreground">
+                  {onlyPending ? 'No sign-ups waiting for approval.' : 'No users found.'}
                 </td>
               </tr>
             ) : null}

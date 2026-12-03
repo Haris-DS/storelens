@@ -19,6 +19,8 @@ export const PdfJobDataSchema = z.object({
 export type PdfJobData = z.infer<typeof PdfJobDataSchema>;
 
 export const MaintenanceJobDataSchema = z.object({
-  task: z.enum(['retention_cleanup', 'sync_check_definitions']),
+  task: z.enum(['retention_cleanup', 'sync_check_definitions', 'delete_audit_assets']),
+  /** delete_audit_assets: audits deleted by an admin whose stored files should be removed. */
+  auditIds: z.array(z.string().min(1).max(64)).max(5000).optional(),
 });
 export type MaintenanceJobData = z.infer<typeof MaintenanceJobDataSchema>;

@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     QUEUE_NAMES.maintenance,
     track(async (job) => {
       const data = MaintenanceJobDataSchema.parse(job.data);
-      await runMaintenanceJob({ task: data.task, prisma, env });
+      await runMaintenanceJob({ task: data.task, auditIds: data.auditIds, prisma, env });
     }),
     { connection, concurrency: 1 },
   );

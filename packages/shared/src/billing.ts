@@ -23,8 +23,25 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export const BILLING_INTERVALS = ['month', 'year'] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
 
-export const USER_STATUSES = ['active', 'suspended'] as const;
+/**
+ * pending = signed up, waiting for an admin to approve (when sign-up approval is on);
+ * rejected = an admin declined the sign-up; suspended = blocked after being active.
+ * Only `active` accounts can use the app.
+ */
+export const USER_STATUSES = ['pending', 'active', 'suspended', 'rejected'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
+
+/** Why an account that is not active cannot use the app (shown to the customer). */
+export function inactiveAccountMessage(status: UserStatus): string {
+  switch (status) {
+    case 'pending':
+      return 'Your account is waiting for approval. We will email you as soon as it is approved.';
+    case 'rejected':
+      return 'Your sign-up was not approved. Please contact support if you think this is a mistake.';
+    default:
+      return 'Your account is suspended. Please contact support.';
+  }
+}
 
 export const PLAN_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'canceled'] as const;
 export type PlanRequestStatus = (typeof PLAN_REQUEST_STATUSES)[number];
@@ -63,6 +80,8 @@ export const SignupSettingSchema = z.object({
   /** Plan new accounts start a trial on; null = no trial (free tier). */
   planId: z.enum(PLAN_IDS).nullable(),
   trialDays: z.number().int().min(0).max(90),
+  /** New accounts wait for an admin to approve them before they can use the app. */
+  requireApproval: z.boolean().default(true),
 });
 export type SignupSetting = z.infer<typeof SignupSettingSchema>;
 
@@ -70,7 +89,11 @@ export type SignupSetting = z.infer<typeof SignupSettingSchema>;
 export const FreeTierSchema = PlanLimitsSchema;
 export type FreeTier = PlanLimits;
 
-export const DEFAULT_SIGNUP: SignupSetting = { planId: 'premium', trialDays: 14 };
+export const DEFAULT_SIGNUP: SignupSetting = {
+  planId: 'premium',
+  trialDays: 14,
+  requireApproval: true,
+};
 export const DEFAULT_FREE_TIER: FreeTier = {
   auditsPerMonth: 2,
   storesPerMonth: 1,

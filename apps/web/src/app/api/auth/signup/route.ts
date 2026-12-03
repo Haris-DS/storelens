@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { InvalidStoreUrlError, normalizeStoreUrl, SignupInputSchema } from '@storelens/shared';
 import { env } from '@/lib/env';
+import { recordAuthEvent } from '@/lib/auth-events';
 import { authLimit } from '@/lib/memory-rate-limit';
 import { ApiError, handle, ipHashFor, parseBody } from '@/lib/request';
 import { createServerSupabase } from '@/lib/supabase';
@@ -32,7 +33,7 @@ export function POST(req: Request): Promise<Response> {
     }
     const callback = new URL('/auth/callback', env().NEXT_PUBLIC_APP_URL);
     callback.searchParams.set('next', input.next ?? '/dashboard');
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: input.email,
       password: input.password,
       options: {
@@ -54,6 +55,13 @@ export function POST(req: Request): Promise<Response> {
       );
     if (error && /password/i.test(error.message))
       throw new ApiError(400, 'WEAK_PASSWORD', error.message);
+    if (!error)
+      await recordAuthEvent(req, {
+        email: input.email,
+        kind: 'signup',
+        method: 'password',
+        userId: data.user?.id,
+      });
     return NextResponse.json({ ok: true });
   });
 }

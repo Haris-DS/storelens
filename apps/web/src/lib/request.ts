@@ -1,6 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import type { ZodType } from 'zod';
+import { inactiveAccountMessage, type UserStatus } from '@storelens/shared';
 import { hashIp } from '@storelens/shared/server';
 import { env } from './env';
 
@@ -68,4 +69,9 @@ export function handle(fn: () => Promise<Response>): Promise<Response> {
     console.error('[api] unhandled error', error);
     return apiError(500, 'INTERNAL', 'Something went wrong. Please try again.');
   });
+}
+
+/** 403 for a signed-in account that may not use the app (pending, rejected or suspended). */
+export function inactiveAccountError(status: UserStatus): NextResponse {
+  return apiError(403, `ACCOUNT_${status.toUpperCase()}`, inactiveAccountMessage(status));
 }
