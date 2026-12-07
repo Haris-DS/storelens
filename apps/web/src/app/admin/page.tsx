@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { Card, CardContent } from '@storelens/ui';
-import { formatCents, loadOverviewStats, requireAdmin } from '@/lib/admin';
+import { formatCents, loadOverviewStats, loadRetentionStatus, requireAdmin } from '@/lib/admin';
 import { loadBusinessStats, loadPaymentStats } from '@/lib/admin-billing';
 import { formatPrice } from '@/lib/billing';
+import { RetentionStatusCard } from './retention-status';
 
 export const metadata = { title: 'Admin' };
 export const dynamic = 'force-dynamic';
@@ -12,10 +13,11 @@ export default async function AdminOverviewPage() {
   // client navigation / RSC request, so each admin page guards itself.
   const me = await requireAdmin();
   const owner = me.role === 'superadmin';
-  const [s, b, pay] = await Promise.all([
+  const [s, b, pay, retention] = await Promise.all([
     loadOverviewStats(),
     loadBusinessStats(),
     loadPaymentStats(),
+    loadRetentionStatus(),
   ]);
   const stats = [
     { label: 'Audits (7d)', value: String(s.last7), sub: `${s.total} all time` },
@@ -159,6 +161,7 @@ export default async function AdminOverviewPage() {
             for error codes.
           </p>
         </div>
+        <RetentionStatusCard status={retention.status} overdue={retention.overdue} />
       </section>
     </div>
   );

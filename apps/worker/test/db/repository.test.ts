@@ -105,14 +105,24 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
     expect(saved.store.platform).toBe('shopify');
     expect(saved.store.themeName).toBe('Dawn');
 
-    // Retention: the audit is anonymous and expired → removed with its store (no org, no audits).
+    // Retention: the audit is anonymous and expired. Report mode (the default) only counts it…
     const env = { STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: dir } as Env;
-    const result = await runRetentionCleanup({
+    const report = await runRetentionCleanup({
       prisma,
       env,
       storage: new LocalStorage(dir, undefined),
     });
-    expect(result.deleted).toBeGreaterThanOrEqual(1);
+    expect(report.mode).toBe('report');
+    expect(report.expiredAudits).toBeGreaterThanOrEqual(1);
+    expect(await prisma.audit.findUnique({ where: { id: audit.id } })).not.toBeNull();
+    // …delete mode removes it with its store (no org, no audits, no merchant data).
+    const result = await runRetentionCleanup({
+      prisma,
+      env,
+      mode: 'delete',
+      storage: new LocalStorage(dir, undefined),
+    });
+    expect(result.deletedAudits).toBeGreaterThanOrEqual(1);
     expect(await prisma.audit.findUnique({ where: { id: audit.id } })).toBeNull();
     expect(await prisma.store.findUnique({ where: { id: store.id } })).toBeNull();
   });
@@ -138,6 +148,44 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
       errorMessage: 'challenge',
     });
     await prisma.audit.delete({ where: { id: audit.id } });
+    await prisma.store.delete({ where: { id: store.id } });
+  });
+
+  it('retention keeps leads and stores with merchant data', async () => {
+    const domain = `kept-${Date.now()}.example.com`;
+    const store = await prisma.store.create({ data: { url: `https://${domain}`, domain } });
+    await prisma.storeMetrics.create({
+      data: {
+        storeId: store.id,
+        monthlySessions: 1000,
+        conversionRate: 0.02,
+        aov: 50,
+        currency: 'USD',
+      },
+    });
+    const audit = await prisma.audit.create({
+      data: {
+        storeId: store.id,
+        shareToken: `tok-k-${Date.now()}`,
+        expiresAt: new Date(Date.now() - 86_400_000),
+      },
+    });
+    const lead = await prisma.lead.create({
+      data: { auditId: audit.id, name: 'Test', email: 'lead@example.com' },
+    });
+    const env = { STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: dir } as Env;
+    await runRetentionCleanup({
+      prisma,
+      env,
+      mode: 'delete',
+      storage: new LocalStorage(dir, undefined),
+    });
+    expect(await prisma.audit.findUnique({ where: { id: audit.id } })).toBeNull();
+    expect(await prisma.lead.findUnique({ where: { id: lead.id } })).toMatchObject({
+      auditId: null,
+    });
+    expect(await prisma.store.findUnique({ where: { id: store.id } })).not.toBeNull();
+    await prisma.lead.delete({ where: { id: lead.id } });
     await prisma.store.delete({ where: { id: store.id } });
   });
 });
