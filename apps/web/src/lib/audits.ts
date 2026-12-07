@@ -30,6 +30,11 @@ export interface CreateAuditParams {
   userId: string | null;
   /** Admins are exempt from the per-account daily limit (never from the burst limit). */
   isAdmin?: boolean;
+  /**
+   * Bot protection is weak (production on Turnstile test keys): anonymous audits also share a
+   * global hourly limit.
+   */
+  weakBotProtection?: boolean;
   notifyEmail?: string;
   force?: boolean;
   /** Market the store sells to (validated playbook code). */
@@ -279,16 +284,23 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
   const now = Date.now();
   const burstSince = new Date(now - AUDIT_RATE_LIMITS.ipBurst.windowMs);
   const daySince = new Date(now - AUDIT_RATE_LIMITS.dayMs);
-  const [ipBurst, daily] = await Promise.all([
+  const hourSince = new Date(now - AUDIT_RATE_LIMITS.hourMs);
+  const countGlobal = !params.userId && Boolean(params.weakBotProtection);
+  const [ipBurst, daily, anonymousGlobalHour] = await Promise.all([
     prisma.audit.count({ where: { ipHash: params.ipHash, createdAt: { gte: burstSince } } }),
     params.userId
       ? prisma.audit.count({ where: { userId: params.userId, createdAt: { gte: daySince } } })
       : prisma.audit.count({
           where: { ipHash: params.ipHash, userId: null, createdAt: { gte: daySince } },
         }),
+    countGlobal
+      ? prisma.audit.count({ where: { userId: null, createdAt: { gte: hourSince } } })
+      : Promise.resolve(undefined),
   ]);
   const decision = auditRateLimitDecision(
-    params.userId ? { ipBurst, accountDay: daily } : { ipBurst, anonymousDay: daily },
+    params.userId
+      ? { ipBurst, accountDay: daily }
+      : { ipBurst, anonymousDay: daily, anonymousGlobalHour },
     { authenticated: Boolean(params.userId), admin: Boolean(params.isAdmin) },
   );
   if (!decision.ok) {

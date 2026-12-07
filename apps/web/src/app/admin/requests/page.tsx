@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { isSuperAdmin } from '@storelens/shared';
 import { RequestActions } from '@/components/admin/forms';
 import { requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
@@ -7,7 +8,8 @@ export const metadata = { title: 'Admin · Plan requests' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminRequestsPage() {
-  await requireAdmin();
+  const me = await requireAdmin();
+  const canApprove = isSuperAdmin(me.role);
   const requests = await db().planRequest.findMany({
     orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
     take: 100,
@@ -52,7 +54,7 @@ export default async function AdminRequestsPage() {
                   <p className="mt-0.5 text-xs text-muted-foreground">“{r.message}”</p>
                 ) : null}
               </div>
-              <RequestActions id={r.id} />
+              <RequestActions id={r.id} canApprove={canApprove} />
             </li>
           ))}
           {pending.length === 0 ? (

@@ -537,13 +537,15 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
 
 // ---------------------------------------------------------------------------------------------
 
-export function RequestActions({ id }: { id: string }) {
+/** Approving grants a paid plan: owner (super admin) only. Any staff member can reject. */
+export function RequestActions({ id, canApprove }: { id: string; canApprove: boolean }) {
   const { state, error, run } = useSubmit();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={state === 'saving'}
+        disabled={state === 'saving' || !canApprove}
+        title={canApprove ? undefined : 'Only the owner can activate paid plans.'}
         onClick={() =>
           void run(() => send(`/api/admin/plan-requests/${id}`, 'POST', { decision: 'approve' }))
         }

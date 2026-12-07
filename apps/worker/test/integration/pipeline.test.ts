@@ -56,6 +56,7 @@ function envFor(appUrl = 'https://storelens.test'): Env {
     ALLOW_PRIVATE_TARGETS: true,
     SENTRY_DSN: undefined,
     RETENTION_MODE: 'report',
+    BROWSER_SANDBOX: true,
   };
 }
 

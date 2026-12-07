@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { isSuperAdmin } from '@storelens/shared';
 import { adminOrNull, periodEnd } from '@/lib/admin-billing';
 import { db } from '@/lib/db';
 import { apiError, handle, parseBody } from '@/lib/request';
@@ -12,6 +13,8 @@ const Body = z.object({ decision: z.enum(['approve', 'reject']) });
 /**
  * POST /api/admin/plan-requests/:id — approve (activates the plan for one billing period,
  * renewable by the admin until payments are integrated) or reject a customer's plan request.
+ * Approving grants a paid plan, so only the owner (super admin) may approve; any staff member
+ * may reject.
  */
 export function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   return handle(async () => {
@@ -19,6 +22,8 @@ export function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Pr
     if (!admin) return apiError(404, 'NOT_FOUND', 'Not found.');
     const { id } = await ctx.params;
     const { decision } = await parseBody(req, Body);
+    if (decision === 'approve' && !isSuperAdmin(admin.role))
+      return apiError(403, 'OWNER_ONLY', 'Only the owner can activate paid plans.');
     const prisma = db();
     const request = await prisma.planRequest.findUnique({ where: { id } });
     if (!request || request.status !== 'pending')

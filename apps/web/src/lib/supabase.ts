@@ -3,6 +3,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { env } from './env';
+import { sessionCookieOptions } from './session-cookies';
 
 export function authConfigured(): boolean {
   const e = env();
@@ -19,6 +20,7 @@ export async function createServerSupabase(): Promise<SupabaseClient | null> {
   if (!e.NEXT_PUBLIC_SUPABASE_URL || !e.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null;
   const jar = await cookies();
   return createServerClient(e.NEXT_PUBLIC_SUPABASE_URL, e.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    cookieOptions: sessionCookieOptions(e.NEXT_PUBLIC_APP_URL),
     cookies: {
       getAll() {
         return jar.getAll();
