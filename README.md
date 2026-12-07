@@ -212,6 +212,8 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
   `BROWSER_SANDBOX=false`, with a warning, only when the runner cannot provide one); secrets
   reach only the steps that need them; GitHub Actions are pinned to commit SHAs and updated by
   a weekly Dependabot pull request.
+- **Repository**: private. Every pull request's commits are scanned for secrets with gitleaks,
+  because GitHub Free offers no secret scanning or push protection for private repositories.
 - **Retention**: the worker's daily clean-up deletes anonymous audits 30 days after they run and
   sign-in activity after 180 days once the repository variable `RETENTION_MODE=delete` is set
   (the default, `report`, only counts what is due). See [`docs/DEPLOY.md`](docs/DEPLOY.md#retention-and-data).
@@ -257,7 +259,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 ## Conventions
 
 - TypeScript strict mode everywhere; every external input (HTTP body, LLM output, crawler output, Shopify JSON) is validated with zod.
-- Conventional commits; one feature per branch; every change reaches the protected `main` through a pull request with green CI (the local workflow of ADR-011 predates the GitHub remote).
+- Conventional commits; one feature per branch; every change reaches `main` through a pull request with green CI. This is a working rule: GitHub Free cannot protect branches in a private repository (the local workflow of ADR-011 predates the GitHub remote).
 - No fake data in product code. Seed data lives only in `scripts/seed` and tests; the seed only syncs check definitions.
 - Checks are pure functions over serialized page captures (ADR-007); adding a check is one file plus fixtures, registered in `packages/checks/src/registry.ts`.
-- CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, unit/integration tests (with Postgres), catalog drift check, and the E2E suite.
+- CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, unit/integration tests (with Postgres), catalog drift check, and the E2E suite on pull requests that change more than docs. `.github/workflows/secret-scan.yml` checks every pull request's commits for secrets (gitleaks). Actions minutes are limited and shared with the audit worker ([`docs/DEPLOY.md`](docs/DEPLOY.md#actions-minutes-and-the-private-repository)).

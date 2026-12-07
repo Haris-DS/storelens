@@ -1,6 +1,6 @@
 # ADR-011: Local git workflow until a remote exists
 
-Status: superseded (2026-12). The repository now lives on GitHub with a protected `main`: every change lands through a pull request with green CI. Conventional commits still apply.
+Status: superseded (2026-12). The repository now lives on GitHub (private since 2026-12-08): every change lands on `main` through a pull request with green CI. Conventional commits still apply.
 
 ## Context
 

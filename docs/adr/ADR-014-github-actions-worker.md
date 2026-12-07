@@ -1,6 +1,7 @@
 # ADR-014: On-demand worker on GitHub Actions
 
-Status: accepted (2026-12-02). Amends ADR-013 (worker host only).
+Status: accepted (2026-12-02). Amends ADR-013 (worker host only). Updated 2026-12-03 (minute
+budget) and 2026-12-08 (private repository).
 
 ## Context
 
@@ -50,3 +51,20 @@ a month). The 10-minute safety-net schedule would have used ~290 minutes a day, 
 once a day (04:05 UTC: retention cleanup + anything a failed dispatch missed), and the worker
 exits after 30 s idle instead of 90 s. An audit costs about 2–3 billed minutes; CI about 6
 minutes per push. Watch usage in GitHub → Settings → Billing and plans.
+
+## Update (2026-12-08): private repository
+
+The owner made the repository private. GitHub Free now meters Actions: $12 of included compute a
+month (about 2,000 Linux minutes), shared by the worker and CI. With no payment method, every run
+is blocked once it is used up, until the next billing cycle, and audits wait in the queue.
+
+Measured over the first week of Actions (30 Nov – 7 Dec 2026, about 850 billed minutes, each job
+rounded up to a minute): CI about 760, the worker about 70 (about 3.6 minutes per start for an
+audit, 2 for the daily run). To keep room for the worker, CI skips pull requests that change only
+docs and no longer runs again after a merge to `main` (a pull request's CI already tests its merge
+with `main`).
+
+A private repository on GitHub Free also loses branch protection (`main` accepts direct pushes;
+pull requests with green CI remain the rule) and GitHub's secret scanning and push protection.
+`.github/workflows/secret-scan.yml` runs gitleaks on every pull request's commits instead. Worker
+logs are no longer public; `LOG_REDACT=true` stays in case that changes again.

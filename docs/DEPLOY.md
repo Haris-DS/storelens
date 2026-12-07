@@ -5,7 +5,7 @@ Production runs on free tiers (ADR-013), with the audit worker on GitHub Actions
 | Component                 | Where                                           | Notes                                                                                                                                                          |
 | ------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`                | Vercel Hobby                                    | Not connected to Git: deployed with the Vercel CLI from an up-to-date `main`. Each production build applies pending migrations first. Non-commercial use only. |
-| `apps/worker`             | GitHub Actions (`.github/workflows/worker.yml`) | Started by the web app whenever it queues a job, plus once a day; exits once the queues are idle. Free while the repository is public.                         |
+| `apps/worker`             | GitHub Actions (`.github/workflows/worker.yml`) | Started by the web app whenever it queues a job, plus once a day; exits once the queues are idle. Uses the monthly Actions allowance it shares with CI (§4).   |
 | Postgres + Auth + Storage | Supabase Free                                   | 500 MB database, 1 GB storage, **no backups**, pauses after 7 days without activity (restore in the dashboard)                                                 |
 | Redis (BullMQ queue)      | Upstash Free                                    | 500K commands a month                                                                                                                                          |
 | Captcha                   | Cloudflare Turnstile                            | Free. Needs a production widget: with Cloudflare's test keys the form works but stops no bots, so anonymous audits are capped at 20 an hour                    |
@@ -46,11 +46,22 @@ The workflow runs only on this repository, never on forks, and only after step 5
 6. Redeploy Vercel, then **Actions → Worker → Run workflow** once: the run fails fast with a list of any missing secrets.
 7. Run an audit on the live site and watch **Actions → Worker**: a run starts within seconds, processes the audit and exits about 30 seconds after the queue empties.
 
-Logs of a public repository are public: the workflow sets `LOG_REDACT=true`, which keeps store URLs, report links and emails out of them, and GitHub masks every secret value. Secrets reach only the two steps that need them (the secrets check and the worker), never dependency installs or third-party actions. Actions are pinned to commit SHAs; Dependabot opens one grouped pull request a week to update them (`.github/dependabot.yml`).
+The workflow sets `LOG_REDACT=true`, which keeps store URLs, report links and emails out of the logs (they were public until the repository became private in December 2026), and GitHub masks every secret value. Secrets reach only the two steps that need them (the secrets check and the worker), never dependency installs or third-party actions. Actions are pinned to commit SHAs; Dependabot opens one grouped pull request a week to update them (`.github/dependabot.yml`).
 
 The audit browser renders untrusted pages, so it runs inside Chromium's sandbox: the workflow lifts Ubuntu's block on unprivileged user namespaces first. If the sandbox still cannot start, the run continues with `BROWSER_SANDBOX=false` and shows a warning; look for it after GitHub changes the runner image.
 
 The admin overview (`/admin`) shows when the worker was last started and warns when a dispatch fails, Redis is down or audits have waited more than 10 minutes.
+
+### Actions minutes and the private repository
+
+The repository is private, so GitHub Free meters Actions: $12 of included compute a month, about 2,000 Linux minutes, shared by the worker and CI. Measured in December 2026, a worker start that runs one audit bills about 3–4 minutes, the daily run about 2, a CI run about 6–7 and a secret scan 1. When the allowance runs out, GitHub blocks every run until the next billing cycle, so audits wait in the queue (the admin overview warns once they have waited 10 minutes). Check usage under GitHub → Settings → Billing and licensing.
+
+To leave room for the worker, CI skips pull requests that change only docs and does not run again after a merge to `main`; start it by hand from **Actions → CI → Run workflow** when needed.
+
+GitHub Free also lacks two features for a private repository:
+
+- **Branch protection.** `main` accepts direct pushes, so "every change reaches `main` through a pull request with green CI" is a working rule, not a setting. GitHub Pro (paid) restores it and raises the allowance to about 3,000 minutes. If required checks come back, docs-only pull requests would wait for CI that never starts, so drop `paths-ignore` from `ci.yml` then.
+- **Secret scanning and push protection.** `.github/workflows/secret-scan.yml` runs gitleaks on every pull request's commits instead; a manual run scans the whole history. A fake key in a test can be allowed with a `gitleaks:allow` comment on its line.
 
 ## 5. Cloudflare Turnstile
 
