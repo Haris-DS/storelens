@@ -32,6 +32,7 @@ import { scoreFindings } from './steps/score';
 import { validateUrl } from './steps/validate-url';
 import { runLlmStage, type LlmStageResult } from '../llm/stage';
 import { sendReportReadyEmail } from '../services/email';
+import { auditFailureLevel, captureAuditIssue } from '../sentry';
 
 export interface RunAuditJobInput {
   auditId: string;
@@ -101,9 +102,22 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     return { status: 'failed', errorCode: 'STALLED' };
   }
 
-  const tracker = new StepTracker(auditId, repo, (error) =>
-    log.warn({ err: error }, 'progress write failed'),
-  );
+  // Removed from any error reported to Sentry (worker logs and reports may be public).
+  const redact = [
+    audit.storeUrl,
+    audit.storeDomain,
+    hostnameOf(audit.storeUrl),
+    audit.entryUrl,
+    audit.notifyEmail,
+    audit.shareToken,
+  ];
+  let progressErrorReported = false;
+  const tracker = new StepTracker(auditId, repo, (error) => {
+    log.warn({ err: error }, 'progress write failed');
+    if (progressErrorReported) return;
+    progressErrorReported = true; // once per audit: a broken database fails every write
+    captureAuditIssue(error, { auditId, stage: 'progress_write', level: 'warning', redact });
+  });
   const guard = new DnsGuard({
     allowPrivate: env.ALLOW_PRIVATE_TARGETS === true,
     lookup: options.dnsLookup,
@@ -309,7 +323,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
 
         // 10. Persist -------------------------------------------------------------------
         await tracker.start('persist');
-        const captureKeys = await uploadCaptures(auditId, captured.captures, storage, log);
+        const captureKeys = await uploadCaptures(auditId, captured.captures, storage, log, redact);
         await repo.persistResults({
           audit,
           platform,
@@ -324,7 +338,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           apiCostCents: 0,
           personalization: llm.personalization,
         });
-        await notify(audit, env, log, scored.overallScore);
+        await notify(audit, env, log, scored.overallScore, redact);
         await tracker.done('persist');
         log.info(
           { overallScore: scored.overallScore, findings: findings.length, llmCostCents },
@@ -337,8 +351,11 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     return outcome;
   } catch (error) {
     const auditError = toAuditError(error);
+    const stage = tracker.steps.find((s) => s.status === 'running')?.key ?? 'setup';
     tracker.failCurrent(auditError.merchantMessage);
     log.error({ err: error, code: auditError.code }, 'audit failed');
+    const level = auditFailureLevel(auditError.code);
+    if (level) captureAuditIssue(error, { auditId, stage, code: auditError.code, level, redact });
     await repo
       .markFailed({
         auditId,
@@ -347,12 +364,23 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         steps: tracker.steps,
         llmCostCents,
       })
-      .catch((e: unknown) => log.error({ err: e }, 'failed to record failure'));
+      .catch((e: unknown) => {
+        log.error({ err: e }, 'failed to record failure');
+        captureAuditIssue(e, { auditId, stage: 'mark_failed', redact });
+      });
     return { status: 'failed', errorCode: auditError.code };
   } finally {
     await probeContext?.close().catch(() => undefined);
     await browser?.close();
     await http.close().catch(() => undefined);
+  }
+}
+
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
   }
 }
 
@@ -362,7 +390,9 @@ async function uploadCaptures(
   captures: PageCapture[],
   storage: Storage,
   log: Logger,
+  redact: ReadonlyArray<string | null | undefined>,
 ): Promise<Array<string | null>> {
+  let reported = false;
   return Promise.all(
     captures.map(async (c) => {
       try {
@@ -374,6 +404,10 @@ async function uploadCaptures(
         return stored.key;
       } catch (error) {
         log.warn({ err: error, pageType: c.pageType, device: c.device }, 'capture upload failed');
+        if (!reported) {
+          reported = true; // once per audit: one storage outage fails every upload
+          captureAuditIssue(error, { auditId, stage: 'capture_upload', level: 'warning', redact });
+        }
         return null;
       }
     }),
@@ -385,6 +419,7 @@ async function notify(
   env: Env,
   log: Logger,
   overallScore: number | null,
+  redact: ReadonlyArray<string | null | undefined>,
 ): Promise<void> {
   const to = audit.notifyEmail;
   if (!to) return;
@@ -399,5 +434,6 @@ async function notify(
     });
   } catch (error) {
     log.warn({ err: error }, 'report-ready email failed');
+    captureAuditIssue(error, { auditId: audit.id, stage: 'notify', level: 'warning', redact });
   }
 }

@@ -18,13 +18,12 @@ import { createQueues, createRedisConnection } from './queues';
 import { runAuditJob } from './pipeline/run-audit';
 import { runMaintenanceJob } from './jobs/maintenance';
 import { runPdfJob } from './jobs/pdf';
+import { initSentry } from './sentry';
 
 async function main(): Promise<void> {
   const env = getEnv();
 
-  if (env.SENTRY_DSN) {
-    Sentry.init({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV, tracesSampleRate: 0.1 });
-  }
+  initSentry(env);
 
   const prisma = getPrisma();
   const synced = await syncCheckDefinitions(
@@ -87,7 +86,14 @@ async function main(): Promise<void> {
   for (const w of [auditWorker, pdfWorker, maintenanceWorker]) {
     w.on('failed', (job, error) => {
       logger.error({ queue: w.name, jobId: job?.id, err: error }, 'job failed');
-      Sentry.captureException(error, { tags: { queue: w.name, jobId: job?.id } });
+      const auditId: unknown = (job?.data as { auditId?: unknown } | undefined)?.auditId;
+      Sentry.captureException(error, {
+        tags: {
+          queue: w.name,
+          jobId: job?.id,
+          ...(typeof auditId === 'string' ? { auditId } : {}),
+        },
+      });
     });
     w.on('error', (error) => logger.error({ queue: w.name, err: error }, 'worker error'));
   }
@@ -157,7 +163,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
+main().catch(async (error: unknown) => {
   logger.fatal({ err: error }, 'worker failed to start');
+  // No-op unless Sentry was initialised before the failure.
+  Sentry.captureException(error, { tags: { stage: 'startup' } });
+  await Sentry.flush(2_000).catch(() => undefined);
   process.exit(1);
 });
