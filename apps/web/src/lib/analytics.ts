@@ -10,7 +10,7 @@ import {
   type ParsedRangeQuery,
 } from '@storelens/analytics';
 import type { Platform } from '@storelens/shared';
-import { canManageStore } from './access';
+import { canViewStore } from './access';
 import { db } from './db';
 
 /** Public demo workspace: no database row, no sign-in, always demo data. */
@@ -49,12 +49,12 @@ export type StoreLookup =
 
 /**
  * Resolve the store a dashboard URL points at, enforcing access: the demo store is public;
- * real stores need their owner (or an admin), via the same rule as store settings.
+ * real stores need their owner (or an admin). Viewing never claims a store.
  * Cached per request so layout + page share one lookup.
  */
 export const loadDashboardStore = cache(async (storeId: string): Promise<StoreLookup> => {
   if (storeId === DEMO_STORE_ID) return { ok: true, store: DEMO_STORE };
-  const access = await canManageStore(storeId);
+  const access = await canViewStore(storeId);
   if (!access.allowed)
     return { ok: false, status: access.status, code: access.code, message: access.message };
   const auditScope = access.role === 'admin' ? ('all' as const) : { userId: access.userId };

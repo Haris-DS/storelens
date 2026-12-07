@@ -45,8 +45,9 @@ const STORE_NOT_FOUND = {
  * signed-in user who audited it, unless someone else already entered its metrics (rows from
  * before ownership existed belong to whoever entered them).
  *
- * Known limit: first claimant wins; there is no proof of store ownership yet (Shopify OAuth /
- * domain verification arrive with data connections).
+ * Claims happen only on an explicit store-level write (saving metrics), never on reads or at
+ * sign-in. Known limit: the first such claimant wins; there is no proof of store ownership yet
+ * (Shopify OAuth / domain verification arrive with store verification in Phase 1b).
  */
 export interface StoreOwnershipFacts {
   storeExists: boolean;
@@ -100,15 +101,32 @@ export async function isStoreOwner(storeId: string): Promise<boolean> {
 }
 
 /**
+ * Read-only store access (dashboards): the owning organization, a user who could claim it (it
+ * counts as theirs for reading, as in isStoreOwner), or an admin. Never claims the store.
+ */
+export async function canViewStore(storeId: string): Promise<StoreAccessDecision> {
+  const user = await currentUser();
+  if (!user)
+    return { allowed: false, status: 401, code: 'SIGN_IN_REQUIRED', message: 'Sign in first.' };
+  if (isStaff(user.role)) return { allowed: true, role: 'admin', userId: user.id };
+  const decision = decideStoreOwnership(await storeOwnershipFacts(storeId, user.id), user.id);
+  return decision === 'denied'
+    ? STORE_NOT_FOUND
+    : { allowed: true, role: 'owner', userId: user.id };
+}
+
+/**
  * Who may edit store-level settings (metrics, schedules): the owning organization, or an
- * admin. A claimable store is claimed for the user's organization atomically (the first
- * concurrent writer wins; the loser is re-checked and denied).
+ * admin. Call it only for explicit store-level writes: a claimable store is claimed for the
+ * user's organization here, atomically (the first concurrent writer wins; the loser is
+ * re-checked and denied). Accounts that are not active cannot manage or claim stores.
  */
 export async function canManageStore(storeId: string): Promise<StoreAccessDecision> {
   const user = await currentUser();
   if (!user)
     return { allowed: false, status: 401, code: 'SIGN_IN_REQUIRED', message: 'Sign in first.' };
   if (isStaff(user.role)) return { allowed: true, role: 'admin', userId: user.id };
+  if (user.status !== 'active') return STORE_NOT_FOUND;
   const facts = await storeOwnershipFacts(storeId, user.id);
   const decision = decideStoreOwnership(facts, user.id);
   if (decision === 'owner') return { allowed: true, role: 'owner', userId: user.id };

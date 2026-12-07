@@ -61,5 +61,10 @@ export async function loadReport(
   if (viewer === 'none') return null;
   const storeOwner = viewer === 'owner' ? await isStoreOwner(audit.storeId) : false;
   const { features, paid } = await ownerAccess(audit.userId);
-  return buildReportData(audit, viewer, { storeOwner, features, paid });
+  return buildReportData(audit, viewer, {
+    storeOwner,
+    features,
+    paid,
+    unlocked: audit.claimedAt !== null,
+  });
 }

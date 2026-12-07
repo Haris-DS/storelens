@@ -347,6 +347,9 @@ model Audit {
 
   /// sha256 of the claim cookie token; cleared once the audit is claimed.
   claimTokenHash String?
+  /// When the anonymous creator claimed this audit by confirming their email (the email gate).
+  /// Its owner sees this report in full whatever their plan (decision D5).
+  claimedAt      DateTime?
   /// sha256(ip + AUTH_SECRET) for anonymous rate limiting (ADR-005). Never the raw IP.
   ipHash         String?
   /// Optional "email me when it's ready".

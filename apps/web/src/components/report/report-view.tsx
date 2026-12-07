@@ -321,8 +321,8 @@ export function ReportView({
 
         {data.gated && !print ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" aria-hidden /> The full report, PDF export and progress
-            checklist unlock with your email above.
+            <Lock className="h-3.5 w-3.5" aria-hidden /> The full report and progress checklist
+            unlock with your email above.
           </p>
         ) : null}
       </div>
