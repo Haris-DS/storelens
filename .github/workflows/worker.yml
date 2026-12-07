@@ -42,6 +42,9 @@ jobs:
       DATABASE_POOL_MAX: '3'
       WORKER_EXIT_WHEN_IDLE_MS: '30000'
       WORKER_MAX_RUNTIME_MS: '3000000'
+      # Daily clean-up: 'report' counts what is due and deletes nothing; set the repository
+      # variable RETENTION_MODE=delete only with the owner's approval.
+      RETENTION_MODE: ${{ vars.RETENTION_MODE || 'report' }}
       PORT: '8080'
       STORAGE_DRIVER: s3
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://storelens-beige.vercel.app' }}

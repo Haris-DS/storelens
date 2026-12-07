@@ -55,6 +55,7 @@ function envFor(appUrl = 'https://storelens.test'): Env {
     CRAWLER_USER_AGENT: 'Mozilla/5.0 (compatible; StoreLensBot/1.0; +https://storelens.test/bot)',
     ALLOW_PRIVATE_TARGETS: true,
     SENTRY_DSN: undefined,
+    RETENTION_MODE: 'report',
     BROWSER_SANDBOX: true,
   };
 }

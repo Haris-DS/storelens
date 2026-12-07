@@ -24,8 +24,8 @@ const EnvSchema = z
     /** Health endpoint port (Railway/Fly health checks). */
     PORT: z.coerce.number().int().positive().default(8080),
     /**
-     * On-demand hosting (GitHub Actions, ADR-014): exit once the audit and PDF queues have been
-     * empty for this long. Unset = run forever (normal always-on or sleep-on-idle hosts).
+     * On-demand hosting (GitHub Actions, ADR-014): exit once the job queues have been empty for
+     * this long. Unset = run forever (normal always-on or sleep-on-idle hosts).
      */
     WORKER_EXIT_WHEN_IDLE_MS: z.coerce.number().int().min(5_000).optional(),
     /** On-demand hosting: stop taking new jobs after this long and exit once in-flight jobs end. */
@@ -90,6 +90,12 @@ const EnvSchema = z
     E2E_DNS_OVERRIDE: z.string().optional(),
 
     SENTRY_DSN: z.string().optional(),
+
+    /**
+     * Daily retention clean-up: `report` counts what is due for deletion and deletes nothing;
+     * `delete` deletes it. Stays `report` until the owner approves deletion (no backups yet).
+     */
+    RETENTION_MODE: z.enum(['report', 'delete']).default('report'),
   })
   .superRefine((env, ctx) => {
     if (env.LLM_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {
