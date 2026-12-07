@@ -46,6 +46,17 @@ describe('cart.type', () => {
     const cart = await captureFixture(cartPage(), { pageType: 'cart', device: 'mobile' });
     expect(evaluate(cartType, buildContext([cart])).status).toBe('not_detectable');
   });
+  it('is not verifiable when the click did not add the product (no drawer proves nothing)', async () => {
+    const drawer = await captureFixture(cartPage(), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: false,
+      cart: { itemCount: 0, totalPrice: 0, currency: 'USD', items: [] },
+    });
+    const res = evaluate(cartType, buildContext([drawer]));
+    expect(res.status).toBe('not_detectable');
+    expect(res.summary).toContain('was not added');
+  });
 });
 
 describe('cart.free_shipping_bar', () => {

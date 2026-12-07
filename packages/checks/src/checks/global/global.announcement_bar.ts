@@ -2,8 +2,12 @@ import { defineCheck, result } from '../../define-check';
 import { FREE_SHIPPING_RE, FREE_SHIPPING_THRESHOLD_RE } from '../../lib/text';
 import { byPosition } from '../../lib/geometry';
 
+/**
+ * Unicode-aware word edges (see lib/text.ts): with `\b`, "£10 off" / "$10 off" could only match
+ * right after a letter, so a bar reading "£10 off your first order" was missed.
+ */
 const OFFER_RE =
-  /\b(free (shipping|delivery|returns?|gift)|\d+%\s*off|save \d|sale|discount|code\s+[A-Z0-9]{3,}|use code|buy \d|bogo|new arrivals?|limited time|ends (soon|today|tonight)|get \$?\d|\$\d+ off|£\d+ off|€\d+ off|gift with purchase|bundle)\b/i;
+  /(?<![\p{L}\p{M}\p{N}_])(free (shipping|delivery|returns?|gift)|\d+%\s*off|save \d|sale|discount|code\s+[A-Z0-9]{3,}|use code|buy \d|bogo|new arrivals?|limited time|ends (soon|today|tonight)|get \$?\d|\$\d+ off|£\d+ off|€\d+ off|gift with purchase|bundle)(?![\p{L}\p{M}\p{N}_])/iu;
 
 /** Announcement bars are at the very top; allow for a cookie banner above them. */
 const MAX_TOP_PX = 160;

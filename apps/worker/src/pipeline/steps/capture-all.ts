@@ -145,6 +145,9 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
           } else if (input.pages.cart) {
             await pdp.close().catch(() => undefined);
             const cart = await visit(context, input.pages.cart, 'cart', device);
+            // We only add products on Shopify, so this cart is empty: cart checks must not judge it.
+            const cartCapture = captures.find((c) => c.pageType === 'cart' && c.device === device);
+            if (cartCapture) cartCapture.addedToCart = false;
             await cart?.close().catch(() => undefined);
           } else {
             await pdp.close().catch(() => undefined);
@@ -176,6 +179,8 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
 
     // Drawer detection by clicking the real button.
     let drawerOpened = false;
+    /** The drawer capture, or the "no drawer opened" record. */
+    let drawerRecord: PageCapture | undefined;
     if (remaining() > 15_000) {
       const click = await clickAddToCartAndDetectDrawer(pdp);
       drawerOpened = click.drawerOpened;
@@ -197,6 +202,7 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
           });
           drawer.capture.drawerOpened = true;
           record(drawer.capture, drawer.artifacts);
+          drawerRecord = drawer.capture;
         } catch (error) {
           input.log.warn({ err: error }, 'cart drawer capture failed');
         }
@@ -217,15 +223,20 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
             scope: { idx: [], text: '' },
           };
           captures.push(marker);
+          drawerRecord = marker;
         }
       }
     }
 
     // Make sure the cart has an item, then capture /cart.
     const cartState = await fetchCartState(pdp);
+    // What the click put in the cart: an empty drawer, or "no drawer" after an add that did
+    // not happen, says nothing about the store's cart.
+    if (drawerRecord && cartState) drawerRecord.cart = cartState;
+    let addedToCart: boolean | undefined = cartState ? cartState.itemCount > 0 : undefined;
     if ((cartState?.itemCount ?? 0) === 0 && variantId !== null) {
       await input.throttle.wait();
-      await addToCart(pdp, variantId);
+      addedToCart = await addToCart(pdp, variantId);
     }
     await pdp.close().catch(() => undefined);
 
@@ -236,6 +247,7 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
         const cartCapture = captures.find((c) => c.pageType === 'cart' && c.device === device);
         if (cartCapture && state) cartCapture.cart = state;
         if (cartCapture) cartCapture.drawerOpened = drawerOpened;
+        if (cartCapture && addedToCart !== undefined) cartCapture.addedToCart = addedToCart;
         await cartPage.close().catch(() => undefined);
       }
     }
