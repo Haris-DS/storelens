@@ -5,7 +5,7 @@ Short records of decisions that are hard to reverse. Format: context → decisio
 | #                                                  | Title                                                   | Status                                                            |
 | -------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------- |
 | [001](ADR-001-auth-supabase.md)                    | Supabase Auth for authentication                        | accepted                                                          |
-| [002](ADR-002-supabase-postgres-and-s3-storage.md) | Supabase Postgres + S3-compatible object storage        | accepted                                                          |
+| [002](ADR-002-supabase-postgres-and-s3-storage.md) | Supabase Postgres + S3-compatible object storage        | accepted; database pooler amended (session pooler)                |
 | [003](ADR-003-railway-worker-and-redis.md)         | Railway for the worker and Redis                        | amended by 013 and 014 (Railway not used)                         |
 | [004](ADR-004-progress-polling.md)                 | Polling for live audit progress                         | accepted                                                          |
 | [005](ADR-005-postgres-rate-limiting.md)           | Postgres-backed anonymous rate limiting                 | accepted                                                          |

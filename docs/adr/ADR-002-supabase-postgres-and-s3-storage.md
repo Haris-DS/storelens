@@ -1,6 +1,6 @@
 # ADR-002: Supabase Postgres + S3-compatible object storage
 
-Status: accepted (2026-10-30)
+Status: accepted (2026-10-30); amended (2026-12): `DATABASE_URL` uses Supabase's session pooler (port 5432), which also runs migrations; see `docs/DEPLOY.md` §1.
 
 ## Context
 

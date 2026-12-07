@@ -78,9 +78,9 @@ pnpm --filter @storelens/web build        # production build (needs DATABASE_URL
 pnpm --filter @storelens/web e2e          # Playwright E2E against a running stack — see apps/web/e2e/README.md
 ```
 
-Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it. Cloudflare's test keys (`1x…AA`, `2x…AB`, `3x…FF`) are accepted so the public audit keeps working, but they provide no bot protection and show a “for testing only” banner — the server logs a warning. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
+Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it. Cloudflare's test keys (`1x…AA`, `2x…AB`, `3x…FF`) are accepted so the public audit keeps working, but they provide no bot protection and show a “for testing only” banner — the server logs a warning and caps anonymous audits at 20 an hour across all visitors. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
 
-Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt). Limited responses are `429` with a `Retry-After` header.
+Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt); while production runs on Turnstile test keys, 20 anonymous audits an hour from all networks together. Limited responses are `429` with a `Retry-After` header.
 
 Worker (`apps/worker`):
 
@@ -110,7 +110,9 @@ pnpm --filter @storelens/checks catalog                   # regenerate docs/chec
   hashes the password and emails a confirmation link; the account (profile + trial) is created
   when the link is opened. For a branded, cross-device confirmation email paste
   [`docs/supabase/confirm-signup.html`](docs/supabase/confirm-signup.html) into Supabase →
-  Authentication → Emails → _Confirm signup_, and make sure _Confirm email_ is enabled.
+  Authentication → Emails → _Confirm signup_, and make sure _Confirm email_ is enabled. Audits
+  run anonymously in a browser are claimed when the account signs in there (opening the link
+  signs it in), and their reports then show every finding whatever the plan (decision D5).
 - **Customer workspace**: `/dashboard` (KPIs, score history, audits), `/account` (profile),
   `/account/billing` (plan, Stripe billing portal, payment history), `/account/password`.
 - **Plans** (Basic / Premium / Ultra): prices, limits, features and card copy are edited in
@@ -156,7 +158,8 @@ the web deployment. Supabase Auth hashes the password; StoreLens never stores it
 - **Super admin** (platform owner): everything — subscribers, payments and refunds, plans and
   pricing, settings, subscribers' connected-store performance, and appointing staff admins.
   Set by `SUPER_ADMIN_EMAILS` (or `ADMIN_EMAILS` when that is unset) and by
-  `scripts/create-admin.ts`.
+  `scripts/create-admin.ts`. Roles from these variables go only to confirmed email addresses
+  and only ever promote, never demote.
 - **Admin** (staff): users, audits, plan requests, leads and checks. Appointed by a super admin on
   the user's admin page.
 - **User** (customer): their own audits, reports, store performance and billing.
@@ -193,6 +196,7 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
 - **Auth**: Supabase hashes passwords; sign-in, sign-up, reset and magic-link requests are
   limited per IP and per email. Roles are enforced server-side on every admin page and API;
   suspended accounts lose staff access. Only super admins change billing, pricing or roles.
+  Staff roles from `ADMIN_EMAILS` / `SUPER_ADMIN_EMAILS` need a confirmed email address.
 - **CSRF**: SameSite=Lax session cookies plus a same-origin check on every API write.
 - **SSRF**: user-supplied URLs (theme detector, audits) are resolved and checked against
   private/reserved ranges on every redirect hop.
@@ -202,14 +206,24 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
 - **AI**: inputs are size-capped, limited per IP and by a daily budget; contact details are
   replaced before they reach the model; assistants never receive fix steps or sales data, and
   website text is treated as data.
-- **Bot protection**: set real Cloudflare Turnstile keys in production (test keys always pass).
+- **Bot protection**: set real Cloudflare Turnstile keys in production (test keys always pass,
+  so production then caps anonymous audits at 20 an hour).
+- **Worker**: the audit browser runs inside Chromium's sandbox (the workflow falls back to
+  `BROWSER_SANDBOX=false`, with a warning, only when the runner cannot provide one); secrets
+  reach only the steps that need them; GitHub Actions are pinned to commit SHAs and updated by
+  a weekly Dependabot pull request.
+- **Retention**: the worker's daily clean-up deletes anonymous audits 30 days after they run and
+  sign-in activity after 180 days once the repository variable `RETENTION_MODE=delete` is set
+  (the default, `report`, only counts what is due). See [`docs/DEPLOY.md`](docs/DEPLOY.md#retention-and-data).
+- **Monitoring**: `/api/health` for uptime monitors (details for signed-in staff only); Sentry
+  when its DSNs are set, with headers, cookies, bodies, query strings and user details removed.
 
 ## Deploying
 
 See [`docs/DEPLOY.md`](docs/DEPLOY.md) for setup, deploys and rollback. In short: the Vercel
 project is not connected to Git, so production is deployed with `vercel deploy --prod` from an
 up-to-date `main`; the audit worker runs on GitHub Actions from `main` whenever the web app queues
-a job (ADR-014).
+a job (ADR-014). After a deploy, `/api/health` should answer 200 `{"status":"ok"}`.
 
 Production deploys on Vercel run `scripts/vercel-migrate.mjs` before the build: it applies any
 pending Prisma migrations to the production database (`DIRECT_URL`, else `DATABASE_URL`) and
@@ -233,7 +247,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 | Stripe                                        | card payments, subscriptions, refunds                                                          | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                                                                                                                                                                                          |
 | Resend                                        | report-ready and lead emails                                                                   | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL`                                                                                                                                                                                                  |
 | Cloudflare Turnstile                          | bot protection on the audit form                                                               | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`                                                                                                                                                                                              |
-| Sentry                                        | error monitoring                                                                               | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                                                                                                           |
+| Sentry                                        | error monitoring (off until a DSN is set)                                                      | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                                                                                                                                                           |
 | Legal pages                                   | company details on /privacy and /terms                                                         | `NEXT_PUBLIC_LEGAL_COMPANY_NAME`, `NEXT_PUBLIC_LEGAL_COMPANY_ADDRESS`, `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`                                                                                                            |
 | Developer profile                             | the CRO developer named in reports                                                             | `DEVELOPER_NAME`, `DEVELOPER_TITLE`, `DEVELOPER_BOOKING_URL`, `DEVELOPER_PHOTO_URL`                                                                                                                                                                   |
 | Crawler identity                              | user agent + disclosure page                                                                   | `CRAWLER_USER_AGENT`, `WORKER_CONCURRENCY`, `PORT`                                                                                                                                                                                                    |
