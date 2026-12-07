@@ -1,12 +1,12 @@
 import { convertToModelMessages, generateText, isStepCount, tool, type UIMessage } from 'ai';
 import { z } from 'zod';
 import { MARKET_REGIONS } from '@storelens/analytics/markets';
+import { takeAiBudget } from '@/lib/ai/budget';
+import { createContactVault, redactChatMessages, REDACTION_NOTE } from '@/lib/ai/contact-redaction';
 import { aiConfigured, withFallback } from '@/lib/ai/provider';
-import { chatTextResponse, sanitizeChatMessages } from '@/lib/ai/respond';
+import { chatTextResponse, sanitizeChatMessages, type ContactFormData } from '@/lib/ai/respond';
 import { CRO_RULES } from '@/lib/ai/rules';
 import { formatPrice, getPlans } from '@/lib/billing';
-import { db } from '@/lib/db';
-import { sendLeadNotification } from '@/lib/email';
 import { allowRequest } from '@/lib/memory-rate-limit';
 import { apiError, ipHashFor } from '@/lib/request';
 
@@ -18,8 +18,9 @@ const Body = z.object({ messages: z.array(z.any()).min(1).max(40) });
 
 /**
  * POST /api/ai/chat/sales — the website assistant. Explains StoreLens, recommends a plan from
- * the real (admin-managed) prices, points visitors to the free audit, and — only with the
- * visitor's consent — saves their contact details as a lead for the CRO team.
+ * the real (admin-managed) prices, points visitors to the free audit, and shows a contact form
+ * when they want help. Contact details never go to the AI provider: emails and phone numbers in
+ * messages are replaced with placeholders, and the form posts straight to /api/leads.
  */
 export async function POST(req: Request): Promise<Response> {
   if (!aiConfigured())
@@ -29,6 +30,16 @@ export async function POST(req: Request): Promise<Response> {
     return apiError(429, 'RATE_LIMITED', 'Too many messages. Please wait a few minutes.');
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return apiError(400, 'INVALID_INPUT', 'Invalid request.');
+  const vault = createContactVault();
+  const cleaned = redactChatMessages(sanitizeChatMessages(parsed.data.messages), vault);
+  if (!cleaned.length || cleaned[cleaned.length - 1]?.role !== 'user')
+    return apiError(400, 'INVALID_INPUT', 'Send a message.');
+  if (!(await takeAiBudget('sales_chat')))
+    return apiError(
+      429,
+      'AI_BUDGET',
+      'The assistant has reached its limit for today. Please try again tomorrow, or run a free audit.',
+    );
 
   const plans = await getPlans(true);
   const planText = plans
@@ -41,7 +52,7 @@ export async function POST(req: Request): Promise<Response> {
     (r) => `${r.region}: ${r.markets.map((x) => x.name).join(', ')}`,
   ).join('\n');
 
-  let leadSaved = false;
+  let contactForm: ContactFormData | undefined;
   const system = `${CRO_RULES}
 
 You are the StoreLens website assistant. Help Shopify store owners understand how StoreLens finds what is costing them sales, and guide them to the next step.
@@ -51,66 +62,22 @@ Plans (from the live pricing page):
 ${planText || '- Pricing is being finalised.'}
 Markets with tailored advice:
 ${markets}
-Lead capture: if the visitor wants help, a quote, or to have fixes done, ask for their name and email (phone and store URL are optional) and ask for consent to be contacted. Only call saveLead after they have given their details AND agreed to be contacted. Never ask for passwords or payment details.`;
-  const cleaned = sanitizeChatMessages(parsed.data.messages) as UIMessage[];
-  if (!cleaned.length || cleaned[cleaned.length - 1]?.role !== 'user')
-    return apiError(400, 'INVALID_INPUT', 'Send a message.');
-  const modelMessages = await convertToModelMessages(cleaned);
+Getting help: if the visitor wants help, a quote, or to have fixes done, call offerContactForm. It shows them a short form below your answer where they enter their own details; tell them it is there. Never ask for passwords or payment details.
+${REDACTION_NOTE}`;
+  const modelMessages = await convertToModelMessages(cleaned as UIMessage[]);
   const tools = {
-    saveLead: tool({
+    offerContactForm: tool({
       description:
-        "Save the visitor's contact details for the StoreLens CRO team after they agreed to be contacted.",
+        'Show the visitor a contact form (name, email, optional phone, consent) so the StoreLens CRO team can get in touch. You never see what they enter.',
       inputSchema: z.object({
-        name: z.string().min(1).max(120),
-        email: z.email().max(254),
-        phone: z.string().max(40).optional(),
-        storeUrl: z.string().max(300).optional(),
-        market: z.string().max(60).optional(),
-        need: z.string().max(600).describe('What they want help with, in their words.'),
-        consent: z.literal(true).describe('The visitor explicitly agreed to be contacted.'),
+        need: z
+          .string()
+          .max(600)
+          .describe('What they want help with, in a few words. No names, emails or phone numbers.'),
       }),
-      execute: async (lead) => {
-        // A fallback model may repeat the call: save each conversation's lead once.
-        if (leadSaved) return { saved: true };
-        const prisma = db();
-        if (ipHash) {
-          const recent = await prisma.lead.count({
-            where: { ipHash, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
-          });
-          if (recent >= 5) return { saved: false, reason: 'Too many requests today.' };
-        }
-        const message = [
-          `Via AI chat. Need: ${lead.need}`,
-          lead.storeUrl ? `Store: ${lead.storeUrl}` : '',
-          lead.market ? `Market: ${lead.market}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n');
-        const row = await prisma.lead.create({
-          data: {
-            name: lead.name,
-            email: lead.email,
-            phone: lead.phone ?? null,
-            message,
-            source: 'ai-chat',
-            ipHash,
-          },
-        });
-        const notified = await sendLeadNotification({
-          leadId: row.id,
-          name: row.name,
-          email: row.email,
-          phone: row.phone,
-          budgetRange: null,
-          message,
-          storeDomain: lead.storeUrl ?? null,
-          auditId: null,
-          overallScore: null,
-        }).catch(() => false);
-        if (notified)
-          await prisma.lead.update({ where: { id: row.id }, data: { notifiedAt: new Date() } });
-        leadSaved = true;
-        return { saved: true };
+      execute: async ({ need }) => {
+        contactForm = { need: vault.restore(need).trim().slice(0, 600) };
+        return { shown: true };
       },
     }),
   };
@@ -127,9 +94,7 @@ Lead capture: if the visitor wants help, a quote, or to have fixes done, ask for
         abortSignal,
       }),
     );
-    return chatTextResponse(
-      leadSaved ? `${text}\n\n✓ Your details were sent to the StoreLens CRO team.` : text,
-    );
+    return chatTextResponse(vault.restore(text), { contactForm });
   } catch (e) {
     console.error('[ai] sales chat failed', (e as Error).message);
     return apiError(503, 'AI_BUSY', 'The assistant is busy. Please try again in a minute.');
