@@ -8,8 +8,12 @@ import {
   type PdfJobData,
 } from '@storelens/shared';
 import { env } from './env';
+import { afterResponse } from './observability';
+import { dispatchErrorCode, recordDispatchOutcome, type DispatchOutcome } from './worker-dispatch';
 
 interface QueueBundle {
+  /** The shared connection, for health checks (PING). */
+  redis: IORedis;
   audit: Queue<AuditJobData>;
   pdf: Queue<PdfJobData>;
   maintenance: Queue<MaintenanceJobData>;
@@ -30,6 +34,7 @@ export function queues(): QueueBundle {
     lazyConnect: true,
   });
   const bundle: QueueBundle = {
+    redis: connection,
     audit: new Queue<AuditJobData>(QUEUE_NAMES.audit, {
       connection,
       defaultJobOptions: {
@@ -89,9 +94,18 @@ export async function wakeWorker(): Promise<void> {
         body: JSON.stringify({ ref: 'main' }),
         signal: AbortSignal.timeout(2_500),
         cache: 'no-store',
-      }).then((res) => {
-        if (!res.ok) console.error(`[queue] worker dispatch failed: HTTP ${res.status}`);
-      }),
+      })
+        .then(
+          (res): DispatchOutcome =>
+            res.ok ? { ok: true } : { ok: false, code: `HTTP_${res.status}` },
+          (error: unknown): DispatchOutcome => ({ ok: false, code: dispatchErrorCode(error) }),
+        )
+        .then((outcome) => {
+          if (!outcome.ok) console.error(`[queue] worker dispatch failed: ${outcome.code}`);
+          // Recorded (and failures reported to Sentry) after the response: never slows or fails
+          // the request that enqueued the job.
+          afterResponse(() => recordDispatchOutcome(outcome));
+        }),
     );
   }
   // Failures are expected while a worker boots and never fail the caller: the job is durable.
