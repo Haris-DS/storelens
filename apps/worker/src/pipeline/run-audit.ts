@@ -131,13 +131,18 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   let llmCostCents = 0;
 
   const jobStartedAt = Date.now();
+  let jobTimer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    setTimeout(
+    jobTimer = setTimeout(
       () =>
         reject(new AuditError('TIMEOUT', `Audit exceeded ${CRAWL_BUDGET.jobTimeoutMs / 1000}s`)),
       CRAWL_BUDGET.jobTimeoutMs,
-    ).unref();
+    );
+    jobTimer.unref();
   });
+  // The race below is never reached when markStarted throws. Without this handler the timer's
+  // rejection minutes later would be unhandled and crash the worker in the middle of other jobs.
+  timeout.catch(() => undefined);
 
   try {
     await repo.markStarted(auditId, options.jobId);
@@ -370,6 +375,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
       });
     return { status: 'failed', errorCode: auditError.code };
   } finally {
+    clearTimeout(jobTimer);
     await probeContext?.close().catch(() => undefined);
     await browser?.close();
     await http.close().catch(() => undefined);

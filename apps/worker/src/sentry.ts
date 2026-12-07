@@ -26,15 +26,30 @@ export const SENTRY_DATA_COLLECTION: NonNullable<Sentry.NodeOptions['dataCollect
   graphQL: { document: false, variables: false },
 };
 
+/**
+ * Longest text redacted. Longer text (an error carrying page content, say) is cut to this
+ * first; with the bounded patterns below, redaction stays linear in the length of the text.
+ */
+export const MAX_REDACT_CHARS = 8_192;
+
 /** Any URL except `file:` (stack frames of the worker's own modules). */
-const URL_PATTERN = /\b(?!file:)[a-z][a-z\d+.-]*:\/\/[^\s"'<>()]+/gi;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+const URL_PATTERN = /\b(?!file:)[a-z][a-z\d+.-]{0,31}:\/\/[^\s"'<>()]+/gi;
+const EMAIL = /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi;
+
+/** `text` cut to MAX_REDACT_CHARS, without its last word (it may be half an email address). */
+function capLength(text: string): string {
+  if (text.length <= MAX_REDACT_CHARS) return text;
+  const cut = text.slice(0, MAX_REDACT_CHARS);
+  const end = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), cut.lastIndexOf('\t'));
+  return end > 0 ? `${cut.slice(0, end)} [truncated]` : '[truncated]';
+}
 
 /** Replace the given exact strings, then any URL and email address. */
 export function redactText(text: string, exact: readonly string[] = []): string {
   let out = text;
+  // Exact strings first, on the whole text, so none is left half-cut by the length cap.
   for (const value of exact) out = out.split(value).join('[redacted]');
-  return out.replace(URL_PATTERN, '[url]').replace(EMAIL, '[email]');
+  return capLength(out).replace(URL_PATTERN, '[url]').replace(EMAIL, '[email]');
 }
 
 function redactDeep<T>(value: T, depth = 0): T {

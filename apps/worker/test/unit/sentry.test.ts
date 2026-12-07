@@ -5,6 +5,7 @@ import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repo
 import { runAudit } from '../../src/pipeline/run-audit';
 import type { Storage } from '../../src/services/storage';
 import {
+  MAX_REDACT_CHARS,
   SENTRY_DATA_COLLECTION,
   auditFailureLevel,
   captureAuditIssue,
@@ -44,6 +45,21 @@ describe('redactText', () => {
     expect(redactText('getaddrinfo ENOTFOUND shop-test.com', ['shop-test.com'])).toBe(
       'getaddrinfo ENOTFOUND [redacted]',
     );
+  });
+
+  it('stays fast on huge or hostile text, and never leaves half an email after cutting it', () => {
+    const hostile = ['a'.repeat(50_000), 'a.'.repeat(25_000), `a@b.${'c.'.repeat(25_000)}`];
+    const started = performance.now();
+    for (const text of hostile) {
+      expect(redactText(text).length).toBeLessThanOrEqual(MAX_REDACT_CHARS + ' [truncated]'.length);
+    }
+    // Unbounded patterns took seconds on each of these.
+    expect(performance.now() - started).toBeLessThan(1_000);
+
+    // The cut falls inside the address ("jane.doe@exa"), which then no longer looks like one.
+    const out = redactText(`${'word '.repeat(1_636)}jane.doe@example.com wrote`);
+    expect(out).not.toContain('jane');
+    expect(out.endsWith('word [truncated]')).toBe(true);
   });
 });
 
@@ -226,5 +242,29 @@ describe('runAudit error reporting', () => {
     expect(outcome).toEqual({ status: 'failed', errorCode: 'BLOCKED_IP' });
     expect(repo.failure?.code).toBe('BLOCKED_IP');
     expect(sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('leaves no job timer behind when the audit fails before it starts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      class BrokenRepo extends MemoryAuditRepository {
+        override async markStarted(): Promise<void> {
+          throw new Error('database unavailable');
+        }
+      }
+      const outcome = await runAudit({
+        auditId: 'audit_1',
+        jobId: 'job_1',
+        env,
+        repo: new BrokenRepo(record('https://shop-test.com')),
+        storage,
+      });
+      expect(outcome).toEqual({ status: 'failed', errorCode: 'INTERNAL' });
+      // The 4-minute job timer used to stay armed with nothing handling its rejection, which
+      // crashed the worker (unhandled rejection) while it ran later jobs.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

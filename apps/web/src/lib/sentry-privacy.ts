@@ -28,19 +28,37 @@ export const SENTRY_DATA_COLLECTION: NonNullable<InitOptions['dataCollection']> 
   graphQL: { document: false, variables: false },
 };
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+/**
+ * Longest text scrubbed. Sentry does not shorten most fields, so a huge error message or console
+ * line is cut to this first. The patterns below are also bounded, so scrubbing stays linear in
+ * the length of the text: hooks run inside requests and in the browser.
+ */
+export const MAX_SCRUB_CHARS = 8_192;
+
+const EMAIL = /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi;
 /** Credentials in a URL ("postgres://user:password@host"). */
-const URL_CREDENTIALS = /\b([a-z][a-z\d+.-]*:\/\/)[^\s/?#@"'<>]+@/gi;
-/** The query string or fragment of a URL or path ("https://host/x?y", "/x#y"). */
-const QUERY = /((?:[a-z][a-z\d+.-]*:\/\/|\/)[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
+const URL_CREDENTIALS = /\b([a-z][a-z\d+.-]{0,31}:\/\/)[^\s/?#@"'<>]{1,256}@/gi;
+/**
+ * The query string or fragment of a URL or path ("https://host/x?y", "/x#y"): a `?` or `#` in a
+ * word that has a `/` before it. Matching the `?` first keeps the look-behind off other characters.
+ */
+const QUERY = /[?#](?<=\/[^\s?#"'<>]*[?#])[^\s"'<>]*/g;
 /** Path segments that grant access: report share tokens and pixel ingest keys. */
 const SECRET_SEGMENT = /\/(r|api\/shopify\/pixels)\/(?!\[|:)[^/?#\s"'<>]+/g;
 
+/** `text` cut to MAX_SCRUB_CHARS, without its last word (it may be half an email address). */
+function capLength(text: string): string {
+  if (text.length <= MAX_SCRUB_CHARS) return text;
+  const cut = text.slice(0, MAX_SCRUB_CHARS);
+  const end = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), cut.lastIndexOf('\t'));
+  return end > 0 ? `${cut.slice(0, end)} [truncated]` : '[truncated]';
+}
+
 /** Remove credentials, query strings, access tokens in paths and email addresses from text. */
 export function scrubText(text: string): string {
-  return text
+  return capLength(text)
     .replace(URL_CREDENTIALS, '$1[redacted]@')
-    .replace(QUERY, '$1')
+    .replace(QUERY, '')
     .replace(SECRET_SEGMENT, '/$1/[redacted]')
     .replace(EMAIL, '[email]');
 }

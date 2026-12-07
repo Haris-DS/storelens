@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/nextjs';
 import {
+  MAX_SCRUB_CHARS,
   SENTRY_DATA_COLLECTION,
   SENTRY_PRIVACY_OPTIONS,
   scrubBreadcrumb,
@@ -15,6 +16,29 @@ describe('scrubText', () => {
       'GET https://app.test/auth/callback failed',
     );
     expect(scrubText('/billing/success?session_id=cs_123#top')).toBe('/billing/success');
+    expect(scrubText('https://app.test?ref=mail')).toBe('https://app.test');
+    expect(scrubText('Is this right? See /docs/setup.')).toBe('Is this right? See /docs/setup.');
+  });
+
+  it('stays fast on huge or hostile text, and never leaves half an email after cutting it', () => {
+    const hostile = [
+      'a'.repeat(50_000),
+      'a.'.repeat(25_000),
+      '/'.repeat(50_000),
+      `a@b.${'c.'.repeat(25_000)}`,
+      `${'a+'.repeat(25_000)}://`,
+    ];
+    const started = performance.now();
+    for (const text of hostile) {
+      expect(scrubText(text).length).toBeLessThanOrEqual(MAX_SCRUB_CHARS + ' [truncated]'.length);
+    }
+    // Unbounded patterns took seconds on each of these.
+    expect(performance.now() - started).toBeLessThan(1_000);
+
+    // The cut falls inside the address ("jane.doe@exa"), which then no longer looks like one.
+    const out = scrubText(`${'word '.repeat(1_636)}jane.doe@example.com wrote`);
+    expect(out).not.toContain('jane');
+    expect(out.endsWith('word [truncated]')).toBe(true);
   });
 
   it('masks report share tokens and pixel keys, keeps route patterns', () => {
