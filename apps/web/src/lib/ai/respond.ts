@@ -1,14 +1,33 @@
 import 'server-only';
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai';
 
-/** Send a finished assistant answer to `useChat` in the UI-message stream format. */
-export function chatTextResponse(text: string): Response {
+/** Data for the contact form the website assistant shows inside the chat. */
+export interface ContactFormData {
+  /** What the visitor wants help with, as the assistant summarised it (editable in the form). */
+  need: string;
+}
+
+/**
+ * Send a finished assistant answer to `useChat` in the UI-message stream format. With
+ * `contactForm`, the chat also shows a contact form: visitors type their details into that
+ * form, which posts straight to /api/leads, so the AI provider never sees them.
+ */
+export function chatTextResponse(
+  text: string,
+  extras: { contactForm?: ContactFormData } = {},
+): Response {
   const stream = createUIMessageStream({
     execute: ({ writer }) => {
       const id = crypto.randomUUID();
       writer.write({ type: 'text-start', id });
       writer.write({ type: 'text-delta', id, delta: text });
       writer.write({ type: 'text-end', id });
+      if (extras.contactForm)
+        writer.write({
+          type: 'data-contactForm',
+          id: crypto.randomUUID(),
+          data: extras.contactForm,
+        });
     },
   });
   return createUIMessageStreamResponse({ stream });

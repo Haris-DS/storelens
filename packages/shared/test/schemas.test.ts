@@ -71,6 +71,12 @@ describe('API input schemas', () => {
       true,
     );
   });
+  it('accepts only known lead sources', () => {
+    const base = { name: 'A', email: 'a@b.co' };
+    expect(LeadInputSchema.safeParse({ ...base, source: 'ai-chat' }).success).toBe(true);
+    expect(LeadInputSchema.safeParse({ ...base, source: 'landing' }).success).toBe(true);
+    expect(LeadInputSchema.safeParse({ ...base, source: 'report' }).success).toBe(false);
+  });
   it('only allows relative next paths for magic links', () => {
     expect(
       MagicLinkInputSchema.safeParse({ email: 'a@b.co', next: '/audits/1/report' }).success,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AiBriefSchema, generateBrief, type AiBrief } from '@/lib/ai/brief';
+import { takeAiBudget } from '@/lib/ai/budget';
 import { aiConfigured } from '@/lib/ai/provider';
 import { loadCaptureInsights } from '@/lib/audience';
 import { db } from '@/lib/db';
@@ -18,6 +19,8 @@ const Input = z.union([
 ]);
 
 const inflight = new Map<string, Promise<AiBrief>>();
+
+class BudgetExhausted extends Error {}
 
 const Cache = z.object({ full: AiBriefSchema.optional(), limited: AiBriefSchema.optional() });
 
@@ -50,12 +53,22 @@ export function POST(req: Request): Promise<Response> {
     try {
       let job = inflight.get(key);
       if (!job) {
-        job = (async () => generateBrief(data, await loadCaptureInsights(data.audit.id)))();
+        // Set synchronously so concurrent first views share one generation (and one count).
+        job = (async () => {
+          if (!(await takeAiBudget('brief'))) throw new BudgetExhausted();
+          return generateBrief(data, await loadCaptureInsights(data.audit.id));
+        })();
         inflight.set(key, job);
         void job.finally(() => inflight.delete(key)).catch(() => undefined);
       }
       brief = await job;
     } catch (e) {
+      if (e instanceof BudgetExhausted)
+        return apiError(
+          429,
+          'AI_BUDGET',
+          'The AI analyst has reached its limit for today. Please try again tomorrow.',
+        );
       console.error('[ai] brief failed', e);
       return apiError(502, 'AI_FAILED', 'The AI analyst is busy. Please try again in a minute.');
     }
