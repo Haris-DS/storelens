@@ -16,15 +16,14 @@ import { startHealthServer, type HealthState } from './health';
 import { logger } from './logger';
 import { createQueues, createRedisConnection } from './queues';
 import { runAuditJob } from './pipeline/run-audit';
-import { runMaintenanceJob } from './jobs/maintenance';
+import { runMaintenanceJob, scheduleRetentionCatchUp } from './jobs/maintenance';
 import { runPdfJob } from './jobs/pdf';
+import { initSentry } from './sentry';
 
 async function main(): Promise<void> {
   const env = getEnv();
 
-  if (env.SENTRY_DSN) {
-    Sentry.init({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV, tracesSampleRate: 0.1 });
-  }
+  initSentry(env);
 
   const prisma = getPrisma();
   const synced = await syncCheckDefinitions(
@@ -36,7 +35,9 @@ async function main(): Promise<void> {
   const connection = createRedisConnection(env.REDIS_URL);
   const queues = createQueues(connection);
 
-  // Daily retention cleanup (PRD §8: delete anonymous audits after 30 days).
+  // Daily retention cleanup (PRD §8: delete anonymous audits after 30 days). This fires only
+  // while a worker is running at 04:00 UTC (always-on hosts); the on-demand worker catches up
+  // on start below.
   await queues.maintenance.upsertJobScheduler(
     'retention-cleanup-daily',
     { pattern: '0 0 4 * * *', tz: 'UTC' },
@@ -87,9 +88,23 @@ async function main(): Promise<void> {
   for (const w of [auditWorker, pdfWorker, maintenanceWorker]) {
     w.on('failed', (job, error) => {
       logger.error({ queue: w.name, jobId: job?.id, err: error }, 'job failed');
-      Sentry.captureException(error, { tags: { queue: w.name, jobId: job?.id } });
+      const auditId: unknown = (job?.data as { auditId?: unknown } | undefined)?.auditId;
+      Sentry.captureException(error, {
+        tags: {
+          queue: w.name,
+          jobId: job?.id,
+          ...(typeof auditId === 'string' ? { auditId } : {}),
+        },
+      });
     });
     w.on('error', (error) => logger.error({ queue: w.name, err: error }, 'worker error'));
+  }
+
+  try {
+    const catchUp = await scheduleRetentionCatchUp({ prisma, queue: queues.maintenance });
+    if (catchUp.queued) logger.info('retention clean-up queued');
+  } catch (error) {
+    logger.warn({ err: error }, 'could not check the retention clean-up');
   }
 
   health.ready = true;
@@ -142,11 +157,16 @@ async function main(): Promise<void> {
           return;
         }
         if (idleLimit === undefined) return;
-        const [a, p] = await Promise.all([
+        const [a, p, m] = await Promise.all([
           queues.audit.getJobCounts('waiting', 'active', 'delayed', 'prioritized'),
           queues.pdf.getJobCounts('waiting', 'active', 'delayed', 'prioritized'),
+          // Not 'delayed': the daily scheduler always keeps tomorrow's run there.
+          queues.maintenance.getJobCounts('waiting', 'active', 'prioritized'),
         ]);
-        const pending = [...Object.values(a), ...Object.values(p)].reduce((x, y) => x + y, 0);
+        const pending = [...Object.values(a), ...Object.values(p), ...Object.values(m)].reduce(
+          (x, y) => x + y,
+          0,
+        );
         if (pending > 0 || health.activeJobs > 0) idleSince = Date.now();
         else if (Date.now() - idleSince >= idleLimit) {
           clearInterval(timer);
@@ -157,7 +177,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
+main().catch(async (error: unknown) => {
   logger.fatal({ err: error }, 'worker failed to start');
+  // No-op unless Sentry was initialised before the failure.
+  Sentry.captureException(error, { tags: { stage: 'startup' } });
+  await Sentry.flush(2_000).catch(() => undefined);
   process.exit(1);
 });

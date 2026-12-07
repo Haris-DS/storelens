@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import type { PrismaClient } from '@storelens/db';
+import { browserLaunchOptions } from '../browser/launch-options';
 import type { Env } from '../env';
 import { auditLogger } from '../logger';
 import { auditAssetKey, createStorage, type Storage } from '../services/storage';
@@ -36,7 +37,9 @@ export async function runPdfJob(input: RunPdfJobInput): Promise<void> {
   const storage = input.storage ?? createStorage(input.env);
   const url = `${input.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/r/${audit.shareToken}/print`;
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(
+    browserLaunchOptions({ sandbox: input.env.BROWSER_SANDBOX }),
+  );
   try {
     const context = await browser.newContext({
       viewport: { width: 1240, height: 1754 },

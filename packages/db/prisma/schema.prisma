@@ -347,6 +347,9 @@ model Audit {
 
   /// sha256 of the claim cookie token; cleared once the audit is claimed.
   claimTokenHash String?
+  /// When the anonymous creator claimed this audit by confirming their email (the email gate).
+  /// Its owner sees this report in full whatever their plan (decision D5).
+  claimedAt      DateTime?
   /// sha256(ip + AUTH_SECRET) for anonymous rate limiting (ADR-005). Never the raw IP.
   ipHash         String?
   /// Optional "email me when it's ready".
@@ -611,7 +614,7 @@ model Lead {
   /// BudgetRange value from @storelens/shared (validated at the API boundary).
   budgetRange String?
   message     String?
-  /// "report" | "landing"
+  /// "report" | "landing" | "ai-chat"
   source      String     @default("report")
   status      LeadStatus @default(new)
   /// Salted hash of the submitter's IP (rate limiting only; ADR-005).
@@ -748,6 +751,17 @@ model PlatformSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+/// Requests per UTC day to each web AI feature, across all visitors: the daily AI budget
+/// (SR-08) and a usage log. No visitor data is stored here.
+model AiUsage {
+  day     DateTime @db.Date
+  /// AiFeature value from apps/web/src/lib/ai/budget.ts
+  feature String   @db.VarChar(32)
+  count   Int      @default(0)
+
+  @@id([day, feature])
 }
 
 enum PaymentStatus {

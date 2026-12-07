@@ -2,6 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Request } from 'playw
 import { VIEWPORTS, type Device } from '@storelens/shared';
 import type { Logger } from 'pino';
 import type { DnsGuard } from '../net/ssrf';
+import { browserLaunchOptions } from './launch-options';
 
 const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -20,6 +21,8 @@ export interface AuditBrowserOptions {
   log: Logger;
   /** Called for every request so the capture can account for resources. */
   onRequest?(request: Request): void;
+  /** Chromium's own sandbox (default on; see BROWSER_SANDBOX). */
+  sandbox?: boolean;
 }
 
 export interface AuditBrowser {
@@ -42,7 +45,7 @@ export async function launchAuditBrowser(options: AuditBrowserOptions): Promise<
   const args = ['--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run'];
   if (rules) args.push(`--host-resolver-rules=${rules}`);
 
-  const browser = await chromium.launch({ headless: true, args });
+  const browser = await chromium.launch(browserLaunchOptions({ sandbox: options.sandbox, args }));
 
   const userAgentFor = (device: Device) =>
     `${device === 'mobile' ? MOBILE_UA : DESKTOP_UA} ${options.botToken}`.trim();

@@ -40,6 +40,7 @@ export function SalesChatWidget() {
             api="/api/ai/chat/sales"
             className="flex-1"
             intro="Hi! I can explain what StoreLens checks, which plan fits your store, or connect you with our Shopify CRO developer. What are you selling, and where?"
+            contactAction="Contact the CRO team"
             suggestions={[
               'What does the audit check?',
               'Which plan should I choose?',

@@ -1,5 +1,5 @@
 import { defineCheck, result } from '../../define-check';
-import { firstVisit, popupEvidence } from '../../lib/overlays';
+import { firstVisit, popupEvidence, secs, shortWatchReason } from '../../lib/overlays';
 
 /** Close buttons smaller than this are hard to hit on a phone (Apple/Google guidance ~44/48px). */
 const MIN_CLOSE_PX = 32;
@@ -32,12 +32,19 @@ export default defineCheck({
   },
   evaluate(ctx) {
     const page = firstVisit(ctx);
-    if (!page) return result.notDetectable('Popups were not observed for this audit.');
-    const popups = page.capture.overlays?.popups ?? [];
-    if (popups.length === 0)
+    const report = page?.capture.overlays;
+    if (!page || !report) return result.notDetectable('Popups were not observed for this audit.');
+    const popups = report.popups;
+    // Problems with popups we saw are real however long we watched; "no (bad) popup" is not.
+    const short = shortWatchReason(report);
+    if (popups.length === 0) {
+      if (short) return result.notDetectable(short);
       return result.pass([
-        page.evidenceMissing('No popup appeared during a first visit on mobile.'),
+        page.evidenceMissing(
+          `No popup appeared during the first ${secs(report.watchedMs)} of a first visit on mobile.`,
+        ),
       ]);
+    }
     const problems: string[] = [];
     const evidence = [];
     for (const p of popups) {
@@ -60,7 +67,10 @@ export default defineCheck({
     }
     const marketing = popups.filter((p) => p.kind !== 'cookie');
     if (popups.length >= 2) problems.push(`${popups.length} popups appeared in the first seconds`);
-    if (problems.length === 0) return result.pass(evidence.slice(0, 3));
+    if (problems.length === 0) {
+      if (short) return result.notDetectable(short);
+      return result.pass(evidence.slice(0, 3));
+    }
     const severe = marketing.some((p) => !p.close || p.coverage >= 0.9) || popups.length >= 3;
     const summary = `On mobile: ${problems.join('; ')}.`.slice(0, 300);
     return severe

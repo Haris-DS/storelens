@@ -13,15 +13,21 @@ let warnedAboutTestKeys = false;
 
 /**
  * Cloudflare's test keys always pass and render a "for testing only" banner — they keep the
- * anonymous audit flow working but provide no bot protection. Production accepts them (so a
- * missing real widget never takes the public audit offline) and logs a warning once; swap in
- * real keys via TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.
+ * anonymous audit flow working but provide no bot protection. Production does not count them
+ * as bot protection: anonymous audits stay available (a missing real widget never takes the
+ * public audit offline) but share a global hourly limit (see weakBotProtection), and a warning
+ * is logged once. Swap in real keys via TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.
  */
 export function turnstileUsesTestKeys(): boolean {
   const { TURNSTILE_SECRET_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY } = env();
   return (
     isTurnstileTestKey(TURNSTILE_SECRET_KEY) || isTurnstileTestKey(NEXT_PUBLIC_TURNSTILE_SITE_KEY)
   );
+}
+
+/** Production running on test keys: anonymous audits get the stricter global limit. */
+export function weakBotProtection(): boolean {
+  return isProduction() && turnstileUsesTestKeys();
 }
 
 /** Only a *missing* secret disables anonymous audits in production. */
@@ -45,7 +51,7 @@ export async function verifyTurnstile(
   if (isProduction() && turnstileUsesTestKeys() && !warnedAboutTestKeys) {
     warnedAboutTestKeys = true;
     console.warn(
-      '[turnstile] production is running Cloudflare TEST keys: anonymous audits work but are not bot-protected. Set real keys in TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.',
+      '[turnstile] production is running Cloudflare TEST keys: anonymous audits are not bot-protected and share a global hourly limit. Set real keys in TURNSTILE_SECRET_KEY / NEXT_PUBLIC_TURNSTILE_SITE_KEY.',
     );
   }
   const secret = env().TURNSTILE_SECRET_KEY;

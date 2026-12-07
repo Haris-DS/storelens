@@ -6,7 +6,9 @@ import { Button, Input } from '@storelens/ui';
 
 /**
  * PRD §6 report gating: email capture → magic link creates the account and attaches the
- * audit (claim cookie) so the full report, PDF and checklist unlock.
+ * audit (claim cookie). Confirming the email unlocks this report in full (every finding with
+ * its evidence) and the progress checklist (decision D5). Implementation steps stay with our
+ * CRO developer service, and PDF export remains a plan feature.
  */
 export function EmailGate({ auditId, hiddenCount }: { auditId: string; hiddenCount: number }) {
   const [email, setEmail] = useState('');
@@ -47,9 +49,9 @@ export function EmailGate({ auditId, hiddenCount }: { auditId: string; hiddenCou
       <h2 className="mt-4 text-2xl font-semibold tracking-tight">Unlock the full report</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
         {hiddenCount > 0
-          ? `${hiddenCount} more finding${hiddenCount === 1 ? '' : 's'} with evidence and step-by-step fixes, `
-          : 'All findings with evidence and step-by-step fixes, '}
-        a PDF export and a progress checklist. We’ll email you a sign-in link — no password needed.
+          ? `${hiddenCount} more finding${hiddenCount === 1 ? '' : 's'} with evidence and impact, `
+          : 'Every finding with evidence and impact, '}
+        plus a progress checklist. We’ll email you a sign-in link — no password needed.
       </p>
       {state === 'sent' ? (
         <div className="mx-auto mt-6 flex max-w-md items-start gap-3 rounded-lg border border-success/40 bg-success/10 p-4 text-left text-sm">

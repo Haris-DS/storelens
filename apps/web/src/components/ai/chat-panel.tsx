@@ -2,9 +2,13 @@
 
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import { ArrowUp, Bot, CheckCircle2, Loader2 } from 'lucide-react';
+import { ArrowUp, Bot, Loader2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { cn } from '@storelens/ui';
+import { ChatContactForm } from './chat-contact-form';
+
+/** Chat messages may carry a contact form (sent by the website assistant). */
+type ChatMessage = UIMessage<unknown, { contactForm: { need: string } }>;
 
 const BULLET = /^\s*([-*•]|\d+\.)\s+/;
 const HEADING = /^\s*#{1,6}\s+/;
@@ -81,7 +85,7 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-function MessageBody({ m }: { m: UIMessage }) {
+function MessageBody({ m }: { m: ChatMessage }) {
   return (
     <>
       {m.parts.map((p, i) => {
@@ -91,12 +95,7 @@ function MessageBody({ m }: { m: UIMessage }) {
           ) : (
             <p key={i}>{p.text}</p>
           );
-        if (p.type.startsWith('tool-') && 'state' in p && p.state === 'output-available')
-          return (
-            <p key={i} className="flex items-center gap-1.5 text-xs text-primary">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Details sent to the CRO team
-            </p>
-          );
+        if (p.type === 'data-contactForm') return <ChatContactForm key={i} need={p.data.need} />;
         return null;
       })}
     </>
@@ -106,22 +105,30 @@ function MessageBody({ m }: { m: UIMessage }) {
 /**
  * Chat UI shared by the website assistant and the report assistant. Streams from `api` with
  * extra `body` fields (e.g. auditId). Answers come from the AI and are labelled as such.
+ * `contactAction` adds a button that opens the contact form without asking the AI.
  */
 export function ChatPanel({
   api,
   body,
   intro,
   suggestions,
+  contactAction,
   className,
 }: {
   api: string;
   body?: Record<string, string>;
   intro: string;
   suggestions: string[];
+  contactAction?: string;
   className?: string;
 }) {
-  const transport = useMemo(() => new DefaultChatTransport({ api, body }), [api, body]);
-  const { messages, sendMessage, status, error } = useChat({ transport });
+  const transport = useMemo(
+    () => new DefaultChatTransport<ChatMessage>({ api, body }),
+    [api, body],
+  );
+  const { messages, sendMessage, setMessages, status, error } = useChat<ChatMessage>({
+    transport,
+  });
   const [input, setInput] = useState('');
   const busy = status === 'submitted' || status === 'streaming';
 
@@ -134,6 +141,20 @@ export function ChatPanel({
   function submit(e: FormEvent) {
     e.preventDefault();
     send(input);
+  }
+  function openContactForm() {
+    if (busy || messages.at(-1)?.parts.some((p) => p.type === 'data-contactForm')) return;
+    setMessages([
+      ...messages,
+      {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        parts: [
+          { type: 'text', text: 'Leave your details and our CRO developer will get back to you.' },
+          { type: 'data-contactForm', data: { need: '' } },
+        ],
+      },
+    ]);
   }
 
   return (
@@ -220,9 +241,18 @@ export function ChatPanel({
           )}
         </button>
       </form>
-      <p className="px-3 pb-2 text-[10px] text-muted-foreground">
-        AI answers can be wrong — check important details in your report.
-      </p>
+      <div className="flex items-center justify-between gap-2 px-3 pb-2 text-[10px] text-muted-foreground">
+        <p>AI answers can be wrong — check important details in your report.</p>
+        {contactAction ? (
+          <button
+            type="button"
+            onClick={openContactForm}
+            className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
+          >
+            {contactAction}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

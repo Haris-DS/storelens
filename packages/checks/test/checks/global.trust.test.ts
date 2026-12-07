@@ -32,6 +32,12 @@ describe('global.announcement_bar', () => {
     expect(res.vars?.freeShippingThreshold).toContain('$75');
     expect(res.evidence[0]?.selector).toBeTruthy();
   });
+  it('recognizes offers that start with a currency sign', async () => {
+    for (const announcementText of ['£10 off your first order', '€15 off orders over €100']) {
+      const ctx = await contextFor(homePage({ announcementText }), 'home', { devices: ['mobile'] });
+      expect(evaluate(announcement, ctx).status, announcementText).toBe('pass');
+    }
+  });
   it('warns when the bar carries no offer', async () => {
     const ctx = await contextFor(homePage({ announcementText: 'Welcome to our store' }), 'home', {
       devices: ['mobile'],

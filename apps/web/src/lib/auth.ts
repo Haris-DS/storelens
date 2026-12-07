@@ -1,6 +1,11 @@
 import 'server-only';
 import { cache } from 'react';
-import { normalizeStoreUrl, type UserRole, type UserStatus } from '@storelens/shared';
+import {
+  effectiveRole,
+  normalizeStoreUrl,
+  type UserRole,
+  type UserStatus,
+} from '@storelens/shared';
 import { getSignupSetting, startSignupTrial } from './billing';
 import { db } from './db';
 import { bootstrapRole } from './env';
@@ -10,6 +15,7 @@ import { createServerSupabase } from './supabase';
 export interface CurrentUser {
   id: string;
   email: string;
+  /** Effective role: staff powers apply only while the account is active (see effectiveRole). */
   role: UserRole;
   /**
    * Only `active` accounts use the app. Pending (awaiting approval), rejected and suspended
@@ -32,7 +38,9 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
-  return syncUser(user.id, user.email, user.user_metadata);
+  return syncUser(user.id, user.email, user.user_metadata, {
+    emailConfirmed: Boolean(user.email_confirmed_at),
+  });
 });
 
 /** Profile fields saved in Supabase user metadata at sign-up. */
@@ -66,10 +74,20 @@ export function profileFromMetadata(meta: unknown): {
   };
 }
 
-export async function syncUser(id: string, email: string, meta: unknown): Promise<CurrentUser> {
+/**
+ * `emailConfirmed`: Supabase has confirmed the address (email_confirmed_at). Staff roles from
+ * ADMIN_EMAILS / SUPER_ADMIN_EMAILS are granted only to confirmed addresses, so nobody can
+ * become staff by signing up with a listed address they cannot receive mail at.
+ */
+export async function syncUser(
+  id: string,
+  email: string,
+  meta: unknown,
+  opts: { emailConfirmed: boolean },
+): Promise<CurrentUser> {
   const prisma = db();
   const lower = email.toLowerCase();
-  const envRole = bootstrapRole(lower);
+  const envRole = opts.emailConfirmed ? bootstrapRole(lower) : null;
   const shouldBeAdmin = envRole !== null;
   const profile = profileFromMetadata(meta);
   const existing = await prisma.user.findUnique({ where: { id } });
@@ -117,11 +135,13 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
     }
     if (Object.keys(patch).length) await prisma.user.update({ where: { id }, data: patch });
   }
+  const role = (patch.role as UserRole | undefined) ?? user.role;
+  const status = (patch.status as UserStatus | undefined) ?? user.status;
   return {
     id: user.id,
     email: lower,
-    role: (patch.role as UserRole | undefined) ?? user.role,
-    status: (patch.status as UserStatus | undefined) ?? user.status,
+    role: effectiveRole(role, status),
+    status,
     created: !existing,
   };
 }

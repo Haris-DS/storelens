@@ -117,6 +117,14 @@ export function isSuperAdmin(role: string | null | undefined): boolean {
   return role === 'superadmin';
 }
 
+/**
+ * The role a signed-in account acts with. Staff powers need an active account: a suspended
+ * (or pending) staff member is treated as a regular user everywhere until reactivated.
+ */
+export function effectiveRole(role: UserRole, status: string): UserRole {
+  return status === 'active' ? role : 'user';
+}
+
 export const PDF_STATUSES = ['queued', 'rendering', 'ready', 'failed'] as const;
 export type PdfStatus = (typeof PDF_STATUSES)[number];
 

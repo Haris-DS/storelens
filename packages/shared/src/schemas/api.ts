@@ -66,6 +66,8 @@ export const LeadInputSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   budgetRange: BudgetRangeSchema.optional(),
   message: z.string().trim().max(2000).optional(),
+  /** Where a lead without an audit came from: the landing page or the website assistant's form. */
+  source: z.enum(['landing', 'ai-chat']).optional(),
   /** Honeypot; must be empty. */
   website: z.string().max(0).optional(),
 });

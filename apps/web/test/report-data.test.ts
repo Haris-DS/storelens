@@ -155,6 +155,54 @@ describe('buildReportData', () => {
     expect(buildReportData(withMetrics, 'admin').metrics?.monthlySessions).toBe(50_000);
   });
 
+  it('limits free-plan reports unless the creator unlocked the audit with their email', () => {
+    const free = buildReportData(audit, 'owner', { paid: false });
+    expect(free.limited).toBe(true);
+    expect(free.findings).toHaveLength(FREE_FINDINGS);
+    // Decision D5: the audit its anonymous creator claimed by confirming their email is full.
+    for (const viewer of ['owner', 'share'] as const) {
+      const unlocked = buildReportData(audit, viewer, { paid: false, unlocked: true });
+      expect(unlocked.limited).toBe(false);
+      expect(unlocked.findings).toHaveLength(7);
+      expect(unlocked.hiddenCount).toBe(0);
+      // Implementation steps stay with staff whatever the unlock.
+      expect(unlocked.fixesHidden).toBe(true);
+      expect(unlocked.findings.every((f) => f.fixGuide.steps.length === 0)).toBe(true);
+    }
+    // Still anonymous (not claimed yet): the email gate applies.
+    expect(buildReportData(audit, 'creator', { unlocked: true }).gated).toBe(true);
+  });
+
+  it('never puts hidden findings in a restricted report’s revenue summary', () => {
+    const uplift = {
+      metric: 'conversion_rate',
+      low: 0.05,
+      high: 0.1,
+      source: { url: 'https://example.org/study', note: 'Example study: +5–10%' },
+    };
+    const metrics = {
+      monthlySessions: 50_000,
+      conversionRate: 0.02,
+      aov: 80,
+      currency: 'USD',
+      source: 'manual' as const,
+      updatedAt: new Date('2026-10-31T00:00:00Z'),
+    };
+    const rows = [1, 2, 3, 4, 5].map((i) =>
+      finding(i, { check: { uplift, upliftOverride: null } }),
+    );
+    const data = buildReportData(
+      { ...audit, store: { ...audit.store, metrics }, findings: rows },
+      'owner',
+      { storeOwner: true, paid: false },
+    );
+    expect(data.limited).toBe(true);
+    const visible = new Set(data.findings.map((f) => f.id));
+    expect(data.revenue?.estimatedCount).toBe(5); // totals still cover every finding
+    expect(data.revenue?.top.every((f) => visible.has(f.id))).toBe(true);
+    expect(data.revenue?.top).toHaveLength(FREE_FINDINGS);
+  });
+
   it('never sends gated viewers a link to the full report', () => {
     const withPdf: AuditRowLike = {
       ...audit,

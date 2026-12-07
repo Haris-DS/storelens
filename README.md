@@ -141,10 +141,15 @@ the web deployment. Supabase Auth hashes the password; StoreLens never stores it
 - **AI** (Vercel AI SDK; Gemini free tier by default, Groq as fallback, Claude optional):
   - _CRO analyst brief_ on every report (cached per audit).
   - _Report assistant_ that answers questions from the report only.
-  - _Website assistant_ that explains StoreLens, recommends a plan from live prices, and saves
-    leads only after the visitor agrees to be contacted.
-  - Free tiers may use prompts to improve the provider's models, so Shopify sales data is only
-    sent to the model with `AI_ALLOW_PRIVATE_DATA=true` or Claude.
+  - _Website assistant_ that explains StoreLens and recommends a plan from live prices. When a
+    visitor wants help it shows a contact form inside the chat; the form posts to `/api/leads`
+    (source `ai-chat`), so the AI never sees contact details.
+  - Free tiers may keep and review prompts, and Google's terms for the Gemini free tier ask for
+    no personal information. So email addresses and phone numbers typed into either assistant
+    are replaced with placeholders before the model is called and restored in the answer
+    (`lib/ai/contact-redaction.ts`), and no assistant receives Shopify sales data.
+  - Daily budget across all visitors (`lib/ai/budget.ts`, counted in the `AiUsage` table):
+    website assistant 200 requests, report assistant 400, new briefs 150 per UTC day.
 
 ## Roles
 
@@ -194,8 +199,9 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
 - **Payments**: Stripe webhooks are signature-verified, claimed once per event and re-read
   from Stripe before applying. **Shopify**: OAuth HMAC + state cookie, encrypted tokens,
   verified webhooks, validated pixel ids.
-- **AI**: inputs are size-capped and limited per IP; assistants never receive fix steps or
-  private sales data on free tiers, and website text is treated as data.
+- **AI**: inputs are size-capped, limited per IP and by a daily budget; contact details are
+  replaced before they reach the model; assistants never receive fix steps or sales data, and
+  website text is treated as data.
 - **Bot protection**: set real Cloudflare Turnstile keys in production (test keys always pass).
 
 ## Deploying
