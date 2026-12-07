@@ -73,6 +73,14 @@ const EnvSchema = z
       .default(
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 StoreLensBot/1.0 (+http://localhost:3000/bot)',
       ),
+    /**
+     * Chromium's own sandbox for the audit and PDF browsers. Keep it on; the worker workflow
+     * sets false (with a warning) only when the runner cannot provide a sandbox.
+     */
+    BROWSER_SANDBOX: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
     /** Allow auditing private/loopback hosts — ONLY for local E2E against a fixture store. */
     ALLOW_PRIVATE_TARGETS: booleanish,
     /**

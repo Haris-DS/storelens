@@ -56,7 +56,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     data: { user },
   } = await supabase.auth.getUser();
   if (user?.email) {
-    const synced = await syncUser(user.id, user.email, user.user_metadata);
+    const synced = await syncUser(user.id, user.email, user.user_metadata, {
+      emailConfirmed: Boolean(user.email_confirmed_at),
+    });
     await claimAuditsForUser(synced.id);
     const provider = (user.app_metadata as { provider?: unknown } | undefined)?.provider;
     await recordAuthEvent(req, {

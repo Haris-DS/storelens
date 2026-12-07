@@ -5,7 +5,9 @@
  * - per-IP burst: every request, signed in or not, regardless of cache hits — stops scripted
  *   floods even from accounts;
  * - anonymous daily: audits created from one IP without an account (PRD §6: 3/day);
- * - account daily: audits created by one signed-in account (admins exempt).
+ * - account daily: audits created by one signed-in account (admins exempt);
+ * - anonymous hourly, all networks together: only while bot protection is weak (production on
+ *   Cloudflare's Turnstile test keys), so a script rotating IPs cannot run unlimited audits.
  *
  * Counting happens in Postgres (no Redis on the web hot path); this module only decides.
  */
@@ -17,6 +19,9 @@ export const AUDIT_RATE_LIMITS = {
   accountPerDay: 25,
   /** Audit requests from one IP inside the burst window. */
   ipBurst: { max: 6, windowMs: 10 * 60 * 1000 },
+  /** Anonymous audits per hour from all networks while bot protection is weak. */
+  anonymousPerHourWeakCaptcha: 20,
+  hourMs: 60 * 60 * 1000,
   dayMs: 24 * 60 * 60 * 1000,
 } as const;
 
@@ -27,6 +32,11 @@ export interface AuditRateLimitCounts {
   anonymousDay?: number;
   /** Audits created by this account in the last 24 h (signed-in callers only). */
   accountDay?: number;
+  /**
+   * Anonymous audits created from all networks in the last hour. Counted only while bot
+   * protection is weak; undefined = no global limit.
+   */
+  anonymousGlobalHour?: number;
 }
 
 export interface AuditRateLimitSubject {
@@ -39,7 +49,7 @@ export type AuditRateLimitDecision =
   | {
       ok: false;
       code: 'RATE_LIMITED';
-      limit: 'ip_burst' | 'anonymous_day' | 'account_day';
+      limit: 'ip_burst' | 'anonymous_day' | 'anonymous_global' | 'account_day';
       message: string;
       retryAfterSeconds: number;
     };
@@ -71,6 +81,19 @@ export function auditRateLimitDecision(
         limit: 'anonymous_day',
         message: `You can run ${limits.anonymousPerDay} free audits per day. Sign in to run more.`,
         retryAfterSeconds: Math.ceil(limits.dayMs / 1000),
+      };
+    }
+    if (
+      counts.anonymousGlobalHour !== undefined &&
+      counts.anonymousGlobalHour >= limits.anonymousPerHourWeakCaptcha
+    ) {
+      return {
+        ok: false,
+        code: 'RATE_LIMITED',
+        limit: 'anonymous_global',
+        message:
+          'Free audits are very busy right now. Please sign in to run an audit, or try again in an hour.',
+        retryAfterSeconds: Math.ceil(limits.hourMs / 1000),
       };
     }
     return { ok: true };
