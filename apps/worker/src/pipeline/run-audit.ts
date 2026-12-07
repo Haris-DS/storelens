@@ -140,6 +140,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         // is also available for capture later.
         await tracker.start('detect_platform');
         browser = await launchAuditBrowser({
+          sandbox: env.BROWSER_SANDBOX,
           guard,
           botToken,
           pinnedHosts: await guard.snapshot(),

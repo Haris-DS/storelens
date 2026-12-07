@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MagicLinkInputSchema, isSafeRedirectPath, safeRedirectPath } from '../src';
+import { MagicLinkInputSchema, effectiveRole, isSafeRedirectPath, safeRedirectPath } from '../src';
 import { hashIp, rateLimitIpKey } from '../src/server';
 
 describe('isSafeRedirectPath', () => {
@@ -60,5 +60,17 @@ describe('rateLimitIpKey', () => {
 
   it('leaves unparseable input alone', () => {
     expect(rateLimitIpKey('not-an-ip')).toBe('not-an-ip');
+  });
+});
+
+describe('effectiveRole', () => {
+  it('keeps staff powers only while the account is active', () => {
+    expect(effectiveRole('superadmin', 'active')).toBe('superadmin');
+    expect(effectiveRole('admin', 'active')).toBe('admin');
+    for (const status of ['pending', 'suspended', 'rejected']) {
+      expect(effectiveRole('admin', status)).toBe('user');
+      expect(effectiveRole('superadmin', status)).toBe('user');
+    }
+    expect(effectiveRole('user', 'active')).toBe('user');
   });
 });

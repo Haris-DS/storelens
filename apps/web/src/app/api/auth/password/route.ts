@@ -40,7 +40,9 @@ export function POST(req: Request): Promise<Response> {
             : 'Incorrect email or password.',
       );
     }
-    const synced = await syncUser(data.user.id, data.user.email, data.user.user_metadata);
+    const synced = await syncUser(data.user.id, data.user.email, data.user.user_metadata, {
+      emailConfirmed: Boolean(data.user.email_confirmed_at),
+    });
     await claimAuditsForUser(synced.id);
     await recordAuthEvent(req, {
       email: data.user.email,
