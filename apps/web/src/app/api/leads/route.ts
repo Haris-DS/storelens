@@ -46,7 +46,7 @@ export function POST(req: Request): Promise<Response> {
         phone: input.phone ?? null,
         budgetRange: input.budgetRange ?? null,
         message: input.message ?? null,
-        source: audit ? 'report' : 'landing',
+        source: audit ? 'report' : (input.source ?? 'landing'),
         ipHash,
       },
     });

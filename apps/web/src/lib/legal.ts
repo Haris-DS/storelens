@@ -8,5 +8,7 @@ export const LEGAL = {
   companyAddress: process.env.NEXT_PUBLIC_LEGAL_COMPANY_ADDRESS ?? '[Registered address]',
   contactEmail: process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL ?? 'privacy@example.com',
   jurisdiction: process.env.NEXT_PUBLIC_LEGAL_JURISDICTION ?? '[Jurisdiction]',
+  /** Terms of service. */
   lastUpdated: 'October 30, 2026',
+  privacyLastUpdated: 'December 8, 2026',
 } as const;

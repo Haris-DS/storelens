@@ -395,6 +395,39 @@ describe('pdp.urgency_honest', () => {
     expect(res.status).toBe('warning');
     expect(res.impact).toBe(2);
   });
+  it('does not mistake opening hours or dispatch cut-offs for a countdown', async () => {
+    const ctx = await contextFor(
+      productPage({
+        shippingNote: 'Order before 2:00pm for same-day dispatch',
+        deliveryEstimate: 'Orders placed by 14:00 ship the same day',
+        description:
+          '<p>Questions? Our team is here Mon–Fri 9:00–17:00.</p><p>Showroom open daily 10:00 - 18:00.</p>',
+      }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(urgency, ctx);
+    expect(res.status).toBe('warning');
+    expect(res.summary).not.toContain('countdown');
+  });
+  it('still flags a countdown without a deadline, and accepts a real dispatch countdown', async () => {
+    const fake = await contextFor(
+      productPage({ urgency: 'Hurry! Offer ends in 09:59' }),
+      'product',
+      {
+        ...mobile,
+      },
+    );
+    expect(evaluate(urgency, fake).status).toBe('fail');
+    const real = await contextFor(
+      productPage({ shippingNote: 'Order within 2h 15m for same-day dispatch' }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(urgency, real);
+    expect(res.status).toBe('pass');
+    expect(res.evidence.some((e) => e.note.includes('concrete deadline'))).toBe(true);
+  });
 });
 
 describe('pdp.subscribe_and_save', () => {

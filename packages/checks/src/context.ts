@@ -11,6 +11,7 @@ import type {
   PsiBundle,
 } from '@storelens/shared';
 import type { FixGuideVars } from '@storelens/shared';
+import { emptyCartReason, unusablePageReason } from './lib/page-health';
 
 export interface StoreInfo {
   /** Canonical origin. */
@@ -326,20 +327,73 @@ export interface CheckContextInput {
   vars?: FixGuideVars;
 }
 
-/** Everything a check may look at. Immutable; checks are pure functions over it (ADR-007). */
+/** A capture checks do not see, and why (merchant-facing). */
+export interface ExcludedPage {
+  capture: PageCapture;
+  reason: string;
+}
+
+/** Whether checks of a page type read a capture (cart checks read an open drawer too). */
+function readBy(pageType: PageType, capture: PageCapture): boolean {
+  if (pageType !== 'cart') return capture.pageType === pageType;
+  return (
+    capture.pageType === 'cart' ||
+    (capture.pageType === 'cart_drawer' && capture.drawerOpened !== false)
+  );
+}
+
+/**
+ * Everything a check may look at. Immutable; checks are pure functions over it (ADR-007).
+ *
+ * Captures that do not show the store's real page (HTTP errors, bot checks, password and
+ * "Access denied" pages) are hidden from every accessor and listed in `excludedPages`, so no
+ * check can judge them. `withoutEmptyCarts()` also hides carts with nothing in them.
+ */
 export class CheckContext {
   readonly store: StoreInfo;
   readonly platform: PlatformInfo;
   readonly psi: PsiBundle | null;
   readonly vars: FixGuideVars;
-  private readonly views: PageView[];
+  private readonly views: PageView[] = [];
+  /** Captures hidden from checks, with the reason. */
+  readonly excludedPages: readonly ExcludedPage[];
 
-  constructor(input: CheckContextInput) {
+  constructor(
+    private readonly input: CheckContextInput,
+    { hideEmptyCarts = false }: { hideEmptyCarts?: boolean } = {},
+  ) {
     this.store = input.store;
     this.platform = input.platform;
     this.psi = input.psi;
     this.vars = input.vars ?? {};
-    this.views = input.pages.map((p) => new PageView(p));
+    const excluded: ExcludedPage[] = [];
+    for (const capture of input.pages) {
+      const reason =
+        unusablePageReason(capture) ?? (hideEmptyCarts ? emptyCartReason(capture) : null);
+      if (reason === null) this.views.push(new PageView(capture));
+      else excluded.push({ capture, reason });
+    }
+    this.excludedPages = excluded;
+  }
+
+  /**
+   * The same audit with empty carts hidden too, for checks that judge what a filled cart shows
+   * (upsells, totals, express checkout …). Store-wide checks keep seeing empty carts: their
+   * console errors and tap targets are still real.
+   */
+  withoutEmptyCarts(): CheckContext {
+    return new CheckContext(this.input, { hideEmptyCarts: true });
+  }
+
+  /**
+   * Why checks of a page type cannot be verified: every capture of it was hidden (error page,
+   * bot check, password page, empty cart). Null when a usable capture exists, or none was taken
+   * (checks then report the missing page themselves).
+   */
+  unverifiableReason(pageType: PageType): string | null {
+    if (this.views.some((v) => readBy(pageType, v.capture))) return null;
+    const hidden = this.excludedPages.filter((p) => readBy(pageType, p.capture));
+    return (hidden.find((p) => p.capture.device === 'mobile') ?? hidden[0])?.reason ?? null;
   }
 
   get isShopify(): boolean {

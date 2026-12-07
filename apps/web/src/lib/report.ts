@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { isStaff } from '@storelens/shared';
 import { isStoreOwner } from './access';
 import { currentUser } from './auth';
@@ -20,6 +21,33 @@ async function resolveViewer(
   if (!audit.userId && (await hasValidClaim(audit.id, audit.claimTokenHash))) return 'creator';
   return 'none';
 }
+
+/**
+ * Cheap check run before a report page streams: the audit id, status and store domain when the
+ * viewer may see the report, else null. Doing it first lets a missing or private report answer
+ * with a real 404 (the HTTP status is fixed once streaming starts). Memoized per request, so
+ * generateMetadata and the page share one query.
+ */
+export const reportAccess = cache(
+  async (
+    by: 'auditId' | 'shareToken',
+    key: string,
+  ): Promise<{ id: string; status: string; domain: string } | null> => {
+    const audit = await db().audit.findFirst({
+      where: by === 'auditId' ? { id: key } : { shareToken: key, isPublic: true },
+      select: {
+        id: true,
+        status: true,
+        userId: true,
+        claimTokenHash: true,
+        store: { select: { domain: true } },
+      },
+    });
+    if (!audit) return null;
+    if ((await resolveViewer(audit, by === 'shareToken')) === 'none') return null;
+    return { id: audit.id, status: audit.status, domain: audit.store.domain };
+  },
+);
 
 /**
  * Load a report by audit id (owner/admin/creator) or by share token (read-only, full).
@@ -61,5 +89,10 @@ export async function loadReport(
   if (viewer === 'none') return null;
   const storeOwner = viewer === 'owner' ? await isStoreOwner(audit.storeId) : false;
   const { features, paid } = await ownerAccess(audit.userId);
-  return buildReportData(audit, viewer, { storeOwner, features, paid });
+  return buildReportData(audit, viewer, {
+    storeOwner,
+    features,
+    paid,
+    unlocked: audit.claimedAt !== null,
+  });
 }

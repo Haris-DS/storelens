@@ -1,6 +1,8 @@
 import { convertToModelMessages, generateText, type UIMessage } from 'ai';
 import { z } from 'zod';
+import { takeAiBudget } from '@/lib/ai/budget';
 import { reportContext } from '@/lib/ai/brief';
+import { createContactVault, redactChatMessages, REDACTION_NOTE } from '@/lib/ai/contact-redaction';
 import { aiConfigured, withFallback } from '@/lib/ai/provider';
 import { chatTextResponse, sanitizeChatMessages } from '@/lib/ai/respond';
 import { CRO_RULES } from '@/lib/ai/rules';
@@ -21,7 +23,8 @@ const Body = z.object({
 
 /**
  * POST /api/ai/chat/report — the report assistant. Answers questions about one report using
- * only what this viewer may see (free reports: top issues only; never fix steps).
+ * only what this viewer may see (free reports: top issues only; never fix steps). Emails and
+ * phone numbers in messages are replaced with placeholders before they reach the AI provider.
  */
 export async function POST(req: Request): Promise<Response> {
   if (!aiConfigured())
@@ -35,9 +38,16 @@ export async function POST(req: Request): Promise<Response> {
   const data = await loadReport(auditId ? { auditId } : { shareToken: shareToken as string });
   if (!data || data.audit.status !== 'done') return apiError(404, 'NOT_FOUND', 'Report not found.');
 
-  const messages = sanitizeChatMessages(parsed.data.messages) as UIMessage[];
+  const vault = createContactVault();
+  const messages = redactChatMessages(sanitizeChatMessages(parsed.data.messages), vault);
   if (!messages.length || messages[messages.length - 1]?.role !== 'user')
     return apiError(400, 'INVALID_INPUT', 'Send a message.');
+  if (!(await takeAiBudget('report_chat')))
+    return apiError(
+      429,
+      'AI_BUDGET',
+      'The assistant has reached its limit for today. Please try again tomorrow.',
+    );
   const context = reportContext(data, await loadCaptureInsights(data.audit.id));
   const system = `${CRO_RULES}
 
@@ -46,10 +56,11 @@ You are the StoreLens report assistant for ${data.store.domain}. Answer the owne
       ? ' This is a free report: if they ask about issues or scores that are not listed, say the full report (paid plan) covers them.'
       : ''
   }
+${REDACTION_NOTE}
 
 Audit data:
 ${context}`;
-  const modelMessages = await convertToModelMessages(messages);
+  const modelMessages = await convertToModelMessages(messages as UIMessage[]);
   try {
     const { text } = await withFallback(({ model, abortSignal }) =>
       generateText({
@@ -61,7 +72,7 @@ ${context}`;
         abortSignal,
       }),
     );
-    return chatTextResponse(text);
+    return chatTextResponse(vault.restore(text));
   } catch (e) {
     console.error('[ai] report chat failed', (e as Error).message);
     return apiError(503, 'AI_BUSY', 'The assistant is busy. Please try again in a minute.');

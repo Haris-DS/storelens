@@ -74,6 +74,11 @@ export default defineCheck({
     }
 
     if (drawer && drawer.capture.drawerOpened === false) {
+      // "No drawer" only means something if the click really put the product in the cart.
+      if (drawer.capture.cart?.itemCount === 0)
+        return result.notDetectable(
+          'We clicked Add to cart but the product was not added (the cart stayed empty), so whether a cart drawer opens could not be verified.',
+        );
       return result.fail(
         [
           drawer.evidenceMissing(
