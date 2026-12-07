@@ -1,9 +1,17 @@
 name: CI
 
+# The repository is private, so every CI minute comes out of GitHub Free's monthly Actions
+# allowance, which the audit worker also needs (ADR-014). Pull requests that change only docs
+# skip CI (the secret scan in secret-scan.yml still runs). A pull request's CI already tests its
+# merge with main, so merging no longer starts a second run on main; start one by hand
+# (Actions → CI → Run workflow) when needed.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.env.example'
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
