@@ -256,21 +256,29 @@ export function toFindingView(
   };
 }
 
+/**
+ * Totals cover every actionable finding; `top` lists only findings this viewer may see
+ * (`visible`), so a restricted report never carries hidden findings in its payload.
+ */
 function summarizeRevenue(
   findings: FindingView[],
   metrics: StoreMetricsView | null | undefined,
+  visible: FindingView[] = findings,
 ): RevenueSummary | null {
   if (!metrics) return null;
+  const hasEstimate = (f: FindingView): f is FindingView & { revenue: RevenueEstimate } =>
+    (f.status === 'fail' || f.status === 'warning') && f.revenue != null;
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
-  const estimated = actionable.filter(
-    (f): f is FindingView & { revenue: RevenueEstimate } => f.revenue != null,
-  );
+  const estimated = actionable.filter(hasEstimate);
   return {
     currency: metrics.currency,
     estimatedCount: estimated.length,
     unestimatedCount: actionable.length - estimated.length,
     total: totalRevenueRange(estimated.map((f) => f.revenue)),
-    top: [...estimated].sort((a, b) => b.revenue.highMonthly - a.revenue.highMonthly).slice(0, 5),
+    top: visible
+      .filter(hasEstimate)
+      .sort((a, b) => b.revenue.highMonthly - a.revenue.highMonthly)
+      .slice(0, 5),
   };
 }
 
@@ -289,6 +297,11 @@ export interface BuildReportOptions {
    * Undefined (demo, tests) = full report.
    */
   paid?: boolean;
+  /**
+   * The audit's anonymous creator claimed it by confirming their email (the email gate): the
+   * report shows in full, whatever the owner's plan (decision D5).
+   */
+  unlocked?: boolean;
   /** Show implementation steps to non-staff viewers (demo). Default: hidden. */
   showFixes?: boolean;
 }
@@ -334,8 +347,10 @@ export function buildReportData(
   const pageFindings = entryKind ? allFindings.filter((f) => f.pageType === entryKind) : [];
   const findings = allFindings.filter((f) => f.pageType !== 'landing');
   const gated = viewer === 'creator';
-  // Free-tier report (signed-in owner without a plan, or a share link of one).
-  const limited = !gated && viewer !== 'admin' && options.paid === false;
+  // Free-tier report (signed-in owner without a plan, or a share link of one), unless the
+  // creator unlocked this audit by confirming their email.
+  const limited =
+    !gated && viewer !== 'admin' && options.paid === false && options.unlocked !== true;
   const restricted = gated || limited;
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
   const counts = {
@@ -385,7 +400,7 @@ export function buildReportData(
     fixesHidden,
     hiddenCount: restricted ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
-    revenue: summarizeRevenue(findings, metrics),
+    revenue: summarizeRevenue(findings, metrics, visible),
     journey: buildJourney({
       pages: audit.pages ?? [],
       allFindings: findings,
