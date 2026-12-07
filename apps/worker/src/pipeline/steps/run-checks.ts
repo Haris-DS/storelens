@@ -2,6 +2,7 @@ import {
   ALL_CHECKS,
   CheckContext,
   runDeterministicChecks,
+  unusablePageReason,
   type CheckDefinition,
   type EvaluatedFinding,
 } from '@storelens/checks';
@@ -25,9 +26,11 @@ export interface RunChecksResult {
 
 /** Store-level template variables for fix guides (ADR-006), derived from captures. */
 export function deriveStoreVars(input: Omit<RunChecksInput, 'log'>): FixGuideVars {
-  const home = input.captures.find((c) => c.pageType === 'home');
-  const product = input.captures.find((c) => c.pageType === 'product');
-  const collection = input.captures.find((c) => c.pageType === 'collection');
+  // Never name the store after a bot check or error page ("Just a moment...").
+  const usable = input.captures.filter((c) => unusablePageReason(c) === null);
+  const home = usable.find((c) => c.pageType === 'home');
+  const product = usable.find((c) => c.pageType === 'product');
+  const collection = usable.find((c) => c.pageType === 'collection');
   const vars: FixGuideVars = {
     storeDomain: input.store.domain,
     storeName:
@@ -63,6 +66,18 @@ export function runChecks(input: RunChecksInput): RunChecksResult {
     psi: input.psi,
     vars,
   });
+  if (ctx.excludedPages.length > 0)
+    input.log.warn(
+      {
+        excluded: ctx.excludedPages.map((p) => ({
+          pageType: p.capture.pageType,
+          device: p.capture.device,
+          httpStatus: p.capture.httpStatus,
+          reason: p.reason,
+        })),
+      },
+      'captures not usable; checks of those pages are not verifiable',
+    );
   const { findings, deferred } = runDeterministicChecks(ALL_CHECKS, ctx, {
     onError: (checkId, error) =>
       input.log.warn({ checkId, err: error }, 'check threw; marked not_detectable'),

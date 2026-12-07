@@ -1,5 +1,12 @@
 import { defineCheck, result } from '../../define-check';
-import { firstVisit, marketingPopups, popupEvidence, secs } from '../../lib/overlays';
+import {
+  firstVisit,
+  marketingPopups,
+  popupEvidence,
+  secs,
+  seenAtFirstLook,
+  shortWatchReason,
+} from '../../lib/overlays';
 
 /** Popups sooner than this interrupt shoppers before they have seen a product. */
 const TOO_SOON_MS = 4_000;
@@ -32,25 +39,39 @@ export default defineCheck({
   },
   evaluate(ctx) {
     const page = firstVisit(ctx);
-    if (!page) return result.notDetectable('Popups were not observed for this audit.');
-    const report = page.capture.overlays;
-    const popups = marketingPopups(report?.popups ?? []);
-    if (popups.length === 0)
+    const report = page?.capture.overlays;
+    if (!page || !report) return result.notDetectable('Popups were not observed for this audit.');
+    const popups = marketingPopups(report.popups);
+    if (popups.length === 0) {
+      // "No popup" is only worth saying after a long enough look.
+      const short = shortWatchReason(report);
+      if (short) return result.notDetectable(short);
       return result.pass([
         page.evidenceMissing(
-          `No marketing popup appeared during the first ${secs(report?.watchedMs ?? 0)} of a first visit on mobile.`,
+          `No marketing popup appeared during the first ${secs(report.watchedMs)} of a first visit on mobile.`,
         ),
       ]);
+    }
     const first = popups.reduce((a, b) => (b.appearedAfterMs < a.appearedAfterMs ? b : a));
+    // Already open at our first look: it opened at that time or earlier.
+    const atFirstLook = seenAtFirstLook(report, first);
     const ev = popupEvidence(
       page,
       first,
-      `A ${first.kind} popup appeared ${secs(first.appearedAfterMs)} after the page started loading on mobile.`,
+      atFirstLook
+        ? `A ${first.kind} popup was already open when we first looked, ${secs(first.appearedAfterMs)} after the page started loading on mobile.`
+        : `A ${first.kind} popup appeared ${secs(first.appearedAfterMs)} after the page started loading on mobile.`,
     );
     if (first.appearedAfterMs < TOO_SOON_MS)
       return result.fail([ev], {
-        summary: `A popup interrupts shoppers ${secs(first.appearedAfterMs)} after they arrive, before they have seen a product.`,
+        summary: atFirstLook
+          ? `A popup interrupts shoppers within ${secs(first.appearedAfterMs)} of arriving, before they have seen a product.`
+          : `A popup interrupts shoppers ${secs(first.appearedAfterMs)} after they arrive, before they have seen a product.`,
       });
+    if (atFirstLook)
+      return result.notDetectable(
+        `A popup was already open when we first looked, ${secs(first.appearedAfterMs)} after the page started loading (the page was slow to load), so how soon it appears could not be measured.`,
+      );
     return result.pass([ev]);
   },
 });

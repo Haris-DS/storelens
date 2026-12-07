@@ -277,25 +277,50 @@ export interface WatchPopupsOptions {
   screenshot(): Promise<StoredImage | null>;
 }
 
-/** Poll for popups during the first seconds of a shopper's first page. */
-export async function watchPopups(page: Page, o: WatchPopupsOptions): Promise<PopupObservation[]> {
+export interface PopupWatch {
+  popups: PopupObservation[];
+  /**
+   * How long we actually watched: ms from navigation start to our last successful look
+   * (0 = never looked). Shorter than asked when the page loaded slowly or time ran out.
+   */
+  watchedMs: number;
+  /** When we first looked (ms from navigation start); null when we never did. */
+  firstLookMs: number | null;
+}
+
+/**
+ * Poll for popups during the first seconds of a shopper's first page. A popup's
+ * `appearedAfterMs` is the time of the look that first saw it, so a popup already open at the
+ * first look may have opened earlier (see `firstLookMs`). A page that loaded slowly still gets
+ * one look, so the report says what was open by then instead of claiming a full watch.
+ */
+export async function watchPopups(page: Page, o: WatchPopupsOptions): Promise<PopupWatch> {
   const seen = new Map<string, PopupObservation>();
   const until = Math.min(o.startedAt + o.watchMs, o.deadline - 10_000);
-  while (Date.now() < until && seen.size < 3) {
-    const found = await inPage(page, detectPopupsInPage, [] as RawPopup[]);
-    for (const raw of found) {
-      if (seen.has(raw.sig)) continue;
-      const { sig, ...rest } = raw;
-      const shot = seen.size < 2 ? await o.screenshot().catch(() => null) : null;
-      seen.set(sig, {
-        ...rest,
-        appearedAfterMs: Math.max(0, Date.now() - o.startedAt),
-        screenshot: shot,
-      });
+  let firstLookMs: number | null = null;
+  let watchedMs = 0;
+  let attempts = 0;
+  while (
+    seen.size < 3 &&
+    (Date.now() < until || (attempts === 0 && Date.now() < o.deadline - 10_000))
+  ) {
+    attempts += 1;
+    const lookMs = Math.max(0, Date.now() - o.startedAt);
+    // null = the look failed (e.g. the page was navigating): it does not count as watched.
+    const found = await inPage<RawPopup[] | null>(page, detectPopupsInPage, null);
+    if (found) {
+      firstLookMs ??= lookMs;
+      watchedMs = lookMs;
+      for (const raw of found) {
+        if (seen.has(raw.sig)) continue;
+        const { sig, ...rest } = raw;
+        const shot = seen.size < 2 ? await o.screenshot().catch(() => null) : null;
+        seen.set(sig, { ...rest, appearedAfterMs: lookMs, screenshot: shot });
+      }
     }
     await page.waitForTimeout(400);
   }
-  return [...seen.values()];
+  return { popups: [...seen.values()], watchedMs, firstLookMs };
 }
 
 /** Fixed elements left on screen (after popups were dismissed), at scroll position 0. */

@@ -1,5 +1,5 @@
 export { CheckContext, PageView, IDX_ATTR, padBox } from './context';
-export type { CheckContextInput, StoreInfo } from './context';
+export type { CheckContextInput, ExcludedPage, StoreInfo } from './context';
 export { defineCheck, result, LlmCheckOutputSchema } from './define-check';
 export type {
   CheckDefinition,

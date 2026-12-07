@@ -115,6 +115,68 @@ describe('global.popup_timing', () => {
       ).status,
     ).toBe('not_detectable');
   });
+  it('is not verifiable when the watch was cut short (slow page), but still fails early popups', () => {
+    const short = evaluate(
+      popupTiming,
+      withCapture(home, overlays({ watchedMs: 2400, firstLookMs: 1800 })),
+    );
+    expect(short.status).toBe('not_detectable');
+    expect(short.summary).toContain('2.4s');
+    const early = evaluate(
+      popupTiming,
+      withCapture(
+        home,
+        overlays({
+          watchedMs: 2400,
+          firstLookMs: 1000,
+          popups: [popup({ appearedAfterMs: 1400 })],
+        }),
+      ),
+    );
+    expect(early.status).toBe('fail');
+  });
+  it('does not credit a slow page for a popup that was already open at the first look', () => {
+    const late = evaluate(
+      popupTiming,
+      withCapture(
+        home,
+        overlays({
+          watchedMs: 9600,
+          firstLookMs: 9200,
+          popups: [popup({ appearedAfterMs: 9200 })],
+        }),
+      ),
+    );
+    expect(late.status).toBe('not_detectable');
+    expect(late.summary).toContain('already open');
+    // Open at a first look under 4s: it appeared at that time or sooner.
+    const soon = evaluate(
+      popupTiming,
+      withCapture(
+        home,
+        overlays({
+          watchedMs: 8000,
+          firstLookMs: 1800,
+          popups: [popup({ appearedAfterMs: 1800 })],
+        }),
+      ),
+    );
+    expect(soon.status).toBe('fail');
+    expect(soon.summary).toContain('within 1.8s');
+    // Seen after the first look: timed to the poll, so it is credited as before.
+    const waited = evaluate(
+      popupTiming,
+      withCapture(
+        home,
+        overlays({
+          watchedMs: 8000,
+          firstLookMs: 1800,
+          popups: [popup({ appearedAfterMs: 6200 })],
+        }),
+      ),
+    );
+    expect(waited.status).toBe('pass');
+  });
 });
 
 describe('global.popup_intrusive', () => {
@@ -134,6 +196,24 @@ describe('global.popup_intrusive', () => {
     expect(
       evaluate(popupIntrusive, withCapture(home, overlays({ popups: [popup()] }))).status,
     ).toBe('pass');
+  });
+  it('only passes after a long enough watch; problems seen in a short one still count', () => {
+    for (const popups of [[], [popup()]]) {
+      const res = evaluate(
+        popupIntrusive,
+        withCapture(home, overlays({ watchedMs: 3000, popups })),
+      );
+      expect(res.status).toBe('not_detectable');
+      expect(res.summary).toContain('3s');
+    }
+    const tiny = evaluate(
+      popupIntrusive,
+      withCapture(
+        home,
+        overlays({ watchedMs: 3000, popups: [popup({ close: { w: 18, h: 18 } })] }),
+      ),
+    );
+    expect(tiny.status).toBe('warning');
   });
 });
 

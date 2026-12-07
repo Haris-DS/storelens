@@ -125,8 +125,17 @@ export const FloatingElementSchema = z.object({
 export type FloatingElement = z.infer<typeof FloatingElementSchema>;
 
 export const OverlayReportSchema = z.object({
-  /** How long we watched for popups (ms from navigation start). */
+  /**
+   * How long we actually watched for popups: ms from navigation start to our last look (0 = not
+   * watched). Older reports stored the configured watch time here instead.
+   */
   watchedMs: z.number().int().min(0),
+  /**
+   * When we first looked for popups (ms from navigation start). A popup that was already open at
+   * that first look may have appeared earlier, so its `appearedAfterMs` is only an upper bound.
+   * Absent in older reports.
+   */
+  firstLookMs: z.number().int().min(0).optional(),
   popups: z.array(PopupObservationSchema).max(5),
   floating: z.array(FloatingElementSchema).max(12),
   /**
@@ -144,6 +153,10 @@ export const PageCaptureSchema = z.object({
   url: z.url(),
   /** URL after redirects. */
   finalUrl: z.url(),
+  /**
+   * HTTP status of the main document that was captured (after redirects, and after any reload
+   * such as a solved bot challenge). null when unknown.
+   */
   httpStatus: z.number().int().min(0).max(999).nullable(),
   loadTimeMs: z.number().min(0),
   dom: DomSnapshotSchema,
@@ -154,6 +167,12 @@ export const PageCaptureSchema = z.object({
   consoleErrors: z.array(ConsoleErrorSchema).max(200),
   resources: ResourceSummarySchema,
   cart: CartStateSchema.optional(),
+  /**
+   * For `cart` captures: whether the crawler put a product in the cart before capturing it.
+   * `false` means the page could only show an empty cart (products are added automatically on
+   * Shopify stores only). Absent when unknown; `cart.itemCount` wins when present.
+   */
+  addedToCart: z.boolean().optional(),
   /** For `product` pages on Shopify: data from `/products/<handle>.js`. */
   product: ProductSummarySchema.optional(),
   /** For `cart_drawer`: whether a drawer opened after clicking add-to-cart on the PDP. */

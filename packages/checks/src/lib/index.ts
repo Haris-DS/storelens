@@ -3,3 +3,4 @@ export * from './text';
 export * from './prices';
 export * from './known-apps';
 export * from './shopify';
+export * from './page-health';

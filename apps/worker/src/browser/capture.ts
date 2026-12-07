@@ -12,7 +12,6 @@ import {
   type Device,
   type DomSnapshot,
   type OverlayReport,
-  type PopupObservation,
   type PageCapture,
   type PageType,
   type PixelHit,
@@ -22,7 +21,7 @@ import {
 import type { Logger } from 'pino';
 import { auditAssetKey, type Storage } from '../services/storage';
 import { runAccessibilityScan } from './a11y';
-import { detectAtcCover, detectFloating, watchPopups } from './overlays';
+import { detectAtcCover, detectFloating, watchPopups, type PopupWatch } from './overlays';
 
 export interface CapturePageOptions {
   context: BrowserContext;
@@ -68,6 +67,12 @@ const POPUP_CLOSE_SELECTOR =
 /** Collects console errors and response sizes for one page lifetime. */
 class PageMonitor {
   readonly consoleErrors: ConsoleError[] = [];
+  /**
+   * HTTP status of the latest main-frame document. Redirect hops come first, so the last one
+   * wins; a bot check that reloads into the real page (e.g. Cloudflare's "Just a moment…")
+   * leaves the real page's status rather than the challenge's 403/503.
+   */
+  documentStatus: number | null = null;
   private requestCount = 0;
   private transferBytes = 0;
   private decodedBytes = 0;
@@ -87,9 +92,21 @@ class PageMonitor {
       this.pushError(msg.text(), msg.location().url || undefined);
     });
     page.on('pageerror', (error) => this.pushError(error.message, undefined));
-    page.on('response', (response) => void this.record(response));
+    page.on('response', (response) => {
+      this.recordDocument(page, response);
+      void this.record(response);
+    });
     // Requests (not responses): beacons are often fire-and-forget and may never be answered.
     page.on('request', (request) => this.recordPixel(request.url()));
+  }
+
+  private recordDocument(page: Page, response: Response) {
+    try {
+      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
+        this.documentStatus = response.status();
+    } catch {
+      // service-worker responses have no frame
+    }
   }
 
   private recordPixel(url: string) {
@@ -294,6 +311,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   if (!options.skipNavigation) {
     const remaining = Math.max(5_000, Math.min(30_000, deadline - Date.now()));
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: remaining });
+    // Refined below: the page may reload (a solved bot check) before we capture it.
     httpStatus = response?.status() ?? null;
     await page
       .waitForLoadState('load', {
@@ -305,9 +323,9 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   const loadTimeMs = Date.now() - started;
 
   // Mystery-shopper view: what popups interrupt a first-time visitor, before we close them.
-  let popups: PopupObservation[] | undefined;
+  let watch: PopupWatch | undefined;
   if (!options.skipNavigation && options.watchPopupsMs && options.watchPopupsMs > 0) {
-    popups = await watchPopups(page, {
+    watch = await watchPopups(page, {
       startedAt: started,
       watchMs: options.watchPopupsMs,
       deadline,
@@ -332,9 +350,9 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
           scale: vp.deviceScaleFactor,
         };
       },
-    }).catch((error: unknown) => {
+    }).catch((error: unknown): PopupWatch => {
       log.warn({ err: error, pageType, device }, 'popup watch failed');
-      return [];
+      return { popups: [], watchedMs: 0, firstLookMs: null };
     });
   }
 
@@ -437,13 +455,15 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
 
   // Fixed elements left on screen (chat bubbles, sticky bars) and what covers add-to-cart.
   let overlays: OverlayReport | undefined;
-  if (popups || (options.detectOverlays && !options.skipNavigation)) {
+  if (watch || (options.detectOverlays && !options.skipNavigation)) {
     const floating = options.detectOverlays ? await detectFloating(page) : [];
     const atcCoveredBy =
       options.detectOverlays && pageType === 'product' ? await detectAtcCover(page) : undefined;
     overlays = {
-      watchedMs: popups ? (options.watchPopupsMs ?? 0) : 0,
-      popups: popups ?? [],
+      // What we actually watched, not what we asked for (a slow page shortens the watch).
+      watchedMs: watch?.watchedMs ?? 0,
+      ...(watch?.firstLookMs != null ? { firstLookMs: watch.firstLookMs } : {}),
+      popups: watch?.popups ?? [],
       floating,
       ...(atcCoveredBy !== undefined ? { atcCoveredBy } : {}),
     };
@@ -454,7 +474,8 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     device,
     url,
     finalUrl: page.url(),
-    httpStatus,
+    // The document we captured (also for drawer captures on an already-open page).
+    httpStatus: monitor.documentStatus ?? httpStatus,
     loadTimeMs,
     dom,
     screenshots: { fullPage, aboveFold },
