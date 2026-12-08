@@ -2,7 +2,8 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPrismaClient, localMigrations, pendingMigrations, type PrismaClient } from '../src';
+import { createPrismaClient, type PrismaClient } from '../src';
+import { localMigrations, pendingMigrations } from '../src/migrations';
 
 describe('localMigrations', () => {
   it('lists the migration folders in order', async () => {

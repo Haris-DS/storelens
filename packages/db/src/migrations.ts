@@ -2,11 +2,17 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { PrismaClient } from '../generated/prisma/client';
 
-/** This package's migrations: the schema the code that ships with them expects. */
-export const MIGRATIONS_DIR = path.resolve(import.meta.dirname, '../prisma/migrations');
+/**
+ * This package's migrations: the schema the code that ships with them expects. Node-only (the
+ * worker), so this module is a separate entry point (`@storelens/db/migrations`) that the web
+ * app's bundle never includes.
+ */
+export function migrationsDir(): string {
+  return path.resolve(import.meta.dirname, '../prisma/migrations');
+}
 
 /** Migration folder names in `dir`, oldest first (they are named by sequence). */
-export async function localMigrations(dir = MIGRATIONS_DIR): Promise<string[]> {
+export async function localMigrations(dir = migrationsDir()): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   return entries
     .filter((e) => e.isDirectory())
@@ -28,7 +34,7 @@ export async function localMigrations(dir = MIGRATIONS_DIR): Promise<string[]> {
  */
 export async function pendingMigrations(
   prisma: Pick<PrismaClient, '$queryRaw'>,
-  dir = MIGRATIONS_DIR,
+  dir = migrationsDir(),
 ): Promise<string[] | null> {
   const local = await localMigrations(dir);
   const [table] = await prisma.$queryRaw<Array<{ name: string | null }>>`

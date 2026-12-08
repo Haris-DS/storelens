@@ -1,12 +1,8 @@
 import * as Sentry from '@sentry/node';
 import { Worker, type Job } from 'bullmq';
 import { ALL_CHECKS } from '@storelens/checks';
-import {
-  disconnectPrisma,
-  getPrisma,
-  pendingMigrations,
-  syncCheckDefinitions,
-} from '@storelens/db';
+import { disconnectPrisma, getPrisma, syncCheckDefinitions } from '@storelens/db';
+import { pendingMigrations } from '@storelens/db/migrations';
 import {
   AUDIT_QUEUE,
   AuditJobDataSchema,
