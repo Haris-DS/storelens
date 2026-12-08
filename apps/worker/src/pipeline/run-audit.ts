@@ -32,6 +32,7 @@ import { scoreFindings } from './steps/score';
 import { validateUrl } from './steps/validate-url';
 import { runLlmStage, type LlmStageResult } from '../llm/stage';
 import { sendReportReadyEmail } from '../services/email';
+import { auditFailureLevel, captureAuditIssue } from '../sentry';
 
 export interface RunAuditJobInput {
   auditId: string;
@@ -53,6 +54,9 @@ export async function runAuditJob(input: RunAuditJobInput): Promise<void> {
     dnsLookup: dnsOverrideLookup(input.env),
   });
 }
+
+/** Time kept after the AI step for evidence crops, scoring, fix guides and saving. */
+const AFTER_AI_RESERVE_MS = 45_000;
 
 export interface RunAuditOptions {
   auditId: string;
@@ -77,7 +81,7 @@ export interface RunAuditOutcome {
 /**
  * The audit pipeline (PRD §2.3). Each step reports progress through the StepTracker; any
  * AuditError (or unexpected error, mapped to INTERNAL) marks the audit failed with a code.
- * The whole job is bounded by CRAWL_BUDGET.jobTimeoutMs so an audit never exceeds 3 minutes.
+ * The whole job is bounded by CRAWL_BUDGET.jobTimeoutMs (4 minutes); the AI step has its own deadline inside it.
  */
 export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcome> {
   const { auditId, env, repo } = options;
@@ -98,9 +102,22 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     return { status: 'failed', errorCode: 'STALLED' };
   }
 
-  const tracker = new StepTracker(auditId, repo, (error) =>
-    log.warn({ err: error }, 'progress write failed'),
-  );
+  // Removed from any error reported to Sentry (worker logs and reports may be public).
+  const redact = [
+    audit.storeUrl,
+    audit.storeDomain,
+    hostnameOf(audit.storeUrl),
+    audit.entryUrl,
+    audit.notifyEmail,
+    audit.shareToken,
+  ];
+  let progressErrorReported = false;
+  const tracker = new StepTracker(auditId, repo, (error) => {
+    log.warn({ err: error }, 'progress write failed');
+    if (progressErrorReported) return;
+    progressErrorReported = true; // once per audit: a broken database fails every write
+    captureAuditIssue(error, { auditId, stage: 'progress_write', level: 'warning', redact });
+  });
   const guard = new DnsGuard({
     allowPrivate: env.ALLOW_PRIVATE_TARGETS === true,
     lookup: options.dnsLookup,
@@ -113,13 +130,19 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   let probeContext: BrowserContext | undefined;
   let llmCostCents = 0;
 
+  const jobStartedAt = Date.now();
+  let jobTimer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    setTimeout(
+    jobTimer = setTimeout(
       () =>
         reject(new AuditError('TIMEOUT', `Audit exceeded ${CRAWL_BUDGET.jobTimeoutMs / 1000}s`)),
       CRAWL_BUDGET.jobTimeoutMs,
-    ).unref();
+    );
+    jobTimer.unref();
   });
+  // The race below is never reached when markStarted throws. Without this handler the timer's
+  // rejection minutes later would be unhandled and crash the worker in the middle of other jobs.
+  timeout.catch(() => undefined);
 
   try {
     await repo.markStarted(auditId, options.jobId);
@@ -136,6 +159,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         // is also available for capture later.
         await tracker.start('detect_platform');
         browser = await launchAuditBrowser({
+          sandbox: env.BROWSER_SANDBOX,
           guard,
           botToken,
           pinnedHosts: await guard.snapshot(),
@@ -194,16 +218,25 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           robots,
           http: storeHttp,
           throttle: () => throttle.wait(),
+          entryUrl: audit.entryUrl ?? null,
         });
         await storeHttp.close();
         await probeContext.close().catch(() => undefined);
         probeContext = undefined;
-        await tracker.done(
-          'discover_pages',
-          [pages.collection && 'collection', pages.product && 'product', pages.cart && 'cart']
+        const found =
+          [
+            pages.landing && 'your page',
+            pages.collection && 'collection',
+            pages.product && 'product',
+            pages.cart && 'cart',
+          ]
             .filter(Boolean)
-            .join(', ') || 'homepage only',
-        );
+            .join(', ') || 'homepage only';
+        // Tell the merchant whether the page they pasted was used (or why not).
+        const entryNote = audit.entryUrl
+          ? pages.notes.find((n) => /you entered/i.test(n))
+          : undefined;
+        await tracker.done('discover_pages', entryNote ? `${entryNote} (${found})` : found);
 
         // 5. Performance (starts now, awaited after capture) ---------------------------
         await tracker.start('performance');
@@ -267,6 +300,8 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           artifacts: captured.artifacts,
           prisma: options.prisma,
           log,
+          // Leave time for evidence crops (≤25 s), scoring and saving after the AI step.
+          deadline: jobStartedAt + CRAWL_BUDGET.jobTimeoutMs - AFTER_AI_RESERVE_MS,
         });
         llmCostCents = llm.costCents;
         const findings = [...checks.findings, ...llm.findings];
@@ -294,7 +329,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
 
         // 10. Persist -------------------------------------------------------------------
         await tracker.start('persist');
-        const captureKeys = await uploadCaptures(auditId, captured.captures, storage, log);
+        const captureKeys = await uploadCaptures(auditId, captured.captures, storage, log, redact);
         await repo.persistResults({
           audit,
           platform,
@@ -309,7 +344,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           apiCostCents: 0,
           personalization: llm.personalization,
         });
-        await notify(audit, env, log, scored.overallScore);
+        await notify(audit, env, log, scored.overallScore, redact);
         await tracker.done('persist');
         log.info(
           { overallScore: scored.overallScore, findings: findings.length, llmCostCents },
@@ -322,8 +357,11 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     return outcome;
   } catch (error) {
     const auditError = toAuditError(error);
+    const stage = tracker.steps.find((s) => s.status === 'running')?.key ?? 'setup';
     tracker.failCurrent(auditError.merchantMessage);
     log.error({ err: error, code: auditError.code }, 'audit failed');
+    const level = auditFailureLevel(auditError.code);
+    if (level) captureAuditIssue(error, { auditId, stage, code: auditError.code, level, redact });
     await repo
       .markFailed({
         auditId,
@@ -332,12 +370,24 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         steps: tracker.steps,
         llmCostCents,
       })
-      .catch((e: unknown) => log.error({ err: e }, 'failed to record failure'));
+      .catch((e: unknown) => {
+        log.error({ err: e }, 'failed to record failure');
+        captureAuditIssue(e, { auditId, stage: 'mark_failed', redact });
+      });
     return { status: 'failed', errorCode: auditError.code };
   } finally {
+    clearTimeout(jobTimer);
     await probeContext?.close().catch(() => undefined);
     await browser?.close();
     await http.close().catch(() => undefined);
+  }
+}
+
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
   }
 }
 
@@ -347,7 +397,9 @@ async function uploadCaptures(
   captures: PageCapture[],
   storage: Storage,
   log: Logger,
+  redact: ReadonlyArray<string | null | undefined>,
 ): Promise<Array<string | null>> {
+  let reported = false;
   return Promise.all(
     captures.map(async (c) => {
       try {
@@ -359,6 +411,10 @@ async function uploadCaptures(
         return stored.key;
       } catch (error) {
         log.warn({ err: error, pageType: c.pageType, device: c.device }, 'capture upload failed');
+        if (!reported) {
+          reported = true; // once per audit: one storage outage fails every upload
+          captureAuditIssue(error, { auditId, stage: 'capture_upload', level: 'warning', redact });
+        }
         return null;
       }
     }),
@@ -370,6 +426,7 @@ async function notify(
   env: Env,
   log: Logger,
   overallScore: number | null,
+  redact: ReadonlyArray<string | null | undefined>,
 ): Promise<void> {
   const to = audit.notifyEmail;
   if (!to) return;
@@ -384,5 +441,6 @@ async function notify(
     });
   } catch (error) {
     log.warn({ err: error }, 'report-ready email failed');
+    captureAuditIssue(error, { auditId: audit.id, stage: 'notify', level: 'warning', redact });
   }
 }

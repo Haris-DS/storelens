@@ -1,3 +1,5 @@
+import subscribeAndSave from '../../src/checks/pdp/pdp.subscribe_and_save';
+import photoReviews from '../../src/checks/pdp/pdp.photo_reviews';
 import { describe, expect, it } from 'vitest';
 import type { ProductSummary } from '@storelens/shared';
 import atcAboveFold from '../../src/checks/pdp/pdp.atc_above_fold_mobile';
@@ -392,5 +394,104 @@ describe('pdp.urgency_honest', () => {
     const res = evaluate(urgency, ctx);
     expect(res.status).toBe('warning');
     expect(res.impact).toBe(2);
+  });
+  it('does not mistake opening hours or dispatch cut-offs for a countdown', async () => {
+    const ctx = await contextFor(
+      productPage({
+        shippingNote: 'Order before 2:00pm for same-day dispatch',
+        deliveryEstimate: 'Orders placed by 14:00 ship the same day',
+        description:
+          '<p>Questions? Our team is here Mon–Fri 9:00–17:00.</p><p>Showroom open daily 10:00 - 18:00.</p>',
+      }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(urgency, ctx);
+    expect(res.status).toBe('warning');
+    expect(res.summary).not.toContain('countdown');
+  });
+  it('still flags a countdown without a deadline, and accepts a real dispatch countdown', async () => {
+    const fake = await contextFor(
+      productPage({ urgency: 'Hurry! Offer ends in 09:59' }),
+      'product',
+      {
+        ...mobile,
+      },
+    );
+    expect(evaluate(urgency, fake).status).toBe('fail');
+    const real = await contextFor(
+      productPage({ shippingNote: 'Order within 2h 15m for same-day dispatch' }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(urgency, real);
+    expect(res.status).toBe('pass');
+    expect(res.evidence.some((e) => e.note.includes('concrete deadline'))).toBe(true);
+  });
+});
+
+describe('pdp.subscribe_and_save', () => {
+  const consumable = '<p>60 capsules per bottle. Take two daily with food.</p>';
+  it('passes when a selling plan option is shown', async () => {
+    const ctx = await contextFor(
+      productPage({
+        description:
+          consumable +
+          '<fieldset><label><input type="radio" name="selling_plan" value="1"> Subscribe &amp; save 15% — delivered every 30 days</label></fieldset>',
+      }),
+      'product',
+      { devices: ['mobile'] },
+    );
+    expect(evaluate(subscribeAndSave, ctx).status).toBe('pass');
+  });
+  it('fails (as a hypothesis) for a replenishable product without subscriptions', async () => {
+    const ctx = await contextFor(productPage({ description: consumable }), 'product', {
+      devices: ['mobile'],
+    });
+    const res = evaluate(subscribeAndSave, ctx);
+    expect(res.status).toBe('fail');
+    expect(res.confidence).toBeLessThan(0.7);
+  });
+  it('is not assessed for one-off products like apparel', async () => {
+    const ctx = await contextFor(productPage(), 'product', { devices: ['mobile'] });
+    expect(evaluate(subscribeAndSave, ctx).status).toBe('not_detectable');
+  });
+  it('warns when a subscription app is installed but no option is shown', async () => {
+    const ctx = await contextFor(productPage(), 'product', {
+      devices: ['mobile'],
+      platform: {
+        ...SHOPIFY_PLATFORM,
+        detectedApps: [{ name: 'Recharge', category: 'subscriptions', matchedOn: 'x' }],
+      },
+    });
+    expect(evaluate(subscribeAndSave, ctx).status).toBe('warning');
+  });
+});
+
+describe('pdp.photo_reviews', () => {
+  it('passes when customer photos are visible', async () => {
+    const ctx = await contextFor(
+      productPage({
+        description:
+          '<div class="jdgm-rev__pics"><img src="data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'200\'></svg>" width="200" height="200" alt="Customer photo"></div>',
+      }),
+      'product',
+      { devices: ['mobile'] },
+    );
+    expect(evaluate(photoReviews, ctx).status).toBe('pass');
+  });
+  it('fails without customer photos', async () => {
+    const ctx = await contextFor(productPage(), 'product', { devices: ['mobile'] });
+    expect(evaluate(photoReviews, ctx).status).toBe('fail');
+  });
+  it('cannot verify when a reviews app is installed but its gallery did not render', async () => {
+    const ctx = await contextFor(productPage(), 'product', {
+      devices: ['mobile'],
+      platform: {
+        ...SHOPIFY_PLATFORM,
+        detectedApps: [{ name: 'Loox', category: 'reviews', matchedOn: 'x' }],
+      },
+    });
+    expect(evaluate(photoReviews, ctx).status).toBe('not_detectable');
   });
 });

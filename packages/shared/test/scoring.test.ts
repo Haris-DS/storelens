@@ -9,6 +9,8 @@ import {
   scoreBand,
   selectAovOpportunities,
   selectQuickWins,
+  computePageScore,
+  findingBasis,
   type PrioritizableFinding,
 } from '../src/index';
 
@@ -80,9 +82,17 @@ describe('computeOverallScore', () => {
     const scores = computeCategoryScores([
       f({ status: 'pass', category: 'product_page' }), // 100, weight 25
       f({ status: 'fail', category: 'speed' }), // 0, weight 15
+      f({ status: 'pass', category: 'trust' }), // 100, weight 15
     ]);
-    // (100*25 + 0*15) / 40 = 62.5 → 63
-    expect(computeOverallScore(scores)).toBe(63);
+    // (100*25 + 0*15 + 100*15) / 55 = 72.7 → 73
+    expect(computeOverallScore(scores)).toBe(73);
+  });
+  it('returns null when scorable categories carry under half the weight', () => {
+    const scores = computeCategoryScores([
+      f({ status: 'pass', category: 'product_page' }),
+      f({ status: 'fail', category: 'speed' }),
+    ]);
+    expect(computeOverallScore(scores)).toBeNull();
   });
   it('returns null when nothing is scorable', () => {
     expect(computeOverallScore(computeCategoryScores([]))).toBeNull();
@@ -131,5 +141,50 @@ describe('scoreBand / findingTone', () => {
     expect(findingTone('warning', 5)).toBe('warn');
     expect(findingTone('fail', 4)).toBe('bad');
     expect(findingTone('fail', 2)).toBe('warn');
+  });
+});
+
+describe('coverage gating and inferred findings', () => {
+  it('does not score a category when too few checks were detectable', () => {
+    const scores = computeCategoryScores([
+      f({ status: 'pass' }),
+      f({ status: 'not_detectable' }),
+      f({ status: 'not_detectable' }),
+      f({ status: 'not_detectable' }),
+    ]);
+    expect(scores.product_page.score).toBeNull();
+    expect(scores.product_page.notDetectable).toBe(3);
+  });
+  it('scores a single-check category when that check ran', () => {
+    expect(computeCategoryScores([f({ status: 'fail' })]).product_page.score).toBe(0);
+  });
+  it('counts inferred findings at half weight', () => {
+    const scores = computeCategoryScores([
+      f({ status: 'pass', impact: 4 }), // observed: 4/4
+      f({ status: 'fail', impact: 4, confidence: 0.5 }), // inferred: 0/2
+    ]);
+    // 4 / (4 + 2) = 66.7 → 67 (would be 50 if the inference counted fully)
+    expect(scores.product_page.score).toBe(67);
+  });
+  it('labels findings as observed or inferred', () => {
+    expect(findingBasis(0.9)).toBe('observed');
+    expect(findingBasis(0.55)).toBe('inferred');
+  });
+});
+
+describe('computePageScore', () => {
+  it('scores the pasted page from its own findings', () => {
+    expect(
+      computePageScore([f({ status: 'pass', impact: 4 }), f({ status: 'fail', impact: 4 })]),
+    ).toBe(50);
+  });
+  it('returns null when too little of the page could be verified', () => {
+    expect(
+      computePageScore([
+        f({ status: 'pass' }),
+        f({ status: 'not_detectable' }),
+        f({ status: 'not_detectable' }),
+      ]),
+    ).toBeNull();
   });
 });

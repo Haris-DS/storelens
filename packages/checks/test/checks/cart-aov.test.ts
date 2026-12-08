@@ -42,9 +42,20 @@ describe('cart.type', () => {
     const res = evaluate(cartType, buildContext([pdp, drawer]));
     expect(res.status).toBe('fail');
   });
-  it('fails with only a cart page', async () => {
+  it('is not verifiable with only a cart page (add to cart was never clicked)', async () => {
     const cart = await captureFixture(cartPage(), { pageType: 'cart', device: 'mobile' });
-    expect(evaluate(cartType, buildContext([cart])).status).toBe('fail');
+    expect(evaluate(cartType, buildContext([cart])).status).toBe('not_detectable');
+  });
+  it('is not verifiable when the click did not add the product (no drawer proves nothing)', async () => {
+    const drawer = await captureFixture(cartPage(), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: false,
+      cart: { itemCount: 0, totalPrice: 0, currency: 'USD', items: [] },
+    });
+    const res = evaluate(cartType, buildContext([drawer]));
+    expect(res.status).toBe('not_detectable');
+    expect(res.summary).toContain('was not added');
   });
 });
 
@@ -109,6 +120,33 @@ describe('cart.express_checkout', () => {
     const res = evaluate(expressCheckout, ctx);
     expect(res.status).toBe('fail');
     expect(res.evidence[0]?.note).toContain('Checkout button');
+  });
+});
+
+describe('cart drawer scope (no false passes from the product page)', () => {
+  it('ignores page elements outside the drawer scope', async () => {
+    // The page has dynamic-checkout buttons, but the drawer scope is empty (no drawer opened):
+    // the drawer must not pass on product-page content.
+    const drawer = await captureFixture(cartPage({ expressCheckout: true }), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: false,
+    });
+    const scoped = { ...drawer, scope: { idx: [], text: '' } };
+    const res = evaluate(expressCheckout, buildContext([scoped]));
+    expect(res.status).not.toBe('pass');
+  });
+  it('still finds elements inside the drawer scope', async () => {
+    const drawer = await captureFixture(cartPage({ expressCheckout: true }), {
+      pageType: 'cart_drawer',
+      device: 'mobile',
+      drawerOpened: true,
+    });
+    const scoped = {
+      ...drawer,
+      scope: { idx: drawer.dom.elements.map((e) => e.idx), text: drawer.dom.bodyText },
+    };
+    expect(evaluate(expressCheckout, buildContext([scoped])).status).toBe('pass');
   });
 });
 

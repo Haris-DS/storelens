@@ -25,7 +25,7 @@ export type StructuredResult<T> =
   | { ok: true; output: T; cached: boolean; costCents: number }
   | {
       ok: false;
-      reason: 'invalid_output' | 'provider_error' | 'cost_cap' | 'unavailable';
+      reason: 'invalid_output' | 'provider_error' | 'cost_cap' | 'unavailable' | 'time_budget';
       detail?: string;
       costCents: number;
     };
@@ -37,7 +37,18 @@ export interface LlmClientOptions {
   maxCostCents: number;
   prisma?: PrismaClient;
   log: Logger;
+  /**
+   * Wall-clock time (ms since epoch) by which every AI call must be finished, so the AI step can
+   * never push the audit past its overall limit. Calls that cannot start in time are skipped
+   * (the check becomes "not verifiable"); running calls are cut off at the deadline.
+   */
+  deadline?: number;
 }
+
+/** Longest a single AI call may take, so one slow model cannot eat the whole budget. */
+const MAX_CALL_MS = 25_000;
+/** Below this much remaining time a new call is not started. */
+const MIN_CALL_MS = 6_000;
 
 /**
  * The single gateway for every LLM call (PRD §7): versioned prompts, zod-validated output,
@@ -75,6 +86,14 @@ export class LlmClient {
     let total = 0;
     let user = call.user;
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      const remaining = (this.options.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
+      if (remaining < MIN_CALL_MS) {
+        this.options.log.warn(
+          { checkId: call.checkId, remainingMs: Math.round(remaining), attempt },
+          'AI time budget reached; skipping call',
+        );
+        return { ok: false, reason: 'time_budget', costCents: total };
+      }
       let response;
       try {
         response = await this.options.provider.complete({
@@ -84,7 +103,7 @@ export class LlmClient {
           images: call.images,
           schema: call.schema,
           maxTokens: call.maxTokens,
-          timeoutMs: call.timeoutMs ?? 45_000,
+          timeoutMs: Math.min(call.timeoutMs ?? MAX_CALL_MS, MAX_CALL_MS, remaining),
           effort: call.effort,
         });
       } catch (error) {

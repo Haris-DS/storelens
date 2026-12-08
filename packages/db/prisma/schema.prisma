@@ -24,8 +24,12 @@ enum UserRole {
 
 /// Account state managed by admins. Suspended accounts cannot run audits or use the app.
 enum UserStatus {
+  /// Signed up; waiting for an admin to approve (sign-up approval setting).
+  pending
   active
   suspended
+  /// An admin declined the sign-up.
+  rejected
 }
 
 /// Subscription lifecycle. `trialing`/`active` grant the plan's entitlements; payment-related
@@ -77,6 +81,7 @@ enum PageType {
   product
   cart
   cart_drawer
+  landing
 }
 
 enum Device {
@@ -98,6 +103,7 @@ enum CheckCategory {
   cart_checkout
   aov_levers
   mobile_ux
+  measurement
 }
 
 enum FindingStatus {
@@ -218,6 +224,8 @@ model User {
 
   payments           Payment[]
   shopifyConnections ShopifyConnection[]
+  storeScans         StoreScan[]
+  authEvents         AuthEvent[]
   subscription       Subscription?
   planRequests       PlanRequest[]
   ownedOrganizations Organization[]      @relation("OrganizationOwner")
@@ -296,22 +304,29 @@ model StoreMetrics {
 }
 
 model Audit {
-  id            String      @id @default(cuid())
-  storeId       String
+  id                String      @id @default(cuid())
+  storeId           String
   /// User who claimed the audit through the email gate (or created it while logged in).
-  userId        String?
+  userId            String?
   /// Phase 2 (A3): `deep` audits crawl the product catalogue; spawned from a standard audit.
-  kind          AuditKind   @default(standard)
-  parentAuditId String?
+  kind              AuditKind   @default(standard)
+  parentAuditId     String?
   /// Market the merchant sells to (MARKET_PLAYBOOKS code, e.g. GB, AE); drives market advice.
-  targetMarket  String?
+  targetMarket      String?
+  /// Other markets the merchant sells to or split-tests in (playbook codes), main market excluded.
+  additionalMarkets String[]    @default([])
+  /// Merchant-reported share of sales/traffic per market in percent, e.g. {\"US\":65,\"GB\":20}.
+  marketShares      Json?
+  /// The exact store page the merchant pasted (origin + path), null for the homepage. Product and
+  /// collection links are audited as that page instead of an auto-picked one.
+  entryUrl          String?
   /// AI CRO analyst brief, cached per variant: { full?: AiBrief, limited?: AiBrief }.
-  aiBrief       Json?
-  status        AuditStatus @default(queued)
+  aiBrief           Json?
+  status            AuditStatus @default(queued)
   /// 0–100
-  progress      Int         @default(0)
+  progress          Int         @default(0)
   /// AuditStep[] — live pipeline progress for the UI.
-  steps         Json        @default("[]")
+  steps             Json        @default("[]")
 
   errorCode    String?
   errorMessage String?
@@ -332,6 +347,9 @@ model Audit {
 
   /// sha256 of the claim cookie token; cleared once the audit is claimed.
   claimTokenHash String?
+  /// When the anonymous creator claimed this audit by confirming their email (the email gate).
+  /// Its owner sees this report in full whatever their plan (decision D5).
+  claimedAt      DateTime?
   /// sha256(ip + AUTH_SECRET) for anonymous rate limiting (ADR-005). Never the raw IP.
   ipHash         String?
   /// Optional "email me when it's ready".
@@ -596,7 +614,7 @@ model Lead {
   /// BudgetRange value from @storelens/shared (validated at the API boundary).
   budgetRange String?
   message     String?
-  /// "report" | "landing"
+  /// "report" | "landing" | "ai-chat"
   source      String     @default("report")
   status      LeadStatus @default(new)
   /// Salted hash of the submitter's IP (rate limiting only; ADR-005).
@@ -735,6 +753,17 @@ model PlatformSetting {
   updatedAt DateTime @updatedAt
 }
 
+/// Requests per UTC day to each web AI feature, across all visitors: the daily AI budget
+/// (SR-08) and a usage log. No visitor data is stored here.
+model AiUsage {
+  day     DateTime @db.Date
+  /// AiFeature value from apps/web/src/lib/ai/budget.ts
+  feature String   @db.VarChar(32)
+  count   Int      @default(0)
+
+  @@id([day, feature])
+}
+
 enum PaymentStatus {
   pending
   succeeded
@@ -780,36 +809,86 @@ enum ShopifyConnectionStatus {
 /// A Shopify store connected through OAuth (read-only scopes). The access token is encrypted
 /// at rest (AES-256-GCM); it never leaves the server.
 model ShopifyConnection {
-  id             String                  @id @default(cuid())
-  userId         String
+  id                   String                  @id @default(cuid())
+  userId               String
   /// e.g. acme.myshopify.com
-  shopDomain     String
-  accessTokenEnc String
-  scopes         String
-  status         ShopifyConnectionStatus @default(active)
-  shopName       String?
-  primaryDomain  String?
-  currency       String?
-  planName       String?
+  shopDomain           String
+  accessTokenEnc       String
+  /// How StoreLens gets an access token: oauth / token (pasted Admin API token, used as-is) /
+  /// client_credentials (Dev Dashboard app: a short-lived token is minted from clientCredentialsEnc).
+  authMode             String                  @default("oauth")
+  /// Encrypted "clientId:clientSecret" for authMode=client_credentials.
+  clientCredentialsEnc String?
+  scopes               String
+  status               ShopifyConnectionStatus @default(active)
+  shopName             String?
+  primaryDomain        String?
+  currency             String?
+  planName             String?
   /// Live theme name from the Admin API.
-  themeName      String?
+  themeName            String?
   /// Last computed performance snapshot (see apps/web/src/lib/shopify.ts StoreSnapshot).
-  snapshot       Json?
+  snapshot             Json?
   /// Store settings read from the Admin API (see StoreSettings in apps/web/src/lib/shopify.ts).
-  settings       Json?
+  settings             Json?
   /// Tracking pixels managed by StoreLens: { ga4?, meta?, tiktok?, clarity? } (public ids).
-  pixels         Json?
+  pixels               Json?
   /// Public key for the pixel loader script URL (not a secret; identifies the config).
-  pixelKey       String?                 @unique
+  pixelKey             String?                 @unique
   /// Shopify ScriptTag id of the pixel loader, when installed.
-  scriptTagId    String?
-  lastSyncedAt   DateTime?
-  lastError      String?
-  installedAt    DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
+  scriptTagId          String?
+  lastSyncedAt         DateTime?
+  lastError            String?
+  installedAt          DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, shopDomain])
   @@index([shopDomain])
+}
+
+/// A scan of a store's PUBLIC catalogue (/products.json, /collections.json): competitor and
+/// own-store product intelligence. Compact product rows only (no descriptions or images).
+model StoreScan {
+  id           String   @id @default(cuid())
+  userId       String
+  /// e.g. deathwishcoffee.com
+  domain       String
+  origin       String
+  productCount Int
+  /// More products existed than were read (5,000 limit or time budget).
+  truncated    Boolean  @default(false)
+  /// CatalogSummary (packages/shared/src/catalog.ts).
+  summary      Json
+  /// CatalogProduct[].
+  products     Json
+  /// CatalogCollection[].
+  collections  Json
+  scannedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, domain, scannedAt])
+}
+
+/// Sign-up and sign-in activity for the admin "Sign-ups & logins" page. No passwords or raw
+/// IPs: the IP is a salted hash (same as audit rate limiting). Deleted after 180 days.
+model AuthEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  email     String
+  /// signup (form sent, email not confirmed yet) / confirmed (email confirmed, account created)
+  /// / signin / failed (wrong password or unconfirmed email)
+  kind      String
+  /// password / email_link / google
+  method    String?
+  ipHash    String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([email])
 }

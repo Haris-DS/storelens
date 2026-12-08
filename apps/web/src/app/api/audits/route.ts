@@ -3,7 +3,7 @@ import { CreateAuditInputSchema, isStaff } from '@storelens/shared';
 import { createAudit } from '@/lib/audits';
 import { currentUser } from '@/lib/auth';
 import { ApiError, clientIp, handle, ipHashFor, parseBody } from '@/lib/request';
-import { verifyTurnstile } from '@/lib/turnstile';
+import { verifyTurnstile, weakBotProtection } from '@/lib/turnstile';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,9 +42,12 @@ export function POST(req: Request): Promise<Response> {
       ipHash: ipHashFor(req),
       userId: user?.id ?? null,
       isAdmin: isStaff(user?.role),
+      weakBotProtection: !user && weakBotProtection(),
       notifyEmail: input.notifyEmail,
       force: input.force,
       targetMarket: input.targetMarket,
+      additionalMarkets: input.additionalMarkets,
+      marketShares: input.marketShares,
     });
     return NextResponse.json(result, { status: result.cached ? 200 : 201 });
   });

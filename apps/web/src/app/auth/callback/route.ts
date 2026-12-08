@@ -1,6 +1,7 @@
 import { safeRedirectPath } from '@storelens/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 import { syncUser } from '@/lib/auth';
+import { recordAuthEvent } from '@/lib/auth-events';
 import { claimAuditsForUser } from '@/lib/claim-audits';
 import { env } from '@/lib/env';
 import { createServerSupabase } from '@/lib/supabase';
@@ -55,8 +56,18 @@ export async function GET(req: NextRequest): Promise<Response> {
     data: { user },
   } = await supabase.auth.getUser();
   if (user?.email) {
-    const synced = await syncUser(user.id, user.email, user.user_metadata);
+    const synced = await syncUser(user.id, user.email, user.user_metadata, {
+      emailConfirmed: Boolean(user.email_confirmed_at),
+    });
     await claimAuditsForUser(synced.id);
+    const provider = (user.app_metadata as { provider?: unknown } | undefined)?.provider;
+    await recordAuthEvent(req, {
+      email: user.email,
+      // The sign-up confirmation link, or a first sign-in that created the account.
+      kind: type === 'signup' || synced.created ? 'confirmed' : 'signin',
+      method: provider === 'google' ? 'google' : 'email_link',
+      userId: synced.id,
+    });
   }
   return NextResponse.redirect(new URL(next, appUrl));
 }

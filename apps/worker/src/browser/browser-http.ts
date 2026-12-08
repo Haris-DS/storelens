@@ -9,9 +9,9 @@ import { isAllowedScheme } from '../net/ssrf';
  * Shopify's edge (and other bot-protected storefronts) fingerprints non-browser clients:
  * the same request that Chromium gets a 200 for returns 429 to undici/curl. Everything we
  * fetch from the *store* therefore goes through a real page: HTML via navigation, JSON and
- * robots.txt via same-origin `fetch()` inside the page. The browser context already enforces
- * SSRF rules (private-host refusal, scheme filter, DNS pinning) for every request it makes,
- * so this client inherits them. Non-store calls (PageSpeed Insights) keep using
+ * robots.txt via same-origin `fetch()` inside the page. The audit browser already enforces
+ * SSRF rules for every request it makes, redirect hops included (scheme filter, private-host
+ * refusal and DNS pinning through the guard proxy), so this client inherits them. Non-store calls (PageSpeed Insights) keep using
  * `SafeHttpClient`.
  */
 export class BrowserHttpClient {

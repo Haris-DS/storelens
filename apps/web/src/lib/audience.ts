@@ -1,5 +1,8 @@
 import 'server-only';
+import { conversionNote, unitsPerUsd } from '@storelens/shared';
 import {
+  buildMultiMarketInsights,
+  buildPixelAudit,
   buildAudienceProfile,
   buildMarketInsights,
   buildSiteSignals,
@@ -7,9 +10,12 @@ import {
   type AudienceSignals,
   type CapturedPage,
   type MarketInsights,
+  type MultiMarketInsights,
+  type PixelAudit,
   type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
+import { usdRatesFor } from './fx';
 import { env } from './env';
 
 /**
@@ -37,6 +43,7 @@ interface CaptureLike {
     elements?: Array<{ tag?: string; visible?: boolean; alt?: string }>;
     shopify?: { currency?: string; country?: string; locale?: string };
   };
+  pixelHits?: Array<{ key: string; count: number; ids: string[] }>;
   product?: {
     title?: string;
     price?: number;
@@ -135,6 +142,7 @@ export function pagesFromCaptures(
     jsonLd: c.dom?.jsonLd ?? [],
     scriptHosts: c.dom?.scriptHosts ?? [],
     scriptSrcs: c.dom?.scriptSrcs ?? [],
+    ...(c.pixelHits ? { pixelHits: c.pixelHits } : {}),
     images: (c.dom?.elements ?? [])
       .filter((e) => e.tag === 'img' && e.visible !== false)
       .map((e) => ({ alt: e.alt ?? null })),
@@ -144,8 +152,25 @@ export function pagesFromCaptures(
 export interface CaptureInsights {
   audience: AudienceProfile;
   signals: SiteSignals;
+  /** Per-pixel installed / firing / missing status. */
+  pixels: PixelAudit;
   /** Primary market, its preferred payment methods (seen or not) and country practices. */
   markets: MarketInsights;
+  /**
+   * Per-country report when the merchant sells / split-tests in several countries (main market
+   * first); null for single-market audits.
+   */
+  multiMarket: MultiMarketInsights | null;
+}
+
+/** Merchant-reported market shares stored as JSON ({ "US": 65, ... }); invalid entries dropped. */
+function parseShares(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^[A-Z]{2}$/.test(k) && typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** Text the market module searches for payment icons, scripts and cross-border hints. */
@@ -160,13 +185,28 @@ export function marketHaystack(captures: CaptureLike[]): string {
  * page captures. Null when the audit is not finished or no capture could be read (old audits
  * whose storage expired) — the report then says the data is unavailable instead of guessing.
  */
+/** Prices in US dollars when the store sells in another currency and a rate exists (ADR-017). */
+async function usdDisplay(signals: AudienceSignals): Promise<AudienceSignals['usd']> {
+  const currency = signals.currency?.toUpperCase();
+  if (!currency || currency === 'USD') return null;
+  const rates = await usdRatesFor(currency);
+  const per = unitsPerUsd(currency, rates);
+  return per === null ? null : { unitsPerUsd: per, note: conversionNote(currency, rates) };
+}
+
 export async function loadCaptureInsights(auditId: string): Promise<CaptureInsights | null> {
   const audit = await db().audit.findUnique({
     where: { id: auditId },
     select: {
       status: true,
       targetMarket: true,
+      additionalMarkets: true,
+      marketShares: true,
       store: { select: { domain: true, platform: true, currency: true, detectedApps: true } },
+      findings: {
+        where: { status: { in: ['fail', 'warning'] } },
+        select: { checkId: true, title: true },
+      },
       pages: {
         where: { pageType: { in: [...PAGE_PRIORITY] }, captureKey: { not: null } },
         select: { pageType: true, device: true, captureKey: true, url: true },
@@ -190,15 +230,32 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
   const captures = fetched.filter((c): c is Located => c !== null);
   if (captures.length === 0) return null;
   const audienceSignals = signalsFromCaptures(audit.store, captures);
+  const markets = buildMarketInsights({
+    targetMarket: audit.targetMarket,
+    country: audienceSignals.country,
+    currency: audienceSignals.currency,
+    locale: audienceSignals.locale,
+    haystack: marketHaystack(captures),
+  });
+  const extra = audit.additionalMarkets ?? [];
+  const mainCode = markets.market?.code ?? null;
   return {
-    audience: buildAudienceProfile(audienceSignals),
+    audience: buildAudienceProfile({ ...audienceSignals, usd: await usdDisplay(audienceSignals) }),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
-    markets: buildMarketInsights({
-      targetMarket: audit.targetMarket,
-      country: audienceSignals.country,
-      currency: audienceSignals.currency,
-      locale: audienceSignals.locale,
-      haystack: marketHaystack(captures),
-    }),
+    pixels: buildPixelAudit(pagesFromCaptures(captures)),
+    markets,
+    multiMarket:
+      extra.length > 0
+        ? buildMultiMarketInsights({
+            markets: [...(mainCode ? [mainCode] : []), ...extra],
+            haystack: marketHaystack(captures),
+            html: captures.map((c) => c.dom?.html ?? '').join('\n'),
+            country: audienceSignals.country,
+            currency: audienceSignals.currency,
+            locale: audienceSignals.locale,
+            failing: audit.findings,
+            shares: parseShares(audit.marketShares),
+          })
+        : null,
   };
 }

@@ -1,12 +1,18 @@
+import { buildJourney, type Journey, type PageRowLike } from './journey';
 import { parseJsonColumnOr } from '@storelens/db';
 import { adapterFor } from '@storelens/platform';
 import {
+  computePageScore,
   CategoryScoresSchema,
   CHECK_CATEGORIES,
   EvidenceSchema,
   FixGuideSchema,
   UpliftRangeSchema,
+  type UpliftRange,
+  type UsdRates,
+  conversionNote,
   estimateFindingRevenue,
+  metricsInUsd,
   selectAovOpportunities,
   selectQuickWins,
   totalRevenueRange,
@@ -40,6 +46,8 @@ export interface ReportData {
     userId: string | null;
     /** Market the merchant chose (playbook code), or null when inferred. */
     targetMarket: string | null;
+    /** The page the merchant pasted, or null for a homepage audit. */
+    entryUrl: string | null;
   };
   store: {
     id: string;
@@ -68,6 +76,40 @@ export interface ReportData {
   revenue: RevenueSummary | null;
   /** Plan features of the audit owner (what this report may show). */
   features: PlanFeatures;
+  /** The page the merchant pasted, reported first ("Your page"); null for homepage audits. */
+  entryPage: EntryPageReport | null;
+  /** Mystery-shopper walk-through of the captured pages, with measurement set-up. */
+  journey: Journey;
+}
+
+export type EntryPageKind = 'landing' | 'product' | 'collection';
+
+export interface EntryPageReport {
+  url: string;
+  kind: EntryPageKind;
+  /** Page score from this page's findings only (null when too little was verifiable). */
+  score: number | null;
+  /** This page's findings, highest priority first (respecting the viewer's restrictions). */
+  findings: FindingView[];
+  counts: { pass: number; fail: number; warning: number; notDetectable: number };
+  /**
+   * True when the findings are also in the store issue list (product/collection pages): the
+   * section then links to them instead of repeating the cards.
+   */
+  sharedWithStore: boolean;
+}
+
+/** Which kind of page a pasted link is, from its path (same rules as the worker). */
+export function entryPageKind(url: string): EntryPageKind {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return 'landing';
+  }
+  if (/^\/(?:collections\/[^/]+\/)?products\/[^/]+\/?$/.test(path)) return 'product';
+  if (/^\/collections\/[^/]+\/?$/.test(path)) return 'collection';
+  return 'landing';
 }
 
 export interface StoreMetricsView {
@@ -80,7 +122,12 @@ export interface StoreMetricsView {
 }
 
 export interface RevenueSummary {
+  /** "USD" (ADR-017), or the store's own currency when it could not be converted. */
   currency: string;
+  /** The AOV behind the estimates, in `currency`. */
+  aov: number;
+  /** "≈ converted from GBP at …" when the inputs were converted to dollars; empty otherwise. */
+  conversionNote: string;
   /** Actionable findings that have an estimate. */
   estimatedCount: number;
   /** Actionable findings without a sourced uplift range (shown as "no estimate"). */
@@ -103,6 +150,8 @@ export interface AuditRowLike {
   pdfUrl: string | null;
   userId: string | null;
   targetMarket?: string | null;
+  /** The page the merchant pasted (null = homepage audit). */
+  entryUrl?: string | null;
   categoryScores: unknown;
   store: {
     id: string;
@@ -113,6 +162,8 @@ export interface AuditRowLike {
     metrics?: StoreMetricsView | null;
   };
   findings: FindingRowLike[];
+  /** Captured pages (screenshots, load time, popups) for the shopper journey. */
+  pages?: PageRowLike[];
 }
 
 export interface FindingRowLike {
@@ -156,6 +207,7 @@ const FALLBACK_GUIDE = {
 export function revenueForFinding(
   row: Pick<FindingRowLike, 'status' | 'check'>,
   metrics: StoreMetricsView | null | undefined,
+  convertedFrom?: { currency: string; aov: number } | null,
 ): RevenueEstimate | null {
   if (!metrics || !row.check) return null;
   if (row.status !== 'fail' && row.status !== 'warning') return null;
@@ -163,13 +215,23 @@ export function revenueForFinding(
     UpliftRangeSchema.safeParse(row.check.upliftOverride).data ??
     UpliftRangeSchema.safeParse(row.check.uplift).data;
   if (!range) return null;
-  return estimateFindingRevenue({ metrics, uplift: range });
+  return estimateFindingRevenue({ metrics, uplift: range, convertedFrom });
+}
+
+function upliftForFinding(row: FindingRowLike): UpliftRange | null {
+  if (!row.check) return null;
+  return (
+    UpliftRangeSchema.safeParse(row.check.upliftOverride).data ??
+    UpliftRangeSchema.safeParse(row.check.uplift).data ??
+    null
+  );
 }
 
 export function toFindingView(
   row: FindingRowLike,
   metrics?: StoreMetricsView | null,
   platform?: Platform | null,
+  convertedFrom?: { currency: string; aov: number } | null,
 ): FindingView {
   // Fix guides are stored as rendered for Shopify; the platform adapter rewrites them for
   // WooCommerce / other platforms (Shopify and unknown pass through unchanged).
@@ -199,25 +261,37 @@ export function toFindingView(
     fixGuide,
     isAov: row.isAov,
     progress: row.progress?.[0]?.state ?? null,
-    revenue: revenueForFinding(row, metrics),
+    revenue: revenueForFinding(row, metrics, convertedFrom),
+    uplift: row.status === 'fail' || row.status === 'warning' ? upliftForFinding(row) : null,
   };
 }
 
+/**
+ * Totals cover every actionable finding; `top` lists only findings this viewer may see
+ * (`visible`), so a restricted report never carries hidden findings in its payload.
+ */
 function summarizeRevenue(
   findings: FindingView[],
   metrics: StoreMetricsView | null | undefined,
+  visible: FindingView[] = findings,
+  note = '',
 ): RevenueSummary | null {
   if (!metrics) return null;
+  const hasEstimate = (f: FindingView): f is FindingView & { revenue: RevenueEstimate } =>
+    (f.status === 'fail' || f.status === 'warning') && f.revenue != null;
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
-  const estimated = actionable.filter(
-    (f): f is FindingView & { revenue: RevenueEstimate } => f.revenue != null,
-  );
+  const estimated = actionable.filter(hasEstimate);
   return {
     currency: metrics.currency,
+    aov: metrics.aov,
+    conversionNote: note,
     estimatedCount: estimated.length,
     unestimatedCount: actionable.length - estimated.length,
     total: totalRevenueRange(estimated.map((f) => f.revenue)),
-    top: [...estimated].sort((a, b) => b.revenue.highMonthly - a.revenue.highMonthly).slice(0, 5),
+    top: visible
+      .filter(hasEstimate)
+      .sort((a, b) => b.revenue.highMonthly - a.revenue.highMonthly)
+      .slice(0, 5),
   };
 }
 
@@ -236,8 +310,18 @@ export interface BuildReportOptions {
    * Undefined (demo, tests) = full report.
    */
   paid?: boolean;
+  /**
+   * The audit's anonymous creator claimed it by confirming their email (the email gate): the
+   * report shows in full, whatever the owner's plan (decision D5).
+   */
+  unlocked?: boolean;
   /** Show implementation steps to non-staff viewers (demo). Default: hidden. */
   showFixes?: boolean;
+  /**
+   * Daily exchange rates (lib/fx.ts): estimates from metrics in another currency are shown in
+   * US dollars (ADR-017). Without them they keep the store's currency, with its ISO code.
+   */
+  rates?: UsdRates | null;
 }
 
 export const FREE_FEATURES: PlanFeatures = {
@@ -263,21 +347,32 @@ export function buildReportData(
   // links and the PDF render without revenue numbers until an explicit opt-in exists.
   const metricsVisible = viewer === 'admin' || (viewer === 'owner' && options.storeOwner === true);
   const metrics = metricsVisible ? (audit.store.metrics ?? null) : null;
+  // Estimates are shown in US dollars (ADR-017); `metrics` stays as the merchant entered it,
+  // for the form, so editing never rewrites their figures in another currency.
+  const usd = metrics ? metricsInUsd(metrics, options.rates) : null;
+  const convertedFrom = usd?.convertedFrom ?? null;
   // Implementation steps are reserved for StoreLens staff: customers see what is wrong, why it
   // matters, where, the evidence and the impact, and can hire our CRO developer for the fix.
   // The steps are removed from the data itself, not just hidden in the UI.
   const fixesHidden = viewer !== 'admin' && options.showFixes !== true;
-  const findings = audit.findings
-    .map((row) => toFindingView(row, metrics, audit.store.platform))
+  const allFindings = audit.findings
+    .map((row) => toFindingView(row, usd?.metrics ?? null, audit.store.platform, convertedFrom))
     .map((f) =>
       fixesHidden
         ? { ...f, fixGuide: { ...f.fixGuide, steps: [], freeOption: '', appOption: '' } }
         : f,
     )
     .sort((a, b) => b.priorityScore - a.priorityScore || b.impact - a.impact);
+  // The pasted landing page has its own section; its findings are not store issues.
+  const entryUrl = audit.entryUrl ?? null;
+  const entryKind = entryUrl ? entryPageKind(entryUrl) : null;
+  const pageFindings = entryKind ? allFindings.filter((f) => f.pageType === entryKind) : [];
+  const findings = allFindings.filter((f) => f.pageType !== 'landing');
   const gated = viewer === 'creator';
-  // Free-tier report (signed-in owner without a plan, or a share link of one).
-  const limited = !gated && viewer !== 'admin' && options.paid === false;
+  // Free-tier report (signed-in owner without a plan, or a share link of one), unless the
+  // creator unlocked this audit by confirming their email.
+  const limited =
+    !gated && viewer !== 'admin' && options.paid === false && options.unlocked !== true;
   const restricted = gated || limited;
   const actionable = findings.filter((f) => f.status === 'fail' || f.status === 'warning');
   const counts = {
@@ -306,6 +401,7 @@ export function buildReportData(
       pdfUrl: gated ? null : audit.pdfUrl,
       userId: audit.userId,
       targetMarket: audit.targetMarket ?? null,
+      entryUrl,
     },
     store: {
       id: audit.store.id,
@@ -326,7 +422,38 @@ export function buildReportData(
     fixesHidden,
     hiddenCount: restricted ? Math.max(0, actionable.length - FREE_FINDINGS) : 0,
     metrics,
-    revenue: summarizeRevenue(findings, metrics),
+    revenue: summarizeRevenue(
+      findings,
+      usd?.metrics ?? null,
+      visible,
+      convertedFrom ? conversionNote(convertedFrom.currency, options.rates) : '',
+    ),
+    journey: buildJourney({
+      pages: audit.pages ?? [],
+      allFindings: findings,
+      visibleFindings: visible,
+    }),
     features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
+    entryPage:
+      entryUrl && entryKind
+        ? {
+            url: entryUrl,
+            kind: entryKind,
+            score: computePageScore(pageFindings),
+            // Restricted viewers see the page's actionable issues (up to the free allowance).
+            findings: restricted
+              ? pageFindings
+                  .filter((f) => f.status === 'fail' || f.status === 'warning')
+                  .slice(0, FREE_FINDINGS)
+              : pageFindings,
+            counts: {
+              pass: pageFindings.filter((f) => f.status === 'pass').length,
+              fail: pageFindings.filter((f) => f.status === 'fail').length,
+              warning: pageFindings.filter((f) => f.status === 'warning').length,
+              notDetectable: pageFindings.filter((f) => f.status === 'not_detectable').length,
+            },
+            sharedWithStore: entryKind !== 'landing',
+          }
+        : null,
   };
 }

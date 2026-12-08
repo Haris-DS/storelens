@@ -1,5 +1,6 @@
 {
   "name": "storelens",
+  "license": "UNLICENSED",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -25,7 +26,13 @@
     ],
     "ignoredBuiltDependencies": [
       "redis-memory-server"
-    ]
+    ],
+    "overrides": {
+      "cross-spawn@<7.1.1": "^7.1.1",
+      "effect@<3.22.1": "~3.22.1",
+      "glob@>=9.0.0 <14.0.6": "^14.0.6",
+      "minimatch@>=7.4.0 <11.0.8": "^11.0.8"
+    }
   },
   "scripts": {
     "dev": "turbo run dev",
@@ -36,7 +43,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "turbo run clean && rm -rf node_modules",
-    "dev:services": "pnpm --filter @storelens/scripts dev-services"
+    "dev:services": "pnpm --filter @storelens/scripts dev-services",
+    "prepare": "node -e \"try { require('node:child_process').execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { stdio: 'ignore' }) } catch {}\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

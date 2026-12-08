@@ -71,6 +71,12 @@ describe('API input schemas', () => {
       true,
     );
   });
+  it('accepts only known lead sources', () => {
+    const base = { name: 'A', email: 'a@b.co' };
+    expect(LeadInputSchema.safeParse({ ...base, source: 'ai-chat' }).success).toBe(true);
+    expect(LeadInputSchema.safeParse({ ...base, source: 'landing' }).success).toBe(true);
+    expect(LeadInputSchema.safeParse({ ...base, source: 'report' }).success).toBe(false);
+  });
   it('only allows relative next paths for magic links', () => {
     expect(
       MagicLinkInputSchema.safeParse({ email: 'a@b.co', next: '/audits/1/report' }).success,
@@ -102,5 +108,43 @@ describe('server helpers', () => {
     expect(t).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(safeEqual(t, t)).toBe(true);
     expect(safeEqual(t, `${t}x`)).toBe(false);
+  });
+});
+
+describe('CreateAuditInputSchema additionalMarkets', () => {
+  const base = { url: 'https://shop.example', turnstileToken: 't' };
+  it('accepts up to five extra markets and upper-cases them', () => {
+    const r = CreateAuditInputSchema.parse({ ...base, additionalMarkets: ['us', 'de'] });
+    expect(r.additionalMarkets).toEqual(['US', 'DE']);
+  });
+  it('rejects more than five or malformed codes', () => {
+    expect(
+      CreateAuditInputSchema.safeParse({
+        ...base,
+        additionalMarkets: ['US', 'DE', 'FR', 'NL', 'ES', 'IT'],
+      }).success,
+    ).toBe(false);
+    expect(CreateAuditInputSchema.safeParse({ ...base, additionalMarkets: ['USA'] }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('CreateAuditInputSchema marketShares', () => {
+  const base = { url: 'https://shop.example', turnstileToken: 't' };
+  it('accepts a split that adds up to 100% or less', () => {
+    const r = CreateAuditInputSchema.parse({
+      ...base,
+      marketShares: { US: 65, GB: 20, CA: 7.5, AU: 7.5 },
+    });
+    expect(r.marketShares?.US).toBe(65);
+  });
+  it('rejects a split above 100% or out-of-range values', () => {
+    expect(
+      CreateAuditInputSchema.safeParse({ ...base, marketShares: { US: 80, GB: 30 } }).success,
+    ).toBe(false);
+    expect(CreateAuditInputSchema.safeParse({ ...base, marketShares: { US: 120 } }).success).toBe(
+      false,
+    );
   });
 });

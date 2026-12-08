@@ -24,7 +24,13 @@ function findPolicyLink(
       e.tag === 'a' &&
       e.href !== undefined &&
       (POLICY_PATHS[key].test(e.href) ||
-        (POLICY_TEXT[key].test(e.text) && /\/(pages|policies)\//.test(e.href))),
+        // A short, clearly labelled link ("Returns & Exchanges", "Shipping") counts wherever it
+        // points: help centres (/help/…, help.store.com), returns portals
+        // (returns.store.com) and helpdesk apps are common. Product, collection and account
+        // links are excluded so promo copy like "Free shipping on all tees" does not count.
+        (POLICY_TEXT[key].test(e.text) &&
+          e.text.length <= 40 &&
+          !/\/(products|collections|account|cart)(\/|$|\?)/i.test(e.href))),
   );
 }
 

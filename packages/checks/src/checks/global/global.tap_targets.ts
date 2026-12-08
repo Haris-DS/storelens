@@ -1,4 +1,4 @@
-import { MIN_TAP_TARGET_PX } from '@storelens/shared';
+import { MIN_TAP_TARGET_AA_PX, MIN_TAP_TARGET_PX } from '@storelens/shared';
 import { defineCheck, result } from '../../define-check';
 import type { PageView } from '../../context';
 import { findAddToCartButtons } from '../../lib/shopify';
@@ -99,22 +99,32 @@ export default defineCheck({
     const views = ctx.pages.filter((p) => p.device === 'mobile');
     if (views.length === 0) return result.notDetectable('No mobile page captures were available.');
 
+    // Two tiers: under 24 px fails WCAG 2.2 AA and is genuinely hard to tap; 24–43 px meets the
+    // legal minimum but is below Apple/Google's 44–48 px recommendation (a warning, not a fail).
+    // Add to cart and checkout are held to 44 px: they are the controls that make the sale.
     const evidence = [];
     let checked = 0;
-    let small = 0;
+    let tooSmall = 0;
+    let belowRecommended = 0;
+    let criticalSmall = false;
     for (const view of views) {
       for (const { label, el } of primaryActions(view)) {
         checked += 1;
-        if (!tapTargetOk(el.box, MIN_TAP_TARGET_PX)) {
-          small += 1;
-          if (evidence.length < 8) {
-            evidence.push(
-              view.evidenceFor(
-                el,
-                `The ${label} on the ${view.pageType} page is ${el.box.w}×${el.box.h} px — below the ${MIN_TAP_TARGET_PX} px minimum.`,
-              ),
-            );
-          }
+        if (tapTargetOk(el.box, MIN_TAP_TARGET_PX)) continue;
+        const critical = /add-to-cart|checkout/.test(label);
+        const aa = tapTargetOk(el.box, MIN_TAP_TARGET_AA_PX);
+        if (!aa) tooSmall += 1;
+        else belowRecommended += 1;
+        if (critical) criticalSmall = true;
+        if (evidence.length < 8) {
+          evidence.push(
+            view.evidenceFor(
+              el,
+              aa
+                ? `The ${label} on the ${view.pageType} page is ${el.box.w}×${el.box.h} px — below the recommended ${MIN_TAP_TARGET_PX} px for the most important buttons.`
+                : `The ${label} on the ${view.pageType} page is ${el.box.w}×${el.box.h} px — below the ${MIN_TAP_TARGET_AA_PX} px accessibility minimum (WCAG 2.2 AA).`,
+            ),
+          );
         }
       }
     }
@@ -125,7 +135,8 @@ export default defineCheck({
       );
 
     const first = views[0];
-    if (small === 0 && first) {
+    if (!first) return result.notDetectable('No mobile page captures were available.');
+    if (tooSmall === 0 && belowRecommended === 0) {
       return result.pass(
         [
           first.evidenceMetric(
@@ -136,10 +147,18 @@ export default defineCheck({
         { summary: `${checked} primary tap targets checked; all large enough.` },
       );
     }
-    const summary = `${small} of ${checked} primary tap targets are smaller than ${MIN_TAP_TARGET_PX} px.`;
-    const ratio = small / checked;
-    if (ratio >= 0.5 || evidence.some((e) => /add-to-cart|checkout/.test(e.note)))
-      return result.fail(evidence, { summary });
-    return result.warning(evidence, { summary });
+    if (criticalSmall || tooSmall / checked >= 0.3) {
+      return result.fail(evidence, {
+        summary: criticalSmall
+          ? `The add-to-cart or checkout button is smaller than ${MIN_TAP_TARGET_PX} px on mobile.`
+          : `${tooSmall} of ${checked} primary controls are under ${MIN_TAP_TARGET_AA_PX} px (hard to tap).`,
+      });
+    }
+    return result.warning(evidence, {
+      summary:
+        tooSmall > 0
+          ? `${tooSmall} of ${checked} primary controls are under ${MIN_TAP_TARGET_AA_PX} px; ${belowRecommended} more are under the recommended ${MIN_TAP_TARGET_PX} px.`
+          : `${belowRecommended} of ${checked} primary controls are under the recommended ${MIN_TAP_TARGET_PX} px.`,
+    });
   },
 });

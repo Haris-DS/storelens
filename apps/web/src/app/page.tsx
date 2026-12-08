@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { AuditLink } from '@/components/audit-link';
 import {
   ArrowRight,
@@ -434,7 +435,17 @@ export default function HomePage() {
             lede="Every plan includes the full evidence-based audit. Higher plans add audience, market and revenue intelligence, PDF reports and more audits."
           />
           <div className="mt-12">
-            <PricingSection />
+            {/* Plans come from the database: stream them in so the page above never waits. */}
+            <Suspense
+              fallback={
+                <div
+                  className="min-h-[560px] rounded-2xl border border-dashed border-border"
+                  aria-hidden
+                />
+              }
+            >
+              <PricingSection />
+            </Suspense>
           </div>
         </div>
       </section>

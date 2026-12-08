@@ -16,6 +16,8 @@ export interface AuditRecord {
   storeId: string;
   storeUrl: string;
   storeDomain: string;
+  /** The page the merchant pasted (null = homepage). */
+  entryUrl?: string | null;
   status: AuditStatus;
   /** Set when the audit already failed (e.g. STALLED, marked by the web app). */
   errorCode?: string | null;
@@ -77,6 +79,7 @@ export class PrismaAuditRepository implements AuditRepository {
       storeId: audit.storeId,
       storeUrl: audit.store.url,
       storeDomain: audit.store.domain,
+      entryUrl: audit.entryUrl,
       status: audit.status,
       errorCode: audit.errorCode,
       userId: audit.userId,
@@ -156,6 +159,8 @@ export class PrismaAuditRepository implements AuditRepository {
             drawerOpened: c.drawerOpened ?? null,
             cartItemCount: c.cart?.itemCount ?? null,
             productTitle: c.product?.title ?? null,
+            // Popups / overlays seen as a first-time shopper (report: shopper journey).
+            overlays: c.overlays ?? null,
           }),
         })),
         skipDuplicates: true,

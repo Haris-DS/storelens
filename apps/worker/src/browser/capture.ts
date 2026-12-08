@@ -6,17 +6,22 @@ import {
   LIMITS,
   PageCaptureSchema,
   VIEWPORTS,
+  classifyPixelRequest,
   isThirdParty,
   type ConsoleError,
   type Device,
   type DomSnapshot,
+  type OverlayReport,
   type PageCapture,
   type PageType,
+  type PixelHit,
   type ResourceSummary,
   type StoredImage,
 } from '@storelens/shared';
 import type { Logger } from 'pino';
 import { auditAssetKey, type Storage } from '../services/storage';
+import { runAccessibilityScan } from './a11y';
+import { detectAtcCover, detectFloating, watchPopups, type PopupWatch } from './overlays';
 
 export interface CapturePageOptions {
   context: BrowserContext;
@@ -33,6 +38,13 @@ export interface CapturePageOptions {
   existingPage?: Page;
   /** Skip navigation (page already shows the state to capture, e.g. an open drawer). */
   skipNavigation?: boolean;
+  /**
+   * Watch for popups this long after navigation (a shopper's first page in a fresh session),
+   * recording them before they are dismissed. 0/undefined = do not watch.
+   */
+  watchPopupsMs?: number;
+  /** Record fixed elements on screen and (product pages) what covers add-to-cart. */
+  detectOverlays?: boolean;
 }
 
 export interface CaptureArtifacts {
@@ -55,6 +67,12 @@ const POPUP_CLOSE_SELECTOR =
 /** Collects console errors and response sizes for one page lifetime. */
 class PageMonitor {
   readonly consoleErrors: ConsoleError[] = [];
+  /**
+   * HTTP status of the latest main-frame document. Redirect hops come first, so the last one
+   * wins; a bot check that reloads into the real page (e.g. Cloudflare's "Just a moment…")
+   * leaves the real page's status rather than the challenge's 403/503.
+   */
+  documentStatus: number | null = null;
   private requestCount = 0;
   private transferBytes = 0;
   private decodedBytes = 0;
@@ -62,6 +80,8 @@ class PageMonitor {
   private readonly thirdPartyHosts = new Set<string>();
   private thirdPartyScripts = 0;
   private firstPartyScripts = 0;
+  /** Tracking requests by pixel (proof a tag fired, incl. Shopify sandboxed web pixels). */
+  private readonly pixels = new Map<string, { count: number; ids: Set<string> }>();
 
   constructor(
     page: Page,
@@ -72,7 +92,38 @@ class PageMonitor {
       this.pushError(msg.text(), msg.location().url || undefined);
     });
     page.on('pageerror', (error) => this.pushError(error.message, undefined));
-    page.on('response', (response) => void this.record(response));
+    page.on('response', (response) => {
+      this.recordDocument(page, response);
+      void this.record(response);
+    });
+    // Requests (not responses): beacons are often fire-and-forget and may never be answered.
+    page.on('request', (request) => this.recordPixel(request.url()));
+  }
+
+  private recordDocument(page: Page, response: Response) {
+    try {
+      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
+        this.documentStatus = response.status();
+    } catch {
+      // service-worker responses have no frame
+    }
+  }
+
+  private recordPixel(url: string) {
+    const hit = classifyPixelRequest(url);
+    if (!hit) return;
+    const entry = this.pixels.get(hit.key) ?? { count: 0, ids: new Set<string>() };
+    entry.count += 1;
+    if (hit.id && entry.ids.size < 5) entry.ids.add(hit.id);
+    this.pixels.set(hit.key, entry);
+  }
+
+  pixelHits(): PixelHit[] {
+    return [...this.pixels.entries()].map(([key, v]) => ({
+      key,
+      count: v.count,
+      ids: [...v.ids],
+    }));
   }
 
   private pushError(message: string, source: string | undefined) {
@@ -260,6 +311,7 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   if (!options.skipNavigation) {
     const remaining = Math.max(5_000, Math.min(30_000, deadline - Date.now()));
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: remaining });
+    // Refined below: the page may reload (a solved bot check) before we capture it.
     httpStatus = response?.status() ?? null;
     await page
       .waitForLoadState('load', {
@@ -270,7 +322,43 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
   }
   const loadTimeMs = Date.now() - started;
 
-  const popupsDismissed = await dismissPopups(page);
+  // Mystery-shopper view: what popups interrupt a first-time visitor, before we close them.
+  let watch: PopupWatch | undefined;
+  if (!options.skipNavigation && options.watchPopupsMs && options.watchPopupsMs > 0) {
+    watch = await watchPopups(page, {
+      startedAt: started,
+      watchMs: options.watchPopupsMs,
+      deadline,
+      screenshot: async () => {
+        const png = await page.screenshot({
+          type: 'png',
+          clip: { x: 0, y: 0, width: vp.width, height: vp.height },
+          timeout: 8_000,
+          caret: 'hide',
+        });
+        const shot = await screenshotToWebp(png, 80);
+        const stored = await storage.put(
+          auditAssetKey(auditId, 'webp', `${pageType}-${device}-popup`),
+          shot.buffer,
+          'image/webp',
+        );
+        return {
+          key: stored.key,
+          url: stored.url,
+          width: shot.width,
+          height: shot.height,
+          scale: vp.deviceScaleFactor,
+        };
+      },
+    }).catch((error: unknown): PopupWatch => {
+      log.warn({ err: error, pageType, device }, 'popup watch failed');
+      return { popups: [], watchedMs: 0, firstLookMs: null };
+    });
+  }
+
+  // Never dismiss overlays when capturing an already-open state (the cart drawer *is* the
+  // overlay: Escape / close buttons / overlay hiding would close it before the screenshot).
+  const popupsDismissed = options.skipNavigation ? 0 : await dismissPopups(page);
   if (!options.skipNavigation) await primeLazyContent(page, vp.height, deadline);
 
   // Screenshots: full page first (scrolls internally), then the viewport clip.
@@ -333,20 +421,70 @@ export async function capturePage(options: CapturePageOptions): Promise<Captured
     elementTextChars: LIMITS.elementText,
     bodyTextChars: LIMITS.bodyTextChars,
     htmlBytes: LIMITS.htmlSnapshotBytes,
+    keepParagraphs: pageType === 'landing',
   });
   const dom: DomSnapshot = DomSnapshotSchema.parse(rawDom);
+
+  // Accessibility scan on the main mobile pages only (it takes 1–3 s per page).
+  const a11y =
+    device === 'mobile' &&
+    (pageType === 'home' ||
+      pageType === 'collection' ||
+      pageType === 'product' ||
+      pageType === 'landing') &&
+    deadline - Date.now() > 25_000
+      ? await runAccessibilityScan(page)
+      : undefined;
+
+  // Cart drawer: restrict checks to the tagged drawer subtree (its elements and text).
+  let scope: { idx: number[]; text: string } | undefined;
+  if (pageType === 'cart_drawer') {
+    scope = await page
+      .evaluate((maxChars) => {
+        const root = document.querySelector('[data-sl-drawer]');
+        if (!root) return { idx: [] as number[], text: '' };
+        const idx = Array.from(root.querySelectorAll('[data-sl-idx]'))
+          .concat(root.hasAttribute('data-sl-idx') ? [root] : [])
+          .map((n) => Number(n.getAttribute('data-sl-idx')))
+          .filter((n) => Number.isFinite(n));
+        const text = ((root as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim();
+        return { idx, text: text.slice(0, maxChars) };
+      }, 20_000)
+      .catch(() => ({ idx: [] as number[], text: '' }));
+  }
+
+  // Fixed elements left on screen (chat bubbles, sticky bars) and what covers add-to-cart.
+  let overlays: OverlayReport | undefined;
+  if (watch || (options.detectOverlays && !options.skipNavigation)) {
+    const floating = options.detectOverlays ? await detectFloating(page) : [];
+    const atcCoveredBy =
+      options.detectOverlays && pageType === 'product' ? await detectAtcCover(page) : undefined;
+    overlays = {
+      // What we actually watched, not what we asked for (a slow page shortens the watch).
+      watchedMs: watch?.watchedMs ?? 0,
+      ...(watch?.firstLookMs != null ? { firstLookMs: watch.firstLookMs } : {}),
+      popups: watch?.popups ?? [],
+      floating,
+      ...(atcCoveredBy !== undefined ? { atcCoveredBy } : {}),
+    };
+  }
 
   const capture: PageCapture = PageCaptureSchema.parse({
     pageType,
     device,
     url,
     finalUrl: page.url(),
-    httpStatus,
+    // The document we captured (also for drawer captures on an already-open page).
+    httpStatus: monitor.documentStatus ?? httpStatus,
     loadTimeMs,
     dom,
     screenshots: { fullPage, aboveFold },
     consoleErrors: monitor.consoleErrors,
     resources: monitor.summary(),
+    pixelHits: monitor.pixelHits(),
+    ...(scope ? { scope } : {}),
+    ...(a11y ? { a11y } : {}),
+    ...(overlays ? { overlays } : {}),
     capturedAt: new Date().toISOString(),
   });
   if (popupsDismissed > 0)

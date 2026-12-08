@@ -15,13 +15,20 @@ import {
   SeoIntelligence,
 } from './dashboard-sections';
 import { DemographicsSection, MarketsSection } from './audience-markets';
+import { MultiMarketSection } from './multi-market-section';
 import { EmailGate } from './email-gate';
+import { EntryPageSection } from './entry-page-section';
 import { IssuesExplorer } from './issues-explorer';
+import { JourneySection } from './journey-section';
 import { PlanLocked } from './plan-locked';
 import { UpgradeWall } from './upgrade-wall';
 import { ReportAi } from '@/components/ai/report-ai';
-import { MARKET_PLAYBOOKS } from '@storelens/analytics/markets';
+import { playbookFor } from '@storelens/analytics/markets';
 import { LeadForm } from './lead-form';
+import { PixelAuditSection } from './pixel-audit-section';
+import { GrowthPlanSection } from './growth-plan-section';
+import { developerProfile } from '@/lib/developer';
+import { buildGrowthPlan } from '@/lib/growth-plan';
 import { ReportSidebar, type SidebarSection } from './report-sidebar';
 import { ReportToolbar } from './report-toolbar';
 import { RevenueSection } from './revenue-section';
@@ -57,6 +64,11 @@ export function ReportView({
 }: Props) {
   const { audit, store, counts } = data;
   const canTrack = !print && !demo && (data.viewer === 'owner' || data.viewer === 'admin');
+  const developer = developerProfile();
+  const growthPlan = buildGrowthPlan({
+    findings: data.findings,
+    marketFocus: insights?.multiMarket?.focus ?? null,
+  });
   const strategy = buildCroStrategy({
     findings: data.findings,
     overallScore: audit.overallScore,
@@ -83,14 +95,23 @@ export function ReportView({
   const sections: SidebarSection[] = restricted
     ? [
         { id: 'overview', label: 'Overview' },
+        ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
+        ...(data.journey.steps.length
+          ? [{ id: 'journey' as const, label: 'Shopper journey' }]
+          : []),
         { id: 'issues', label: 'Top issues', badge: summary.critical || undefined },
         { id: data.limited ? 'upgrade' : 'unlock', label: 'Full report' },
       ]
     : [
         { id: 'overview', label: 'Overview' },
+        ...(data.entryPage ? [{ id: 'your-page' as const, label: 'Your page' }] : []),
+        ...(data.journey.steps.length
+          ? [{ id: 'journey' as const, label: 'Shopper journey' }]
+          : []),
         { id: 'issues', label: 'Issues', badge: summary.critical || undefined },
         { id: 'cro', label: 'CRO' },
         { id: 'analytics', label: 'Analytics' },
+        { id: 'pixels', label: 'Pixels' },
         { id: 'performance', label: 'Performance' },
         { id: 'seo', label: 'SEO' },
         { id: 'audience', label: 'Demographics' },
@@ -99,6 +120,7 @@ export function ReportView({
           ? [{ id: 'revenue' as const, label: 'Revenue estimate' }]
           : []),
         { id: 'roadmap', label: '14-day roadmap' },
+        { id: 'growth-plan', label: 'Growth plan' },
         { id: 'tests', label: 'A/B tests' },
         { id: 'measurement', label: 'Measurement' },
       ];
@@ -110,8 +132,8 @@ export function ReportView({
         {store.platform === 'shopify' ? 'Shopify' : store.platform}
       </Badge>
       {store.themeName ? <Badge tone="neutral">Theme: {store.themeName}</Badge> : null}
-      {audit.targetMarket && MARKET_PLAYBOOKS[audit.targetMarket] ? (
-        <Badge tone="neutral">Market: {MARKET_PLAYBOOKS[audit.targetMarket]?.name}</Badge>
+      {audit.targetMarket && playbookFor(audit.targetMarket) ? (
+        <Badge tone="neutral">Market: {playbookFor(audit.targetMarket)?.name}</Badge>
       ) : null}
       {demo ? <Badge tone="warn">Sample data</Badge> : null}
     </>
@@ -165,16 +187,29 @@ export function ReportView({
           toolbar={!print && !demo ? <ReportToolbar data={data} /> : undefined}
         />
 
+        {data.entryPage ? (
+          <EntryPageSection
+            page={data.entryPage}
+            canTrack={canTrack}
+            print={print}
+            fixesHidden={data.fixesHidden}
+          />
+        ) : null}
+
         {aiTarget && !print && !demo ? <ReportAi target={aiTarget} /> : null}
+
+        <JourneySection journey={data.journey} print={print} />
 
         <DashboardSection
           id="issues"
           icon={<ListChecks className="h-4 w-4" aria-hidden />}
-          eyebrow="Issues & recommendations"
+          eyebrow="Sales opportunities"
           title={
-            restricted ? `Your top ${data.findings.length} issues` : 'Every issue, prioritized'
+            restricted
+              ? `Your top ${data.findings.length} sales opportunities`
+              : 'What is costing you sales, and what we will change'
           }
-          subtitle="Severity combines business impact, how confidently the issue was detected and the effort to fix it. Open an issue for the evidence, why it matters and the exact fix."
+          subtitle="Each item shows what we saw on your store, why it costs sales, what we will change, the published benchmark for that change and how we will prove it with an A/B test. Speed and code health are under Technical health."
         >
           <IssuesExplorer
             items={items}
@@ -199,6 +234,7 @@ export function ReportView({
           <>
             <CroIntelligence items={items} strategy={strategy} />
             <AnalyticsIntelligence signals={insights?.signals ?? null} />
+            <PixelAuditSection audit={insights?.pixels ?? null} />
             <PerformanceIntelligence
               items={items}
               lens={lenses.find((l) => l.key === 'performance')}
@@ -213,17 +249,21 @@ export function ReportView({
             id="audience"
             feature="demographics"
             title="Who this store sells to — and how to convert them"
-            description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Included in Premium and Ultra."
+            description="Evidence-based audience hypotheses (geography, price positioning, gender focus, life stage, interests, motivations), each with a confidence level and concrete actions. Available on paid plans."
           />
         )}
         {restricted ? null : data.features.markets ? (
-          <MarketsSection markets={insights?.markets ?? null} />
+          insights?.multiMarket ? (
+            <MultiMarketSection insights={insights.multiMarket} print={print} />
+          ) : (
+            <MarketsSection markets={insights?.markets ?? null} />
+          )
         ) : (
           <PlanLocked
             id="markets"
             feature="markets"
             title="Converting shoppers by country"
-            description="The payment methods shoppers in this store’s market expect (checked against what the store shows) and that country’s conversion practices. Included in Premium and Ultra."
+            description="The payment methods shoppers in this store’s market expect (checked against what the store shows) and that country’s conversion practices. Available on paid plans."
           />
         )}
 
@@ -240,6 +280,8 @@ export function ReportView({
           </>
         ) : null}
 
+        <GrowthPlanSection plan={growthPlan} developer={developer} print={print} />
+
         {!print ? (
           <Panel as="section" className="relative overflow-hidden p-6 sm:p-8">
             <div
@@ -249,7 +291,9 @@ export function ReportView({
             <div className="relative" id="get-help">
               <span className="eyebrow">Done for you</span>
               <h2 className="mt-3 text-2xl font-bold tracking-tight">
-                Hire our Shopify CRO developer to fix these issues
+                {developer.name
+                  ? `Hire ${developer.name} to fix these issues`
+                  : 'Hire our Shopify CRO developer to fix these issues'}
               </h2>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
                 This report shows what is costing you sales and why. Our Shopify developer and CRO
@@ -277,8 +321,8 @@ export function ReportView({
 
         {data.gated && !print ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" aria-hidden /> The full report, PDF export and progress
-            checklist unlock with your email above.
+            <Lock className="h-3.5 w-3.5" aria-hidden /> The full report and progress checklist
+            unlock with your email above.
           </p>
         ) : null}
       </div>

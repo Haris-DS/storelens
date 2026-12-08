@@ -24,6 +24,11 @@ export interface ExtractOptions {
   maxJsonLd: number;
   /** Attribute written on kept elements for cheerio correlation. */
   idxAttribute: string;
+  /**
+   * Also keep long text blocks (paragraphs, list items). Only for pasted landing pages, where
+   * readability is assessed; other pages keep the short-leaf rule so existing checks are stable.
+   */
+  keepParagraphs?: boolean;
 }
 
 export const DEFAULT_EXTRACT_OPTIONS: ExtractOptions = {
@@ -243,6 +248,7 @@ export function extractDomSnapshot(opts: ExtractOptions): DomSnapshot {
     }
     direct = direct.trim();
     if (direct && direct.length <= 80 && el.children.length <= 2) add(el, 4);
+    else if (opts.keepParagraphs && (tag === 'p' || tag === 'li') && direct.length > 80) add(el, 5);
   }
 
   // Fixed/sticky elements anywhere (sticky bars, drawers, chat widgets).

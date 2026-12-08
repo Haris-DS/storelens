@@ -1,6 +1,6 @@
 # ADR-011: Local git workflow until a remote exists
 
-Status: accepted (2026-10-30)
+Status: superseded (2026-12). The repository now lives on GitHub: every change lands on `main` through a pull request with green checks ([`AGENTS.md`](../../AGENTS.md); whether GitHub enforces it: [`docs/DEPLOY.md`](../DEPLOY.md#repository-safeguards)). Conventional commits still apply.
 
 ## Context
 

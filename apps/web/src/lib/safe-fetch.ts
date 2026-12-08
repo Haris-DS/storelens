@@ -105,7 +105,12 @@ export interface SafeGetResult {
 
 export async function safeGetHtml(
   url: string,
-  { maxBytes = 3_000_000, timeoutMs = 12_000, maxRedirects = 4 } = {},
+  {
+    maxBytes = 3_000_000,
+    timeoutMs = 12_000,
+    maxRedirects = 4,
+    accept = 'text/html,application/xhtml+xml',
+  } = {},
 ): Promise<SafeGetResult> {
   const ua =
     process.env.CRAWLER_USER_AGENT ??
@@ -131,7 +136,7 @@ export async function safeGetHtml(
       dispatcher: guardedAgent(),
       redirect: 'manual',
       signal: deadline,
-      headers: { 'user-agent': ua, accept: 'text/html,application/xhtml+xml' },
+      headers: { 'user-agent': ua, accept },
     });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');

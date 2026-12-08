@@ -86,6 +86,66 @@ export const ProductSummarySchema = z.object({
 });
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 
+const OverlayBoxSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  w: z.number().min(0),
+  h: z.number().min(0),
+});
+
+/** A popup / modal seen while a shopper's first page loaded (before we dismissed it). */
+export const PopupObservationSchema = z.object({
+  kind: z.enum(['newsletter', 'discount', 'cookie', 'age_gate', 'geo', 'other']),
+  /** Time from navigation start until the popup was first visible. */
+  appearedAfterMs: z.number().int().min(0),
+  /** Share of the viewport it covers (0–1). */
+  coverage: z.number().min(0).max(1),
+  hasEmailInput: z.boolean(),
+  /** A discount / free gift / % off offer is mentioned. */
+  hasOffer: z.boolean(),
+  /** Visible text of the popup (headline + offer), truncated. */
+  text: z.string().max(240),
+  /** Close control: found, and its tap size in CSS px (null when none was found). */
+  close: z.object({ w: z.number().min(0), h: z.number().min(0) }).nullable(),
+  /** Page scrolling was locked while it was open. */
+  locksScroll: z.boolean(),
+  box: OverlayBoxSchema,
+  /** Viewport screenshot taken when the popup appeared. */
+  screenshot: StoredImageSchema.nullable(),
+});
+export type PopupObservation = z.infer<typeof PopupObservationSchema>;
+
+/** A small element fixed on screen (chat bubble, sticky bar, cookie bar) after popups closed. */
+export const FloatingElementSchema = z.object({
+  kind: z.enum(['chat', 'cookie_bar', 'sticky_bar', 'other']),
+  label: z.string().max(80),
+  /** Viewport coordinates at scroll position 0. */
+  box: OverlayBoxSchema,
+});
+export type FloatingElement = z.infer<typeof FloatingElementSchema>;
+
+export const OverlayReportSchema = z.object({
+  /**
+   * How long we actually watched for popups: ms from navigation start to our last look (0 = not
+   * watched). Older reports stored the configured watch time here instead.
+   */
+  watchedMs: z.number().int().min(0),
+  /**
+   * When we first looked for popups (ms from navigation start). A popup that was already open at
+   * that first look may have appeared earlier, so its `appearedAfterMs` is only an upper bound.
+   * Absent in older reports.
+   */
+  firstLookMs: z.number().int().min(0).optional(),
+  popups: z.array(PopupObservationSchema).max(5),
+  floating: z.array(FloatingElementSchema).max(12),
+  /**
+   * Product pages: what covered the add-to-cart button when it was scrolled into view
+   * (null = nothing covered it; absent = not tested).
+   */
+  atcCoveredBy: FloatingElementSchema.pick({ kind: true, label: true }).nullable().optional(),
+});
+export type OverlayReport = z.infer<typeof OverlayReportSchema>;
+
 export const PageCaptureSchema = z.object({
   pageType: PageTypeSchema,
   device: DeviceSchema,
@@ -93,6 +153,10 @@ export const PageCaptureSchema = z.object({
   url: z.url(),
   /** URL after redirects. */
   finalUrl: z.url(),
+  /**
+   * HTTP status of the main document that was captured (after redirects, and after any reload
+   * such as a solved bot challenge). null when unknown.
+   */
   httpStatus: z.number().int().min(0).max(999).nullable(),
   loadTimeMs: z.number().min(0),
   dom: DomSnapshotSchema,
@@ -103,10 +167,70 @@ export const PageCaptureSchema = z.object({
   consoleErrors: z.array(ConsoleErrorSchema).max(200),
   resources: ResourceSummarySchema,
   cart: CartStateSchema.optional(),
+  /**
+   * For `cart` captures: whether the crawler put a product in the cart before capturing it.
+   * `false` means the page could only show an empty cart (products are added automatically on
+   * Shopify stores only). Absent when unknown; `cart.itemCount` wins when present.
+   */
+  addedToCart: z.boolean().optional(),
   /** For `product` pages on Shopify: data from `/products/<handle>.js`. */
   product: ProductSummarySchema.optional(),
   /** For `cart_drawer`: whether a drawer opened after clicking add-to-cart on the PDP. */
   drawerOpened: z.boolean().optional(),
+  /**
+   * Restrict checks to part of the page (the open cart drawer): only elements whose idx is
+   * listed are visible to checks, and `text` replaces the page's body text. An empty list means
+   * "nothing" (no drawer opened), so drawer checks never read product-page elements.
+   */
+  scope: z
+    .object({
+      idx: z.array(z.number().int().min(0)).max(5000),
+      text: z.string().max(20_000),
+    })
+    .optional(),
+  /**
+   * Tracking requests the page sent while loading, by pixel key (see pixels.ts): proof a tag
+   * fired, including tags inside Shopify's sandboxed Customer Events.
+   */
+  /**
+   * Popups seen on a shopper's first page (fresh session) and elements fixed on screen
+   * afterwards. Present on the first mobile page and on mobile product pages.
+   */
+  overlays: OverlayReportSchema.optional(),
+  pixelHits: z
+    .array(
+      z.object({
+        key: z.string().max(40),
+        count: z.number().int().min(0),
+        ids: z.array(z.string().max(64)).max(5),
+      }),
+    )
+    .max(40)
+    .optional(),
+  /**
+   * Automated accessibility scan (axe-core, WCAG 2 A/AA rules) of this page, when it ran.
+   * Only rule violations are kept; axe cannot detect every accessibility problem.
+   */
+  a11y: z
+    .object({
+      violations: z
+        .array(
+          z.object({
+            id: z.string().max(100),
+            impact: z.enum(['minor', 'moderate', 'serious', 'critical']).nullable(),
+            help: z.string().max(300),
+            helpUrl: z.string().max(500),
+            /** Number of elements affected. */
+            nodes: z.number().int().min(0),
+            /** CSS selectors of up to 3 affected elements. */
+            targets: z.array(z.string().max(500)).max(3),
+          }),
+        )
+        .max(60),
+      /** Number of rules that passed. */
+      passes: z.number().int().min(0),
+    })
+    .optional(),
   capturedAt: z.iso.datetime({ offset: true }),
 });
 export type PageCapture = z.infer<typeof PageCaptureSchema>;

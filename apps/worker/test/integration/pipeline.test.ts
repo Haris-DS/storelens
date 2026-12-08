@@ -33,6 +33,9 @@ function envFor(appUrl = 'https://storelens.test'): Env {
     WORKER_CONCURRENCY: 1,
     PORT: 0,
     LLM_PROVIDER: 'mock',
+    GROQ_MODEL: 'llama-3.3-70b-versatile',
+    GROQ_VISION: false,
+    OPENROUTER_MODEL: 'openrouter/free',
     ANTHROPIC_API_KEY: undefined,
     ANTHROPIC_MODEL: 'claude-sonnet-5-5',
     ANTHROPIC_FAST_MODEL: 'claude-haiku-5-5',
@@ -52,6 +55,8 @@ function envFor(appUrl = 'https://storelens.test'): Env {
     CRAWLER_USER_AGENT: 'Mozilla/5.0 (compatible; StoreLensBot/1.0; +https://storelens.test/bot)',
     ALLOW_PRIVATE_TARGETS: true,
     SENTRY_DSN: undefined,
+    RETENTION_MODE: 'report',
+    BROWSER_SANDBOX: true,
   };
 }
 
@@ -124,9 +129,12 @@ describe('runAudit (end-to-end against the fixture store)', () => {
     expect(persisted).not.toBeNull();
     if (!persisted) return;
 
-    // Every registered check produced exactly one finding.
+    // Every registered store check produced exactly one finding (landing-page checks only run
+    // when the merchant pasted a page, which this homepage audit did not).
     expect(persisted.findings.map((f) => f.check.id).sort()).toEqual(
-      ALL_CHECKS.map((c) => c.id).sort(),
+      ALL_CHECKS.filter((c) => c.meta.pageType !== 'landing')
+        .map((c) => c.id)
+        .sort(),
     );
     // No finding without evidence unless not_detectable (PRD acceptance criterion).
     for (const f of persisted.findings) {

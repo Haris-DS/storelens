@@ -1,10 +1,14 @@
 import { ChevronDown } from 'lucide-react';
+import { ALL_CHECKS } from '@storelens/checks';
+
+const PAGE_CHECKS = ALL_CHECKS.filter((c) => c.meta.pageType === 'landing').length;
+const STORE_CHECKS = ALL_CHECKS.length - PAGE_CHECKS;
 
 /** Answers reflect how the product actually works today. */
 const FAQ: Array<[string, string]> = [
   [
     'What does StoreLens actually check?',
-    'A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run 41 conversion, trust, UX, speed and order-value checks, read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.',
+    `A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run ${STORE_CHECKS} conversion, trust, UX, speed and order-value checks (plus ${PAGE_CHECKS} page checks when you paste a specific page, which is reported first), read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.`,
   ],
   [
     'Do you need access to my Shopify admin?',
@@ -24,7 +28,7 @@ const FAQ: Array<[string, string]> = [
   ],
   [
     'What if a check cannot be verified?',
-    'It is marked “not verifiable” and left out of the score instead of being guessed.',
+    'It is marked “not verifiable” and left out of the score instead of being guessed. If too few checks in an area could be verified, that area gets no score at all. Findings we infer from indirect signals (for example, no app script found) are labelled “Likely — please verify” and count for less than what we observed directly.',
   ],
   [
     'How do I pay?',

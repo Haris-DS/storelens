@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { DeleteButton } from '@/components/admin/delete-button';
 import { StaffRoleControl, UserEditor } from '@/components/admin/forms';
 import { requireAdmin } from '@/lib/admin';
 import { ConnectionActions } from '@/components/shopify/connection-actions';
@@ -7,6 +8,7 @@ import { StorePerformance } from '@/components/shopify/store-performance';
 import { formatPrice } from '@/lib/billing';
 import { snapshotOf } from '@/lib/shopify';
 import { db } from '@/lib/db';
+import { usdRatesFor } from '@/lib/fx';
 
 export const metadata = { title: 'Admin · User' };
 export const dynamic = 'force-dynamic';
@@ -44,6 +46,9 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   ]);
   if (!user) notFound();
   const s = user.subscription;
+  const rates = await usdRatesFor(
+    ...user.shopifyConnections.map((c) => snapshotOf(c.snapshot)?.currency),
+  );
   return (
     <div className="space-y-6">
       <Link href="/admin/users" className="text-sm text-muted-foreground hover:text-foreground">
@@ -120,18 +125,43 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
                 : null,
             }}
           />
+          {admin.role === 'superadmin' && user.role !== 'superadmin' && user.id !== admin.id ? (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-destructive/30 pt-4">
+              <div>
+                <h3 className="text-sm font-semibold text-destructive">Delete user</h3>
+                <p className="text-xs text-muted-foreground">
+                  Removes the account, all its reports, connected stores, scans and sign-in. Payment
+                  records are kept.
+                </p>
+              </div>
+              <DeleteButton
+                url={`/api/admin/users/${user.id}`}
+                what={`the account ${user.email} and all its reports`}
+                confirmText={user.email}
+                redirectTo="/admin/users"
+                label="Delete user"
+              />
+            </div>
+          ) : null}
         </section>
         <div className="space-y-6">
           <section className="rounded-2xl border border-border bg-card p-5">
             <h3 className="mb-3 text-sm font-semibold">Recent audits</h3>
             <ul className="space-y-1.5 text-sm">
               {user.audits.map((a) => (
-                <li key={a.id} className="flex justify-between gap-3">
+                <li key={a.id} className="flex items-center justify-between gap-3">
                   <Link href={`/audits/${a.id}/report`} className="truncate hover:underline">
                     {a.store.domain}
                   </Link>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                  <span className="flex shrink-0 items-center gap-1 tabular-nums text-muted-foreground">
                     {a.overallScore ?? a.status}
+                    {admin.role === 'superadmin' ? (
+                      <DeleteButton
+                        url={`/api/admin/audits/${a.id}`}
+                        what={`the report for ${a.store.domain}`}
+                        compact
+                      />
+                    ) : null}
                   </span>
                 </li>
               ))}
@@ -203,7 +233,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
                   </div>
                   <div className="mt-4">
                     {snap ? (
-                      <StorePerformance snap={snap} />
+                      <StorePerformance snap={snap} rates={rates} />
                     ) : (
                       <p className="text-sm text-muted-foreground">No data synced yet.</p>
                     )}

@@ -45,6 +45,9 @@ export interface CaptureAllResult {
   skipped: string[];
 }
 
+/** How long a shopper's first page is watched for popups (most appear within 3–8 s). */
+const POPUP_WATCH_MS = 8_000;
+
 export const artifactKey = (pageType: PageType, device: Device): string => `${pageType}:${device}`;
 
 /**
@@ -68,6 +71,9 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
     for (const s of capture.dom.scriptSrcs) scriptUrls.add(s);
   };
 
+  // The first mobile page is a shopper's first visit (fresh session): watch it for popups.
+  let firstMobileVisit = true;
+
   const visit = async (
     context: BrowserContext,
     url: string,
@@ -85,8 +91,15 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
     await input.throttle.wait();
     urlsVisited += 1;
     input.onProgress?.(`Capturing ${pageType} page on ${device}`);
+    const watchPopupsMs =
+      device === 'mobile' && firstMobileVisit && remaining() > 60_000 ? POPUP_WATCH_MS : 0;
+    if (device === 'mobile') firstMobileVisit = false;
     try {
       const result = await capturePage({
+        watchPopupsMs,
+        detectOverlays:
+          device === 'mobile' &&
+          (pageType === 'home' || pageType === 'product' || pageType === 'landing'),
         context,
         url,
         pageType,
@@ -111,6 +124,11 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
   for (const device of ['mobile', 'desktop'] as const) {
     const context = await input.browser.newContext(device);
     try {
+      // The page the merchant pasted comes first so it is never lost to the crawl budget.
+      if (input.pages.landing) {
+        const landing = await visit(context, input.pages.landing, 'landing', device);
+        await landing?.close().catch(() => undefined);
+      }
       const home = await visit(context, input.pages.home, 'home', device);
       await home?.close().catch(() => undefined);
 
@@ -127,6 +145,9 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
           } else if (input.pages.cart) {
             await pdp.close().catch(() => undefined);
             const cart = await visit(context, input.pages.cart, 'cart', device);
+            // We only add products on Shopify, so this cart is empty: cart checks must not judge it.
+            const cartCapture = captures.find((c) => c.pageType === 'cart' && c.device === device);
+            if (cartCapture) cartCapture.addedToCart = false;
             await cart?.close().catch(() => undefined);
           } else {
             await pdp.close().catch(() => undefined);
@@ -158,6 +179,8 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
 
     // Drawer detection by clicking the real button.
     let drawerOpened = false;
+    /** The drawer capture, or the "no drawer opened" record. */
+    let drawerRecord: PageCapture | undefined;
     if (remaining() > 15_000) {
       const click = await clickAddToCartAndDetectDrawer(pdp);
       drawerOpened = click.drawerOpened;
@@ -179,29 +202,41 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
           });
           drawer.capture.drawerOpened = true;
           record(drawer.capture, drawer.artifacts);
+          drawerRecord = drawer.capture;
         } catch (error) {
           input.log.warn({ err: error }, 'cart drawer capture failed');
         }
-      } else if (click.clicked && !click.drawerOpened && !click.navigated) {
-        // Record the negative result so cart.type can fail with evidence.
+      } else if (click.clicked && !click.drawerOpened) {
+        // Record the negative result (no drawer, or a redirect to /cart) so cart.type can fail
+        // with evidence. When the click never happened there is no marker: cart.type is then
+        // not verifiable rather than a guessed fail.
         const neg = captures.find((c) => c.pageType === 'product' && c.device === device);
         if (neg) {
+          // Empty scope: drawer checks see no elements (not the product page's), so they can
+          // never pass on product-page content when no drawer opened.
           const marker: PageCapture = {
             ...neg,
             pageType: 'cart_drawer',
             drawerOpened: false,
+            ...(click.navigated ? { url: pdp.url() } : {}),
             screenshots: { fullPage: null, aboveFold: null },
+            scope: { idx: [], text: '' },
           };
           captures.push(marker);
+          drawerRecord = marker;
         }
       }
     }
 
     // Make sure the cart has an item, then capture /cart.
     const cartState = await fetchCartState(pdp);
+    // What the click put in the cart: an empty drawer, or "no drawer" after an add that did
+    // not happen, says nothing about the store's cart.
+    if (drawerRecord && cartState) drawerRecord.cart = cartState;
+    let addedToCart: boolean | undefined = cartState ? cartState.itemCount > 0 : undefined;
     if ((cartState?.itemCount ?? 0) === 0 && variantId !== null) {
       await input.throttle.wait();
-      await addToCart(pdp, variantId);
+      addedToCart = await addToCart(pdp, variantId);
     }
     await pdp.close().catch(() => undefined);
 
@@ -212,6 +247,7 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
         const cartCapture = captures.find((c) => c.pageType === 'cart' && c.device === device);
         if (cartCapture && state) cartCapture.cart = state;
         if (cartCapture) cartCapture.drawerOpened = drawerOpened;
+        if (cartCapture && addedToCart !== undefined) cartCapture.addedToCart = addedToCart;
         await cartPage.close().catch(() => undefined);
       }
     }

@@ -17,6 +17,32 @@ export const CreateAuditInputSchema = z.object({
     .regex(/^[A-Za-z]{2}$/)
     .transform((v) => v.toUpperCase())
     .optional(),
+  /**
+   * Other countries the store sells to or split-tests in (playbook codes). Each gets its own
+   * section in the report. The main market (targetMarket) is always reported first.
+   */
+  additionalMarkets: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{2}$/)
+        .transform((v) => v.toUpperCase()),
+    )
+    .max(5)
+    .optional(),
+  /**
+   * Share of the store's sales (or traffic) per country, in percent, as the merchant reports it
+   * (e.g. { US: 65, GB: 20, CA: 7.5, AU: 7.5 }). Used to rank advice; never shown as measured.
+   */
+  marketShares: z
+    .record(z.string().regex(/^[A-Za-z]{2}$/), z.number().min(0).max(100))
+    .refine((r) => Object.keys(r).length <= 6, 'At most 6 countries.')
+    .refine(
+      (r) => Object.values(r).reduce((a, b) => a + b, 0) <= 100.5,
+      'Shares add up to more than 100%.',
+    )
+    .optional(),
 });
 export type CreateAuditInput = z.infer<typeof CreateAuditInputSchema>;
 
@@ -40,6 +66,8 @@ export const LeadInputSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   budgetRange: BudgetRangeSchema.optional(),
   message: z.string().trim().max(2000).optional(),
+  /** Where a lead without an audit came from: the landing page or the website assistant's form. */
+  source: z.enum(['landing', 'ai-chat']).optional(),
   /** Honeypot; must be empty. */
   website: z.string().max(0).optional(),
 });

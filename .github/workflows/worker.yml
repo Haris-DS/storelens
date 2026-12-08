@@ -1,0 +1,166 @@
+# On-demand audit worker (ADR-014). The web app dispatches this workflow whenever it enqueues an
+# audit or PDF job; the worker drains the queues and exits once they have been idle for 30s.
+#
+# The worker runs only when dispatched, plus once a day (04:05 UTC) for the daily retention
+# cleanup and anything a failed dispatch missed — this also keeps usage inside GitHub Free's
+# 2,000 minutes/month should the repository be private. Logs may be public: LOG_REDACT keeps
+# store URLs, report links and emails out of them; GitHub masks every secret value.
+name: Worker
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '5 4 * * *'
+
+# One worker at a time. Extra dispatches while a run is active queue a single follow-up run,
+# which picks up anything enqueued after the active run went idle.
+concurrency:
+  group: storelens-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  work:
+    name: Process audit queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Never on forks (no secrets; must not consume production queues), only code on main, and
+    # only once the owner has added the secrets and set the repository variable
+    # WORKER_ENABLED=true.
+    if: github.repository == 'Haris-DS/storelens' && github.ref == 'refs/heads/main' && vars.WORKER_ENABLED == 'true'
+    # Non-secret settings only. Secrets are passed to the two steps that need them, never to
+    # dependency installs or third-party actions.
+    env:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      LOG_FORMAT: json
+      LOG_REDACT: 'true'
+      TURBO_TELEMETRY_DISABLED: 1
+      WORKER_CONCURRENCY: '2'
+      DATABASE_POOL_MAX: '3'
+      WORKER_EXIT_WHEN_IDLE_MS: '30000'
+      WORKER_MAX_RUNTIME_MS: '3000000'
+      # Daily clean-up: 'report' counts what is due and deletes nothing; set the repository
+      # variable RETENTION_MODE=delete only with the owner's approval.
+      RETENTION_MODE: ${{ vars.RETENTION_MODE || 'report' }}
+      PORT: '8080'
+      STORAGE_DRIVER: s3
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://storelens-beige.vercel.app' }}
+      # Free AI chain (Gemini > OpenRouter free models > Groq) when any of their keys is set;
+      # with none, the AI-judged checks are "not verifiable".
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || ((secrets.GOOGLE_GENERATIVE_AI_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' || secrets.GROQ_API_KEY != '') && 'free') || 'mock' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+    steps:
+      - name: Check required secrets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          STORAGE_BUCKET_URL: ${{ secrets.STORAGE_BUCKET_URL }}
+          STORAGE_ACCESS_KEY: ${{ secrets.STORAGE_ACCESS_KEY }}
+          STORAGE_SECRET_KEY: ${{ secrets.STORAGE_SECRET_KEY }}
+          PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
+        run: |
+          missing=""
+          for v in DATABASE_URL REDIS_URL STORAGE_BUCKET_URL STORAGE_ACCESS_KEY STORAGE_SECRET_KEY; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing worker secrets:$missing (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          [ -z "$PAGESPEED_API_KEY" ] && echo "::warning::PAGESPEED_API_KEY is not set: the 8 speed checks will be 'not verifiable'."
+          [ "$LLM_PROVIDER" = "mock" ] && echo "::warning::No free AI key (GOOGLE_GENERATIVE_AI_API_KEY / OPENROUTER_API_KEY / GROQ_API_KEY): the AI-judged checks will be 'not verifiable'."
+          true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @storelens/db db:generate
+
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(pnpm --filter @storelens/worker exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Keyed on the Playwright version only, so unrelated dependency changes keep the cache.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @storelens/worker exec playwright install chromium
+
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs; the audit
+      # browser renders untrusted pages, so it runs sandboxed.
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      # GitHub's Ubuntu image already ships Chrome's system libraries, so the slow apt install
+      # (5+ minutes) is only needed if the browser cannot start. If the sandbox itself is
+      # unavailable, audits still run (BROWSER_SANDBOX=false) and the run shows a warning.
+      - name: Check the browser starts (install system libraries only if needed)
+        run: |
+          launch() {
+            pnpm --filter @storelens/worker exec node -e "require('playwright').chromium.launch({ chromiumSandbox: $1 }).then(b => b.close(), e => { console.error(e.message); process.exit(1); })"
+          }
+          if launch true; then
+            echo "Browser starts with its sandbox; no system packages needed."
+            exit 0
+          fi
+          echo "::warning::Browser failed to start; installing system libraries."
+          pnpm --filter @storelens/worker exec playwright install-deps chromium
+          if launch true; then
+            echo "Browser starts with its sandbox."
+          elif launch false; then
+            echo "::warning::Chromium's sandbox is unavailable on this runner; audits run without it."
+            echo "BROWSER_SANDBOX=false" >> "$GITHUB_ENV"
+          else
+            echo "::error::Chromium does not start."
+            exit 1
+          fi
+
+      - name: Run worker until the queues are idle
+        # Secrets (Settings → Secrets and variables → Actions). Empty ones are unset below.
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
+          STORAGE_BUCKET_URL: ${{ secrets.STORAGE_BUCKET_URL }}
+          STORAGE_REGION: ${{ secrets.STORAGE_REGION }}
+          STORAGE_ACCESS_KEY: ${{ secrets.STORAGE_ACCESS_KEY }}
+          STORAGE_SECRET_KEY: ${{ secrets.STORAGE_SECRET_KEY }}
+          STORAGE_PUBLIC_URL: ${{ secrets.STORAGE_PUBLIC_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          ADMIN_NOTIFY_EMAIL: ${{ secrets.ADMIN_NOTIFY_EMAIL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          CRAWLER_USER_AGENT: ${{ secrets.CRAWLER_USER_AGENT }}
+        run: |
+          # Optional secrets that are empty must be unset, not "", so defaults apply.
+          for v in PAGESPEED_API_KEY ANTHROPIC_API_KEY GOOGLE_GENERATIVE_AI_API_KEY GEMINI_MODEL OPENROUTER_API_KEY GROQ_API_KEY STORAGE_BUCKET STORAGE_REGION STORAGE_PUBLIC_URL \
+                   RESEND_API_KEY EMAIL_FROM ADMIN_NOTIFY_EMAIL SENTRY_DSN CRAWLER_USER_AGENT; do
+            [ -z "${!v}" ] && unset "$v"
+          done
+          pnpm --filter @storelens/worker start

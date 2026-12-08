@@ -4,31 +4,39 @@ import { useEffect, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  FileText,
   FlaskConical,
-  Globe2,
   Gauge,
+  Globe2,
+  Footprints,
   LayoutDashboard,
   LineChart,
   ListChecks,
+  Lock,
+  Radar,
+  Rocket,
   Search,
   ShoppingCart,
   Users,
   Wallet,
-  Lock,
 } from 'lucide-react';
 import { cn } from '@storelens/ui';
 
 export type ReportSectionId =
   | 'overview'
+  | 'your-page'
+  | 'journey'
   | 'issues'
   | 'cro'
   | 'analytics'
+  | 'pixels'
   | 'performance'
   | 'seo'
   | 'audience'
   | 'markets'
   | 'revenue'
   | 'roadmap'
+  | 'growth-plan'
   | 'tests'
   | 'measurement'
   | 'upgrade'
@@ -36,16 +44,20 @@ export type ReportSectionId =
 
 const ICONS: Record<ReportSectionId, typeof LayoutDashboard> = {
   overview: LayoutDashboard,
+  'your-page': FileText,
+  journey: Footprints,
   upgrade: Lock,
   unlock: Lock,
   issues: ListChecks,
   cro: ShoppingCart,
   analytics: BarChart3,
+  pixels: Radar,
   performance: Gauge,
   seo: Search,
   audience: Users,
   markets: Globe2,
   revenue: Wallet,
+  'growth-plan': Rocket,
   roadmap: CalendarDays,
   tests: FlaskConical,
   measurement: LineChart,

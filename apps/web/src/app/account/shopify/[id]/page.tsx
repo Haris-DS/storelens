@@ -8,8 +8,10 @@ import { cn } from '@storelens/ui';
 import { AppShell } from '@/components/app-shell';
 import { ConnectionActions } from '@/components/shopify/connection-actions';
 import { PixelsForm } from '@/components/shopify/pixels-form';
+import { StoreInsightsPanel } from '@/components/shopify/store-insights';
 import { StorePerformance } from '@/components/shopify/store-performance';
 import { db } from '@/lib/db';
+import { usdRatesFor } from '@/lib/fx';
 import { pixelsOf, settingsOf, snapshotOf } from '@/lib/shopify';
 import { loadWorkspace } from '@/lib/workspace';
 
@@ -68,6 +70,8 @@ export default async function StoreControlPage({
       })
     : [];
   const snap = snapshotOf(c.snapshot);
+  // Performance is shown in US dollars (ADR-017); rates are fetched only for other currencies.
+  const rates = await usdRatesFor(snap?.currency);
   const pixels = pixelsOf(c.pixels);
   const canPixels = /(^|,)\s*write_script_tags\s*(,|$)/.test(c.scopes);
 
@@ -94,12 +98,24 @@ export default async function StoreControlPage({
           <h2 className="text-lg font-semibold tracking-tight">Performance · last 30 days</h2>
           <div className="mt-4">
             {snap ? (
-              <StorePerformance snap={snap} />
+              <StorePerformance snap={snap} rates={rates} />
             ) : (
               <p className="text-sm text-muted-foreground">No data yet — press Refresh.</p>
             )}
           </div>
         </section>
+
+        {snap?.insights ? (
+          <section className="glass rounded-2xl p-5 sm:p-6">
+            <h2 className="text-lg font-semibold tracking-tight">Store data analysis</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              From your real orders in the last 30 days — totals only, no customer details.
+            </p>
+            <div className="mt-4">
+              <StoreInsightsPanel insights={snap.insights} />
+            </div>
+          </section>
+        ) : null}
 
         <section className="glass rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">

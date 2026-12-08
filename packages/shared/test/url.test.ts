@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { InvalidStoreUrlError, isThirdParty, normalizeStoreUrl } from '../src/index';
 
 describe('normalizeStoreUrl', () => {
-  it('adds https and strips path/query/hash', () => {
+  it('adds https, keeps the pasted page path and drops query/hash', () => {
     expect(normalizeStoreUrl('MyStore.com/products/x?utm=1#top')).toEqual({
       url: 'https://mystore.com',
       hostname: 'mystore.com',
       domain: 'mystore.com',
+      entryUrl: 'https://mystore.com/products/x',
     });
+  });
+  it('treats the homepage (with or without tracking params) as no entry page', () => {
+    expect(normalizeStoreUrl('https://shop.com?ref=ig').entryUrl).toBeNull();
+    expect(normalizeStoreUrl('https://shop.com/').entryUrl).toBeNull();
+    expect(normalizeStoreUrl('shop.com//collections//all/').entryUrl).toBe(
+      'https://shop.com/collections/all',
+    );
   });
   it('keeps www in the url but strips it from the domain identity', () => {
     const r = normalizeStoreUrl('  https://www.Example.co.uk/  ');

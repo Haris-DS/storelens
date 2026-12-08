@@ -4,6 +4,7 @@ import {
   estimateFindingRevenue,
   formatMoneyRange,
   formatPercent,
+  metricsInUsd,
   monthlyRevenue,
   totalRevenueRange,
 } from '../src/index';
@@ -62,5 +63,39 @@ describe('revenue estimator (B1)', () => {
     expect(formatPercent(0.02)).toBe('2%');
     expect(formatPercent(0.0175)).toBe('1.8%');
     expect(formatMoneyRange(1200, 4800, 'USD')).toBe('$1.2K–$4.8K');
+  });
+});
+
+describe('revenue estimates in US dollars (ADR-017)', () => {
+  // 1 USD = 0.64 GBP (synthetic rate).
+  const rates = { date: '2026-12-07', perUsd: { USD: 1, GBP: 0.64 } };
+  const gbp = { ...metrics, aov: 64, currency: 'GBP' };
+
+  it('converts the AOV, keeps the other inputs, and says it converted', () => {
+    const { metrics: usd, convertedFrom } = metricsInUsd(gbp, rates);
+    expect(usd).toMatchObject({ aov: 100, currency: 'USD', monthlySessions: 50_000 });
+    expect(convertedFrom).toEqual({ currency: 'GBP', aov: 64 });
+    expect(gbp.currency).toBe('GBP'); // the merchant's own inputs are untouched
+
+    const e = estimateFindingRevenue({ metrics: usd, uplift, convertedFrom });
+    // 50,000 × 2% × $100 = $100,000 a month; 5–10% of it.
+    expect(e).toMatchObject({ currency: 'USD', lowMonthly: 5000, highMonthly: 10_000 });
+    expect(e.assumptions[0]).toBe(
+      // Intl separates an ISO code from the number with a no-break space.
+      'Baseline: 50,000 sessions/month × 2% conversion × $100.00 AOV (≈ converted from GBP\u00a064.00).',
+    );
+    expect(RevenueEstimateSchema.safeParse(e).success).toBe(true);
+  });
+
+  it('leaves dollars alone, and shows the ISO code (never the sign) when there is no rate', () => {
+    expect(metricsInUsd(metrics, rates)).toEqual({ metrics, convertedFrom: null });
+    const { metrics: kept, convertedFrom } = metricsInUsd(gbp, null);
+    expect(kept).toBe(gbp);
+    expect(convertedFrom).toBeNull();
+    const e = estimateFindingRevenue({ metrics: kept, uplift });
+    expect(e.currency).toBe('GBP');
+    expect(e.assumptions[0]).toMatch(/× GBP\s64\.00 AOV\.$/u);
+    expect(formatMoneyRange(1200, 4800, 'GBP')).toMatch(/^GBP\s1\.2K–GBP\s4\.8K$/u);
+    expect(`${e.assumptions[0]} ${formatMoneyRange(1, 2, 'GBP')}`).not.toMatch(/£/u);
   });
 });

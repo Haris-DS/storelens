@@ -1,5 +1,12 @@
 import 'server-only';
-import { isStaff, isSuperAdmin } from '@storelens/shared';
+import {
+  RETENTION_STATUS_KEY,
+  isRetentionOverdue,
+  isStaff,
+  isSuperAdmin,
+  parseRetentionStatus,
+  type RetentionStatus,
+} from '@storelens/shared';
 import { redirect } from 'next/navigation';
 import { currentUser, type CurrentUser } from './auth';
 import { db } from './db';
@@ -9,7 +16,7 @@ export async function requireAdmin(): Promise<CurrentUser> {
   const user = await currentUser();
   if (!user) redirect('/login?next=/admin');
   // A suspended staff account loses admin access until reactivated.
-  if (!isStaff(user.role) || user.status === 'suspended') redirect('/dashboard');
+  if (!isStaff(user.role) || user.status !== 'active') redirect('/dashboard');
   return user;
 }
 
@@ -93,6 +100,18 @@ export async function loadFailedAudits(): Promise<FailedAudits> {
     }),
   ]);
   return { failed, byCode: grouped.map((g) => ({ errorCode: g.errorCode, count: g._count._all })) };
+}
+
+/** Last run of the worker's daily retention clean-up (recorded by the worker). */
+export async function loadRetentionStatus(): Promise<{
+  status: RetentionStatus | null;
+  overdue: boolean;
+}> {
+  const row = await db()
+    .platformSetting.findUnique({ where: { key: RETENTION_STATUS_KEY } })
+    .catch(() => null);
+  const status = row ? parseRetentionStatus(row.value) : null;
+  return { status, overdue: isRetentionOverdue(status, new Date()) };
 }
 
 export function formatCents(cents: number): string {

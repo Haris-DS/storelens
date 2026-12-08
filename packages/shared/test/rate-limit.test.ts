@@ -44,6 +44,32 @@ describe('auditRateLimitDecision', () => {
   });
 });
 
+describe('anonymous limit while bot protection is weak', () => {
+  it('caps anonymous audits from all networks per hour only when counted', () => {
+    const max = AUDIT_RATE_LIMITS.anonymousPerHourWeakCaptcha;
+    const d = auditRateLimitDecision(
+      { ipBurst: 0, anonymousDay: 0, anonymousGlobalHour: max },
+      anon,
+    );
+    expect(d.ok).toBe(false);
+    if (!d.ok) {
+      expect(d.limit).toBe('anonymous_global');
+      expect(d.retryAfterSeconds).toBe(3600);
+      expect(d.message).toMatch(/sign in/i);
+    }
+    expect(
+      auditRateLimitDecision({ ipBurst: 0, anonymousDay: 0, anonymousGlobalHour: max - 1 }, anon)
+        .ok,
+    ).toBe(true);
+    // Real keys: no global count is passed, so there is no global limit.
+    expect(auditRateLimitDecision({ ipBurst: 0, anonymousDay: 0 }, anon).ok).toBe(true);
+    // Accounts never share the anonymous limit.
+    expect(
+      auditRateLimitDecision({ ipBurst: 0, accountDay: 0, anonymousGlobalHour: 999 }, user).ok,
+    ).toBe(true);
+  });
+});
+
 describe('isTurnstileTestKey', () => {
   it('recognises all of Cloudflare’s documented test keys', () => {
     for (const k of [

@@ -243,6 +243,74 @@ export interface FindingCardProps {
    * call to action instead (e.g. "Get this fixed by our CRO developer").
    */
   fixCta?: ReactNode;
+  /**
+   * Sales framing: label the card as what we saw / why it costs sales, and add the expected
+   * impact (published benchmark, never a promise) and how the change will be proven.
+   */
+  salesCase?: { proveIt: { metric: string; guardrail: string } | null };
+}
+
+function SalesCase({
+  finding,
+  proveIt,
+}: {
+  finding: FindingView;
+  proveIt: { metric: string; guardrail: string } | null;
+}) {
+  const u = finding.uplift;
+  const metric = u?.metric === 'aov' ? 'average order value' : 'conversion rate';
+  return (
+    <section className="mt-4 grid gap-3 text-sm sm:grid-cols-2" aria-label="Sales case">
+      <div className="rounded-lg border border-border p-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Expected impact
+        </h4>
+        {u ? (
+          <>
+            <p className="mt-1">
+              Stores that made this change saw{' '}
+              <span className="font-semibold">
+                +{formatPercent(u.low)}–{formatPercent(u.high)}
+              </span>{' '}
+              relative lift in {metric}.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Published benchmark, not a promise:{' '}
+              <a
+                href={u.source.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="underline underline-offset-2"
+              >
+                {u.source.note}
+              </a>
+            </p>
+          </>
+        ) : (
+          <p className="mt-1 text-muted-foreground">
+            No published benchmark for this fix — we measure the effect on your own store.
+          </p>
+        )}
+      </div>
+      <div className="rounded-lg border border-border p-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          How we’ll prove it
+        </h4>
+        {proveIt ? (
+          <p className="mt-1">
+            A/B test it: half your visitors see the change.{' '}
+            <span className="font-medium">Win metric:</span> {proveIt.metric.toLowerCase()};{' '}
+            <span className="font-medium">must not drop:</span> {proveIt.guardrail.toLowerCase()}.
+          </p>
+        ) : (
+          <p className="mt-1">Fix it, then compare 14 days before vs after.</p>
+        )}
+        {finding.fixGuide.measure ? (
+          <p className="mt-1 text-xs text-muted-foreground">{finding.fixGuide.measure}</p>
+        ) : null}
+      </div>
+    </section>
+  );
 }
 
 /** PRD §9: severity colour, title, one-line "why it matters", evidence, fix expander, status buttons. */
@@ -253,6 +321,7 @@ export function FindingCard({
   print = false,
   id,
   fixCta,
+  salesCase,
 }: FindingCardProps) {
   const [open, setOpen] = useState(defaultOpen || print);
   const tone = findingTone(finding.status, finding.impact);
@@ -284,8 +353,25 @@ export function FindingCard({
             ) : null}
           </div>
           <h3 className="mt-2 text-base font-semibold leading-snug">{title}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{why}</p>
-          {finding.summary ? <p className="mt-1.5 text-sm">{finding.summary}</p> : null}
+          {salesCase && actionable ? (
+            <>
+              {finding.summary ? (
+                <p className="mt-1.5 text-sm">
+                  <span className="font-medium">What we saw: </span>
+                  {finding.summary}
+                </p>
+              ) : null}
+              <p className="mt-1 text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">Why it costs sales: </span>
+                {why}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-muted-foreground">{why}</p>
+              {finding.summary ? <p className="mt-1.5 text-sm">{finding.summary}</p> : null}
+            </>
+          )}
         </div>
         {actionable ? (
           <div className="shrink-0">
@@ -300,6 +386,8 @@ export function FindingCard({
         </div>
       ) : null}
 
+      {salesCase && actionable ? <SalesCase finding={finding} proveIt={salesCase.proveIt} /> : null}
+
       {finding.evidence.length > 0 ? (
         <section className="mt-4" aria-label="Evidence">
           <EvidenceList evidence={finding.evidence} />
@@ -312,7 +400,7 @@ export function FindingCard({
           aria-label="Get this fixed"
         >
           <p className="text-sm">
-            <span className="font-medium">What to change: </span>
+            <span className="font-medium">What we’ll change: </span>
             {finding.fixGuide.what}
           </p>
           <div className="shrink-0">{fixCta}</div>

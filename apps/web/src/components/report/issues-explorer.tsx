@@ -3,11 +3,13 @@
 import { Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LensKey } from '@storelens/analytics';
+import { findingBasis } from '@storelens/shared';
 import { FindingCard, cn } from '@storelens/ui';
+import { proofPlanFor } from '@/lib/strategy';
 import { issueAnchor, SEVERITY_META, type IssueItem, type Severity } from '@/lib/report-model';
 import { FindingActions } from './finding-actions';
 
-type Tab = 'all' | Severity | 'passed' | 'unverified';
+type Tab = 'all' | Severity | 'technical' | 'passed' | 'unverified';
 
 const LENS_LABEL: Record<LensKey, string> = {
   cro: 'CRO',
@@ -47,9 +49,11 @@ export function IssuesExplorer({
   const [lens, setLens] = useState<LensKey | 'all'>('all');
 
   const counts = useMemo(() => {
-    const issues = items.filter((i) => i.severity);
+    const all = items.filter((i) => i.severity);
+    const issues = all.filter((i) => !i.technical);
     return {
       all: issues.length,
+      technical: all.filter((i) => i.technical).length,
       critical: issues.filter((i) => i.severity === 'critical').length,
       high: issues.filter((i) => i.severity === 'high').length,
       medium: issues.filter((i) => i.severity === 'medium').length,
@@ -67,6 +71,9 @@ export function IssuesExplorer({
   const visible = items.filter((i) => {
     if (lens !== 'all' && i.lens !== lens) return false;
     if (print) return i.severity !== null;
+    if (tab === 'technical') return i.severity !== null && i.technical;
+    if (i.severity !== null && i.technical && tab !== 'passed' && tab !== 'unverified')
+      return false;
     if (tab === 'all') return i.severity !== null;
     if (tab === 'passed') return i.finding.status === 'pass';
     if (tab === 'unverified') return i.finding.status === 'not_detectable';
@@ -74,11 +81,12 @@ export function IssuesExplorer({
   });
 
   const tabs: Array<{ key: Tab; label: string }> = [
-    { key: 'all', label: 'All issues' },
+    { key: 'all', label: 'Sales opportunities' },
     { key: 'critical', label: 'Critical' },
     { key: 'high', label: 'High' },
     { key: 'medium', label: 'Medium' },
     { key: 'low', label: 'Low' },
+    { key: 'technical', label: 'Technical health' },
     { key: 'passed', label: 'Passed' },
     { key: 'unverified', label: 'Not verifiable' },
   ];
@@ -175,6 +183,14 @@ export function IssuesExplorer({
                       <span className="text-primary">Quick win</span>
                     </>
                   ) : null}
+                  <span>·</span>
+                  {findingBasis(i.finding.confidence) === 'observed' ? (
+                    <span title="Seen directly on your store when we captured it.">Observed</span>
+                  ) : (
+                    <span title="Inferred from indirect signals (for example, no app script found). Please verify on your store.">
+                      Likely — please verify
+                    </span>
+                  )}
                 </div>
               ) : null}
               <FindingCard
@@ -182,6 +198,7 @@ export function IssuesExplorer({
                 finding={i.finding}
                 print={print}
                 defaultOpen={defaultOpenFirst && idx === 0}
+                salesCase={i.technical ? undefined : { proveIt: proofPlanFor(i.finding.category) }}
                 fixCta={
                   fixesHidden ? (
                     print ? (

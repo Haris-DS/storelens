@@ -69,7 +69,10 @@ export async function captureFixture(
         }
       }, options.scriptUrls);
     }
-    const raw = await runDomExtractor(page, DEFAULT_EXTRACT_OPTIONS);
+    const raw = await runDomExtractor(page, {
+      ...DEFAULT_EXTRACT_OPTIONS,
+      keepParagraphs: options.pageType === 'landing',
+    });
     const dom = DomSnapshotSchema.parse(raw);
     const capture: PageCapture = {
       pageType: options.pageType,

@@ -19,6 +19,12 @@ export const PsiResultSchema = z.object({
     /** Count of third-party entities reported by Lighthouse `third-party-summary`. */
     thirdPartyCount: z.number().int().min(0).nullable(),
     thirdPartyBlockingMs: z.number().min(0).nullable(),
+    /** Lighthouse opportunities (optional: absent on audits stored before they were parsed). */
+    renderBlockingMs: z.number().min(0).nullable().optional(),
+    unusedJsBytes: z.number().min(0).nullable().optional(),
+    /** Modern formats + offscreen + properly sized images, summed. */
+    imageSavingsBytes: z.number().min(0).nullable().optional(),
+    bootupMs: z.number().min(0).nullable().optional(),
   }),
   /** CrUX field data when the origin/page has enough traffic. */
   field: z

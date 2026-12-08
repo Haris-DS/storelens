@@ -1,7 +1,12 @@
 import 'server-only';
 import { cache } from 'react';
-import { normalizeStoreUrl, type UserRole, type UserStatus } from '@storelens/shared';
-import { startSignupTrial } from './billing';
+import {
+  effectiveRole,
+  normalizeStoreUrl,
+  type UserRole,
+  type UserStatus,
+} from '@storelens/shared';
+import { getSignupSetting, startSignupTrial } from './billing';
 import { db } from './db';
 import { bootstrapRole } from './env';
 import { createServerSupabase } from './supabase';
@@ -10,9 +15,15 @@ import { createServerSupabase } from './supabase';
 export interface CurrentUser {
   id: string;
   email: string;
+  /** Effective role: staff powers apply only while the account is active (see effectiveRole). */
   role: UserRole;
-  /** Suspended accounts can sign in (to see why) but cannot run audits or manage stores. */
+  /**
+   * Only `active` accounts use the app. Pending (awaiting approval), rejected and suspended
+   * accounts can sign in to see why, but cannot run audits or manage stores.
+   */
   status: UserStatus;
+  /** True when this call created the account (first confirmed sign-in). */
+  created?: boolean;
 }
 
 /**
@@ -27,7 +38,9 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
-  return syncUser(user.id, user.email, user.user_metadata);
+  return syncUser(user.id, user.email, user.user_metadata, {
+    emailConfirmed: Boolean(user.email_confirmed_at),
+  });
 });
 
 /** Profile fields saved in Supabase user metadata at sign-up. */
@@ -61,13 +74,30 @@ export function profileFromMetadata(meta: unknown): {
   };
 }
 
-export async function syncUser(id: string, email: string, meta: unknown): Promise<CurrentUser> {
+/**
+ * `emailConfirmed`: Supabase has confirmed the address (email_confirmed_at). Staff roles from
+ * ADMIN_EMAILS / SUPER_ADMIN_EMAILS are granted only to confirmed addresses, so nobody can
+ * become staff by signing up with a listed address they cannot receive mail at.
+ */
+export async function syncUser(
+  id: string,
+  email: string,
+  meta: unknown,
+  opts: { emailConfirmed: boolean },
+): Promise<CurrentUser> {
   const prisma = db();
   const lower = email.toLowerCase();
-  const envRole = bootstrapRole(lower);
+  const envRole = opts.emailConfirmed ? bootstrapRole(lower) : null;
   const shouldBeAdmin = envRole !== null;
   const profile = profileFromMetadata(meta);
   const existing = await prisma.user.findUnique({ where: { id } });
+  // With sign-up approval on, new customer accounts wait for an admin (admins never wait).
+  const needsApproval =
+    !existing && !shouldBeAdmin
+      ? await getSignupSetting()
+          .then((s) => s.requireApproval)
+          .catch(() => true)
+      : false;
   const user =
     existing ??
     (await prisma.user.create({
@@ -76,6 +106,7 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
         email: lower,
         ...profile,
         role: envRole ?? 'user',
+        status: needsApproval ? 'pending' : 'active',
         ownedOrganizations: {
           create: {
             name: profile.name ? `${profile.name}’s workspace` : 'Personal workspace',
@@ -83,13 +114,17 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
         },
       },
     }));
-  // New customer accounts start the configured trial (admins need no plan).
-  if (!existing && !shouldBeAdmin) await startSignupTrial(id).catch(() => undefined);
+  // New customer accounts start the configured trial (admins need no plan). Accounts waiting
+  // for approval start it when approved, so the wait does not use up trial days.
+  if (!existing && !shouldBeAdmin && !needsApproval)
+    await startSignupTrial(id).catch(() => undefined);
 
   // Keep the mirror current: role bootstrap, email changes, and profile fields that were
   // missing (e.g. accounts created before sign-up collected them).
   const patch: Record<string, string> = {};
   if (existing) {
+    // Admins appointed by env never wait for approval.
+    if (shouldBeAdmin && existing.status === 'pending') patch.status = 'active';
     // Env-granted roles only ever promote (super admin > admin > user), never demote.
     const rank = { user: 0, admin: 1, superadmin: 2 } as const;
     if (envRole && rank[envRole] > rank[existing.role]) patch.role = envRole;
@@ -100,11 +135,14 @@ export async function syncUser(id: string, email: string, meta: unknown): Promis
     }
     if (Object.keys(patch).length) await prisma.user.update({ where: { id }, data: patch });
   }
+  const role = (patch.role as UserRole | undefined) ?? user.role;
+  const status = (patch.status as UserStatus | undefined) ?? user.status;
   return {
     id: user.id,
     email: lower,
-    role: (patch.role as UserRole | undefined) ?? user.role,
-    status: user.status,
+    role: effectiveRole(role, status),
+    status,
+    created: !existing,
   };
 }
 

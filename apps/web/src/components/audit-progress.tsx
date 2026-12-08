@@ -169,6 +169,21 @@ export function AuditProgress({ initial }: { initial: AuditStatusView }) {
           <h1 className="mt-1 break-all text-2xl font-semibold tracking-tight sm:text-3xl">
             {status.store.domain}
           </h1>
+          {status.entryUrl ? (
+            <p className="mt-1 break-all text-sm text-muted-foreground">
+              Auditing your page first:{' '}
+              <span className="font-medium text-foreground">
+                {(() => {
+                  try {
+                    return decodeURI(new URL(status.entryUrl).pathname);
+                  } catch {
+                    return status.entryUrl;
+                  }
+                })()}
+              </span>
+              , then the whole store
+            </p>
+          ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             {status.store.platform !== 'unknown' ? (
               <Badge tone={status.store.platform === 'shopify' ? 'info' : 'neutral'}>
@@ -201,7 +216,9 @@ export function AuditProgress({ initial }: { initial: AuditStatusView }) {
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
               <Lock className="h-3 w-3 shrink-0" aria-hidden />
-              <span className="truncate">{status.store.url}</span>
+              <span className="truncate" title={status.entryUrl ?? status.store.url}>
+                {status.entryUrl ?? status.store.url}
+              </span>
             </div>
           </div>
           <div className="relative p-5">

@@ -7,6 +7,7 @@ import contact from '../../src/checks/global/global.contact_reachability';
 import reviews from '../../src/checks/global/global.reviews_app';
 import brokenConsole from '../../src/checks/global/global.broken_console';
 import tapTargets from '../../src/checks/global/global.tap_targets';
+import accessibility from '../../src/checks/global/global.accessibility';
 import {
   buildContext,
   captureFixture,
@@ -30,6 +31,12 @@ describe('global.announcement_bar', () => {
     expectEvidence(res);
     expect(res.vars?.freeShippingThreshold).toContain('$75');
     expect(res.evidence[0]?.selector).toBeTruthy();
+  });
+  it('recognizes offers that start with a currency sign', async () => {
+    for (const announcementText of ['£10 off your first order', '€15 off orders over €100']) {
+      const ctx = await contextFor(homePage({ announcementText }), 'home', { devices: ['mobile'] });
+      expect(evaluate(announcement, ctx).status, announcementText).toBe('pass');
+    }
   });
   it('warns when the bar carries no offer', async () => {
     const ctx = await contextFor(homePage({ announcementText: 'Welcome to our store' }), 'home', {
@@ -282,5 +289,87 @@ describe('global.tap_targets', () => {
     const res = evaluate(tapTargets, buildContext([cart]));
     expect(['warning', 'fail']).toContain(res.status);
     expect(res.evidence.some((e) => /quantity/.test(e.note))).toBe(true);
+  });
+});
+
+describe('real-store footer patterns', () => {
+  const home = (footer: string) =>
+    `<html><head><title>S</title></head><body><header><a href="/">Store</a></header><main><h1>Hi</h1></main><footer>${footer}</footer></body></html>`;
+  it('accepts help-centre, FAQ and returns-portal policy links', async () => {
+    const page = await captureFixture(
+      home(
+        '<a href="/help/faqs/shipping-policy">Shipping</a><a href="https://returns.store.example/">Returns &amp; Exchanges</a><a href="/pages/privacy">Privacy Policy</a><a href="/help/contact-us">Contact Us</a>',
+      ),
+      { pageType: 'home', device: 'mobile' },
+    );
+    expect(evaluate(policies, buildContext([page])).status).toBe('pass');
+  });
+  it('does not count promo copy linking to a collection as a shipping policy', async () => {
+    const page = await captureFixture(
+      home('<a href="/collections/all">Free shipping</a><a href="/pages/contact">Contact</a>'),
+      { pageType: 'home', device: 'mobile' },
+    );
+    const res = evaluate(policies, buildContext([page]));
+    expect(res.summary).toMatch(/shipping/i);
+  });
+  it('counts an email link inside a collapsed mobile footer accordion', async () => {
+    const page = await captureFixture(
+      home(
+        '<details><summary>Help</summary><a href="mailto:help@store.example">Email us</a></details>',
+      ),
+      { pageType: 'home', device: 'mobile' },
+    );
+    expect(evaluate(contact, buildContext([page])).status).toBe('pass');
+  });
+  it('warns (not fails) when only a contact page is linked', async () => {
+    const page = await captureFixture(home('<a href="/pages/contact">Contact us</a>'), {
+      pageType: 'home',
+      device: 'mobile',
+    });
+    expect(evaluate(contact, buildContext([page])).status).toBe('warning');
+  });
+});
+
+describe('global.accessibility', () => {
+  const withA11y = async (a11y: PageCapture['a11y']) => {
+    const page = await captureFixture(
+      '<html><body><main><button class="icon-cart"></button><p>Hello</p></main></body></html>',
+      { pageType: 'home', device: 'mobile' },
+    );
+    return buildContext([{ ...page, ...(a11y ? { a11y } : {}) }]);
+  };
+  const v = (impact: 'minor' | 'serious', nodes = 2) => ({
+    id: impact === 'serious' ? 'color-contrast' : 'region',
+    impact,
+    help:
+      impact === 'serious'
+        ? 'Elements must have sufficient color contrast'
+        : 'Content should be in landmarks',
+    helpUrl: 'https://dequeuniversity.com/rules/axe/4.10/color-contrast',
+    nodes,
+    targets: ['.icon-cart'],
+  });
+
+  it('is not verifiable when the scan did not run', async () => {
+    expect(evaluate(accessibility, await withA11y(undefined)).status).toBe('not_detectable');
+  });
+  it('passes when the scan found nothing', async () => {
+    expect(evaluate(accessibility, await withA11y({ violations: [], passes: 30 })).status).toBe(
+      'pass',
+    );
+  });
+  it('fails on serious issues and points at the element', async () => {
+    const res = evaluate(
+      accessibility,
+      await withA11y({ violations: [v('serious', 4)], passes: 20 }),
+    );
+    expect(res.status).toBe('fail');
+    expect(res.summary).toMatch(/1 serious/);
+    expect(res.evidence[0]?.note).toMatch(/contrast/);
+  });
+  it('only warns on minor issues', async () => {
+    expect(
+      evaluate(accessibility, await withA11y({ violations: [v('minor')], passes: 20 })).status,
+    ).toBe('warning');
   });
 });

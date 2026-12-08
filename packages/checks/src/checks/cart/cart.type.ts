@@ -74,10 +74,17 @@ export default defineCheck({
     }
 
     if (drawer && drawer.capture.drawerOpened === false) {
+      // "No drawer" only means something if the click really put the product in the cart.
+      if (drawer.capture.cart?.itemCount === 0)
+        return result.notDetectable(
+          'We clicked Add to cart but the product was not added (the cart stayed empty), so whether a cart drawer opens could not be verified.',
+        );
       return result.fail(
         [
           drawer.evidenceMissing(
-            'Adding to cart did not open a drawer; the store uses a full cart page redirect or a small notification.',
+            drawer.capture.url.includes('/cart')
+              ? 'Adding to cart sent the shopper to the cart page instead of opening a drawer.'
+              : 'Adding to cart did not open a drawer; the store uses a full cart page redirect or a small notification.',
           ),
         ],
         {
@@ -85,15 +92,10 @@ export default defineCheck({
         },
       );
     }
-    if (cart) {
-      return result.fail(
-        [cart.evidenceMissing('No cart drawer was detected; the cart is a separate page.')],
-        {
-          summary: 'Cart is a separate page; no drawer.',
-          confidence: 0.8,
-        },
-      );
-    }
-    return result.notDetectable('Cart behaviour could not be determined.');
+    // We never managed to click Add to cart (no standard button, sold out, or out of time), so
+    // what happens on add is unknown. Having a /cart page proves nothing: drawer themes have one.
+    return result.notDetectable(
+      'We could not click Add to cart on the product page, so whether a cart drawer opens could not be verified.',
+    );
   },
 });

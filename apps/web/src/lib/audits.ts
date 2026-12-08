@@ -14,6 +14,7 @@ import {
   normalizeStoreUrl,
   type AuditErrorCode,
   type AuditStatusView,
+  inactiveAccountMessage,
 } from '@storelens/shared';
 import { randomToken } from '@storelens/shared/server';
 import { parseJsonColumnOr } from '@storelens/db';
@@ -29,10 +30,17 @@ export interface CreateAuditParams {
   userId: string | null;
   /** Admins are exempt from the per-account daily limit (never from the burst limit). */
   isAdmin?: boolean;
+  /**
+   * Bot protection is weak (production on Turnstile test keys): anonymous audits also share a
+   * global hourly limit.
+   */
+  weakBotProtection?: boolean;
   notifyEmail?: string;
   force?: boolean;
   /** Market the store sells to (validated playbook code). */
   targetMarket?: string;
+  additionalMarkets?: string[];
+  marketShares?: Record<string, number>;
 }
 
 export interface CreateAuditResult {
@@ -53,11 +61,11 @@ async function enforcePlanAllowance(userId: string, domain: string): Promise<voi
     select: { id: true, role: true, status: true },
   });
   if (!user) return;
-  if (user.status === 'suspended')
+  if (user.status !== 'active')
     throw new ApiError(
       403,
-      'ACCOUNT_SUSPENDED',
-      'Your account is suspended. Please contact support.',
+      `ACCOUNT_${user.status.toUpperCase()}`,
+      inactiveAccountMessage(user.status),
     );
   const ent = await entitlementsFor(user);
   if (!ent) return;
@@ -163,12 +171,26 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     params.targetMarket && MARKET_CODES.includes(params.targetMarket)
       ? params.targetMarket
       : undefined;
+  // Known markets only, without the main market or duplicates (max 5).
+  const additionalMarkets = [
+    ...new Set((params.additionalMarkets ?? []).filter((m) => MARKET_CODES.includes(m))),
+  ]
+    .filter((m) => m !== targetMarket)
+    .slice(0, 5);
+  // Shares only for the markets of this audit, rounded to one decimal; omitted when empty.
+  const chosenMarkets = [...(targetMarket ? [targetMarket] : []), ...additionalMarkets];
+  const shareEntries = Object.entries(params.marketShares ?? {})
+    .map(([k, v]) => [k.toUpperCase(), Math.round(v * 10) / 10] as const)
+    .filter(([k, v]) => chosenMarkets.includes(k) && v > 0);
+  const marketShares = shareEntries.length > 0 ? Object.fromEntries(shareEntries) : undefined;
   const allowForce = Boolean(params.userId && params.force);
   if (!allowForce) {
     const now = Date.now();
     const recent = await prisma.audit.findMany({
       where: {
         store: { domain: normalized.domain },
+        // A product/collection link is a different audit from the homepage one.
+        entryUrl: normalized.entryUrl,
         createdAt: { gte: new Date(now - AUDIT_CACHE_TTL_MS) },
         OR: [
           { status: 'done' },
@@ -190,7 +212,10 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
       // The market only changes the advice shown, so a cached audit adopts the new choice.
       if (targetMarket)
-        await prisma.audit.update({ where: { id: pick.audit.id }, data: { targetMarket } });
+        await prisma.audit.update({
+          where: { id: pick.audit.id },
+          data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
+        });
       return { auditId: pick.audit.id, cached: true };
     }
   }
@@ -214,6 +239,9 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     ipHash: params.ipHash,
     notifyEmail: params.notifyEmail ?? null,
     targetMarket: targetMarket ?? null,
+    additionalMarkets,
+    ...(marketShares ? { marketShares } : {}),
+    entryUrl: normalized.entryUrl,
     expiresAt: params.userId ? null : new Date(Date.now() + ANON_RETENTION_DAYS * 24 * 3600 * 1000),
     steps: [],
   };
@@ -256,16 +284,23 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
   const now = Date.now();
   const burstSince = new Date(now - AUDIT_RATE_LIMITS.ipBurst.windowMs);
   const daySince = new Date(now - AUDIT_RATE_LIMITS.dayMs);
-  const [ipBurst, daily] = await Promise.all([
+  const hourSince = new Date(now - AUDIT_RATE_LIMITS.hourMs);
+  const countGlobal = !params.userId && Boolean(params.weakBotProtection);
+  const [ipBurst, daily, anonymousGlobalHour] = await Promise.all([
     prisma.audit.count({ where: { ipHash: params.ipHash, createdAt: { gte: burstSince } } }),
     params.userId
       ? prisma.audit.count({ where: { userId: params.userId, createdAt: { gte: daySince } } })
       : prisma.audit.count({
           where: { ipHash: params.ipHash, userId: null, createdAt: { gte: daySince } },
         }),
+    countGlobal
+      ? prisma.audit.count({ where: { userId: null, createdAt: { gte: hourSince } } })
+      : Promise.resolve(undefined),
   ]);
   const decision = auditRateLimitDecision(
-    params.userId ? { ipBurst, accountDay: daily } : { ipBurst, anonymousDay: daily },
+    params.userId
+      ? { ipBurst, accountDay: daily }
+      : { ipBurst, anonymousDay: daily, anonymousGlobalHour },
     { authenticated: Boolean(params.userId), admin: Boolean(params.isAdmin) },
   );
   if (!decision.ok) {
@@ -307,6 +342,7 @@ export async function getAuditStatus(auditId: string): Promise<AuditStatusView |
     errorCode: code,
     errorMessage: code ? (AUDIT_ERROR_MESSAGES[code] ?? audit.errorMessage) : null,
     isLimited: audit.isLimited,
+    entryUrl: audit.entryUrl ?? null,
     store: {
       url: audit.store.url,
       domain: audit.store.domain,

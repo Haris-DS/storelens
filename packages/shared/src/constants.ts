@@ -13,7 +13,15 @@ export const AUDIT_STATUSES = [
 ] as const;
 export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 
-export const PAGE_TYPES = ['home', 'collection', 'product', 'cart', 'cart_drawer'] as const;
+/** `landing`: any other store page the merchant pasted (blog post, /pages/…), audited first. */
+export const PAGE_TYPES = [
+  'home',
+  'collection',
+  'product',
+  'cart',
+  'cart_drawer',
+  'landing',
+] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 export const DEVICES = ['mobile', 'desktop'] as const;
@@ -50,6 +58,8 @@ export const CHECK_CATEGORIES = [
   'cart_checkout',
   'aov_levers',
   'mobile_ux',
+  /** Analytics, heatmaps and A/B testing readiness (shown, not part of the overall score). */
+  'measurement',
 ] as const;
 export type CheckCategory = (typeof CHECK_CATEGORIES)[number];
 
@@ -61,6 +71,7 @@ export const CHECK_CATEGORY_LABELS: Record<CheckCategory, string> = {
   cart_checkout: 'Cart & Checkout',
   aov_levers: 'AOV Levers',
   mobile_ux: 'Mobile UX',
+  measurement: 'Measurement & testing',
 };
 
 export const CHECK_TAGS = ['aov', 'quick_win_candidate', 'trust_risk'] as const;
@@ -104,6 +115,14 @@ export function isStaff(role: string | null | undefined): boolean {
 /** Owner-only areas: payments, pricing, settings, staff roles. */
 export function isSuperAdmin(role: string | null | undefined): boolean {
   return role === 'superadmin';
+}
+
+/**
+ * The role a signed-in account acts with. Staff powers need an active account: a suspended
+ * (or pending) staff member is treated as a regular user everywhere until reactivated.
+ */
+export function effectiveRole(role: UserRole, status: string): UserRole {
+  return status === 'active' ? role : 'user';
 }
 
 export const PDF_STATUSES = ['queued', 'rendering', 'ready', 'failed'] as const;
@@ -186,8 +205,11 @@ export const CRAWL_BUDGET = {
   maxDurationMs: 90_000,
   minRequestIntervalMs: 1_000,
   maxRedirects: 5,
-  /** Whole audit job must finish under 3 minutes. */
-  jobTimeoutMs: 170_000,
+  /**
+   * Whole audit job limit (4 minutes; the stall cut-off is 10). The AI step gets whatever is left
+   * after the crawl, minus a reserve for scoring and saving, so it can never fail the audit.
+   */
+  jobTimeoutMs: 240_000,
 } as const;
 
 export const AUDIT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -206,6 +228,8 @@ export const ANON_RETENTION_DAYS = 30;
 
 /** Minimum tap target size for primary actions on mobile (CSS px). */
 export const MIN_TAP_TARGET_PX = 44;
+/** WCAG 2.2 AA (2.5.8 Target Size, Minimum): below this a control is genuinely hard to tap. */
+export const MIN_TAP_TARGET_AA_PX = 24;
 
 /** Core Web Vitals "good" thresholds. */
 export const CWV_THRESHOLDS = {

@@ -11,6 +11,7 @@ import type {
   PsiBundle,
 } from '@storelens/shared';
 import type { FixGuideVars } from '@storelens/shared';
+import { emptyCartReason, unusablePageReason } from './lib/page-health';
 
 export interface StoreInfo {
   /** Canonical origin. */
@@ -63,14 +64,31 @@ export class PageView {
   get dom() {
     return this.capture.dom;
   }
-  get elements(): readonly ElementSnapshot[] {
+  /** All elements (unscoped) — used for idx lookups; checks use `elements`. */
+  private get allElements(): readonly ElementSnapshot[] {
     return this.capture.dom.elements;
+  }
+  private scopedCache: readonly ElementSnapshot[] | null = null;
+  /** Elements visible to checks: the scope (e.g. cart drawer) when set, else the whole page. */
+  get elements(): readonly ElementSnapshot[] {
+    const scope = this.capture.scope;
+    if (!scope) return this.allElements;
+    if (!this.scopedCache) {
+      const ids = new Set(scope.idx);
+      this.scopedCache = this.allElements.filter((e) => ids.has(e.idx));
+    }
+    return this.scopedCache;
+  }
+  /** Whether an element is inside the scope (always true without a scope). */
+  inScope(el: ElementSnapshot): boolean {
+    const scope = this.capture.scope;
+    return !scope || scope.idx.includes(el.idx);
   }
   get viewport() {
     return this.capture.dom.viewport;
   }
   get bodyText(): string {
-    return this.capture.dom.bodyText;
+    return this.capture.scope ? this.capture.scope.text : this.capture.dom.bodyText;
   }
 
   /** cheerio root over the serialized HTML (created on first use). */
@@ -84,7 +102,7 @@ export class PageView {
     const raw = node?.attribs?.[IDX_ATTR];
     if (raw === undefined) return undefined;
     const idx = Number.parseInt(raw, 10);
-    return Number.isFinite(idx) ? this.elements[idx] : undefined;
+    return Number.isFinite(idx) ? this.allElements[idx] : undefined;
   }
 
   /** Element snapshots matching a CSS selector (via cheerio), in document order. */
@@ -93,7 +111,7 @@ export class PageView {
     try {
       this.$(selector).each((_i, node) => {
         const el = this.elementFor(node as { attribs?: Record<string, string> });
-        if (el) out.push(el);
+        if (el && this.inScope(el)) out.push(el);
       });
     } catch {
       // invalid selector → no matches
@@ -198,7 +216,7 @@ export class PageView {
     const out: ElementSnapshot[] = [];
     let cur = el.parentIdx;
     while (cur !== null) {
-      const parent = this.elements[cur];
+      const parent = this.allElements[cur];
       if (!parent) break;
       out.push(parent);
       cur = parent.parentIdx;
@@ -309,20 +327,73 @@ export interface CheckContextInput {
   vars?: FixGuideVars;
 }
 
-/** Everything a check may look at. Immutable; checks are pure functions over it (ADR-007). */
+/** A capture checks do not see, and why (merchant-facing). */
+export interface ExcludedPage {
+  capture: PageCapture;
+  reason: string;
+}
+
+/** Whether checks of a page type read a capture (cart checks read an open drawer too). */
+function readBy(pageType: PageType, capture: PageCapture): boolean {
+  if (pageType !== 'cart') return capture.pageType === pageType;
+  return (
+    capture.pageType === 'cart' ||
+    (capture.pageType === 'cart_drawer' && capture.drawerOpened !== false)
+  );
+}
+
+/**
+ * Everything a check may look at. Immutable; checks are pure functions over it (ADR-007).
+ *
+ * Captures that do not show the store's real page (HTTP errors, bot checks, password and
+ * "Access denied" pages) are hidden from every accessor and listed in `excludedPages`, so no
+ * check can judge them. `withoutEmptyCarts()` also hides carts with nothing in them.
+ */
 export class CheckContext {
   readonly store: StoreInfo;
   readonly platform: PlatformInfo;
   readonly psi: PsiBundle | null;
   readonly vars: FixGuideVars;
-  private readonly views: PageView[];
+  private readonly views: PageView[] = [];
+  /** Captures hidden from checks, with the reason. */
+  readonly excludedPages: readonly ExcludedPage[];
 
-  constructor(input: CheckContextInput) {
+  constructor(
+    private readonly input: CheckContextInput,
+    { hideEmptyCarts = false }: { hideEmptyCarts?: boolean } = {},
+  ) {
     this.store = input.store;
     this.platform = input.platform;
     this.psi = input.psi;
     this.vars = input.vars ?? {};
-    this.views = input.pages.map((p) => new PageView(p));
+    const excluded: ExcludedPage[] = [];
+    for (const capture of input.pages) {
+      const reason =
+        unusablePageReason(capture) ?? (hideEmptyCarts ? emptyCartReason(capture) : null);
+      if (reason === null) this.views.push(new PageView(capture));
+      else excluded.push({ capture, reason });
+    }
+    this.excludedPages = excluded;
+  }
+
+  /**
+   * The same audit with empty carts hidden too, for checks that judge what a filled cart shows
+   * (upsells, totals, express checkout …). Store-wide checks keep seeing empty carts: their
+   * console errors and tap targets are still real.
+   */
+  withoutEmptyCarts(): CheckContext {
+    return new CheckContext(this.input, { hideEmptyCarts: true });
+  }
+
+  /**
+   * Why checks of a page type cannot be verified: every capture of it was hidden (error page,
+   * bot check, password page, empty cart). Null when a usable capture exists, or none was taken
+   * (checks then report the missing page themselves).
+   */
+  unverifiableReason(pageType: PageType): string | null {
+    if (this.views.some((v) => readBy(pageType, v.capture))) return null;
+    const hidden = this.excludedPages.filter((p) => readBy(pageType, p.capture));
+    return (hidden.find((p) => p.capture.device === 'mobile') ?? hidden[0])?.reason ?? null;
   }
 
   get isShopify(): boolean {

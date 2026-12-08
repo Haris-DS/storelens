@@ -3,7 +3,7 @@
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import type { PlanFeatures, PlanLimits } from '@storelens/shared';
+import type { PlanFeatures, PlanLimits, UserStatus } from '@storelens/shared';
 import { FEATURE_LABELS } from '@storelens/shared';
 
 const INPUT =
@@ -386,7 +386,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
 
 export interface UserEditorValue {
   id: string;
-  status: 'active' | 'suspended';
+  status: UserStatus;
   isSelf: boolean;
   subscription: {
     planId: string;
@@ -444,11 +444,13 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
         <select
           className={INPUT}
           value={status}
-          onChange={(e) => setStatus(e.target.value as 'active' | 'suspended')}
+          onChange={(e) => setStatus(e.target.value as UserStatus)}
           disabled={user.isSelf}
         >
+          {user.status === 'pending' ? <option value="pending">Waiting for approval</option> : null}
           <option value="active">Active</option>
           <option value="suspended">Suspended (cannot run audits)</option>
+          <option value="rejected">Rejected (sign-up declined)</option>
         </select>
       </Field>
       {!user.canEditBilling ? (
@@ -535,13 +537,15 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
 
 // ---------------------------------------------------------------------------------------------
 
-export function RequestActions({ id }: { id: string }) {
+/** Approving grants a paid plan: owner (super admin) only. Any staff member can reject. */
+export function RequestActions({ id, canApprove }: { id: string; canApprove: boolean }) {
   const { state, error, run } = useSubmit();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={state === 'saving'}
+        disabled={state === 'saving' || !canApprove}
+        title={canApprove ? undefined : 'Only the owner can activate paid plans.'}
         onClick={() =>
           void run(() => send(`/api/admin/plan-requests/${id}`, 'POST', { decision: 'approve' }))
         }
@@ -571,7 +575,7 @@ export function SettingsForm({
   freeTier,
   plans,
 }: {
-  signup: { planId: string | null; trialDays: number };
+  signup: { planId: string | null; trialDays: number; requireApproval: boolean };
   freeTier: PlanLimits;
   plans: Array<{ id: string; name: string }>;
 }) {
@@ -579,6 +583,7 @@ export function SettingsForm({
   const [v, setV] = useState({
     planId: signup.planId ?? '',
     trialDays: String(signup.trialDays),
+    requireApproval: signup.requireApproval,
     audits: fromLimit(freeTier.auditsPerMonth),
     stores: fromLimit(freeTier.storesPerMonth),
     history: fromLimit(freeTier.historyDays),
@@ -590,6 +595,7 @@ export function SettingsForm({
         signup: {
           planId: v.planId || null,
           trialDays: Math.max(0, Math.round(Number(v.trialDays) || 0)),
+          requireApproval: v.requireApproval,
         },
         freeTier: {
           auditsPerMonth: toLimit(v.audits),
@@ -601,6 +607,24 @@ export function SettingsForm({
   }
   return (
     <form onSubmit={submit} className="space-y-6">
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">New sign-ups</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={v.requireApproval}
+            onChange={(e) => setV({ ...v, requireApproval: e.target.checked })}
+            className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+          />
+          <span>
+            Approve new accounts before they can use StoreLens
+            <span className="block text-xs text-muted-foreground">
+              New sign-ups wait in Admin → Users until you approve or reject them. Their trial
+              starts when you approve.
+            </span>
+          </span>
+        </label>
+      </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Free trial for new accounts</legend>
         <div className="grid gap-3 sm:grid-cols-2">

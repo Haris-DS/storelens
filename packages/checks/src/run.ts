@@ -47,6 +47,11 @@ export interface RunOptions {
  * or returns invalid data yields a `not_detectable` finding with the error recorded.
  * Checks that defer to the LLM (`evaluate` missing or returning null) are returned in
  * `deferred` for the worker to complete.
+ *
+ * One gate for every check: when each capture of the page a check inspects (its `pageType`)
+ * is unusable — an HTTP error, bot check, password or "Access denied" page, or for cart
+ * checks an empty cart — the check is not run (nor sent to the LLM) and is reported as not
+ * verifiable with that reason. Checks never see those captures either (see `CheckContext`).
  */
 export function runDeterministicChecks(
   checks: readonly CheckDefinition[],
@@ -56,8 +61,22 @@ export function runDeterministicChecks(
   const findings: EvaluatedFinding[] = [];
   const deferred: CheckDefinition[] = [];
 
+  const hasLanding =
+    ctx.pages.some((p) => p.pageType === 'landing') ||
+    ctx.excludedPages.some((p) => p.capture.pageType === 'landing');
+  // Cart checks judge what a filled cart shows, so they never see an empty one.
+  let cartCtx: CheckContext | undefined;
   for (const check of checks) {
     if (!checkApplies(check.meta, ctx.platform.platform)) continue;
+    // Page checks for a pasted landing page only exist when the merchant pasted one.
+    if (check.meta.pageType === 'landing' && !hasLanding) continue;
+
+    const checkCtx = check.meta.pageType === 'cart' ? (cartCtx ??= ctx.withoutEmptyCarts()) : ctx;
+    const blocked = checkCtx.unverifiableReason(check.meta.pageType);
+    if (blocked) {
+      findings.push(toFinding(check.meta, notVerifiable(blocked), ctx.vars));
+      continue;
+    }
 
     if (!check.evaluate) {
       deferred.push(check);
@@ -66,7 +85,7 @@ export function runDeterministicChecks(
 
     let raw: CheckResult | null;
     try {
-      raw = check.evaluate(ctx);
+      raw = check.evaluate(checkCtx);
     } catch (error) {
       options.onError?.(check.id, error);
       findings.push(
@@ -137,6 +156,11 @@ export function toFinding(
 
 function errorResult(summary: string): CheckResult {
   return { status: 'not_detectable', confidence: 0, evidence: [], summary };
+}
+
+/** The page a check needs was unusable: not verifiable, with the reason shown to the merchant. */
+function notVerifiable(reason: string): CheckResult {
+  return { status: 'not_detectable', confidence: 0, evidence: [], summary: reason.slice(0, 300) };
 }
 
 function errorMessage(error: unknown): string {

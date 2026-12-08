@@ -36,5 +36,8 @@ export {
 export type { AllocationTotals, DemoQuery, SegmentSpec } from './demo';
 export * from './audience';
 export * from './site-signals';
+export * from './pixel-audit';
 export * from './lenses';
 export * from './markets';
+export * from './multi-market';
+export * from './countries';

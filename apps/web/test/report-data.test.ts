@@ -155,6 +155,116 @@ describe('buildReportData', () => {
     expect(buildReportData(withMetrics, 'admin').metrics?.monthlySessions).toBe(50_000);
   });
 
+  it('shows estimates in US dollars when the merchant entered another currency (ADR-017)', () => {
+    const uplift = {
+      metric: 'conversion_rate',
+      low: 0.05,
+      high: 0.1,
+      source: { url: 'https://example.org/study', note: 'Example study: +5–10%' },
+    };
+    const inCurrency = (currency: string, aov: number): AuditRowLike => ({
+      ...audit,
+      store: {
+        ...audit.store,
+        metrics: {
+          monthlySessions: 50_000,
+          conversionRate: 0.02,
+          aov,
+          currency,
+          source: 'manual' as const,
+          updatedAt: new Date('2026-10-31T00:00:00Z'),
+        },
+      },
+      findings: [finding(1, { check: { uplift, upliftOverride: null } })],
+    });
+    // Synthetic rates: 0.8 GBP per US dollar, so a £64 AOV is $80.
+    const rates = { date: '2026-12-07', perUsd: { USD: 1, GBP: 0.8 } };
+
+    const gbp = buildReportData(inCurrency('GBP', 64), 'owner', { storeOwner: true, rates });
+    expect(gbp.findings[0]?.revenue).toMatchObject({
+      currency: 'USD',
+      lowMonthly: 4000,
+      highMonthly: 8000,
+    });
+    expect(gbp.findings[0]?.revenue?.assumptions[0]).toContain(
+      '$80.00 AOV (≈ converted from GBP 64.00)',
+    );
+    expect(gbp.revenue).toMatchObject({ currency: 'USD', aov: 80 });
+    expect(gbp.revenue?.conversionNote).toBe(
+      '≈ converted from GBP at the European Central Bank reference rate of Dec 7, 2026',
+    );
+    // The merchant's own figures are kept as entered, for the edit form.
+    expect(gbp.metrics).toMatchObject({ aov: 64, currency: 'GBP' });
+
+    // Without rates nothing is converted: the store's currency stays, shown by its ISO code.
+    const noRates = buildReportData(inCurrency('GBP', 64), 'owner', { storeOwner: true });
+    expect(noRates.findings[0]?.revenue).toMatchObject({
+      currency: 'GBP',
+      lowMonthly: 3200,
+      highMonthly: 6400,
+    });
+    expect(noRates.revenue).toMatchObject({ currency: 'GBP', aov: 64, conversionNote: '' });
+
+    // Currencies pegged to the dollar convert without any feed.
+    const aed = buildReportData(inCurrency('AED', 293.8), 'owner', { storeOwner: true });
+    expect(aed.revenue).toMatchObject({ currency: 'USD', aov: 80 });
+    expect(aed.revenue?.conversionNote).toBe(
+      '≈ converted from AED at the official fixed rate of 3.6725 AED per US dollar',
+    );
+
+    // Dollars stay as entered, with no note.
+    const usd = buildReportData(inCurrency('USD', 80), 'owner', { storeOwner: true, rates });
+    expect(usd.revenue).toMatchObject({ currency: 'USD', aov: 80, conversionNote: '' });
+  });
+
+  it('limits free-plan reports unless the creator unlocked the audit with their email', () => {
+    const free = buildReportData(audit, 'owner', { paid: false });
+    expect(free.limited).toBe(true);
+    expect(free.findings).toHaveLength(FREE_FINDINGS);
+    // Decision D5: the audit its anonymous creator claimed by confirming their email is full.
+    for (const viewer of ['owner', 'share'] as const) {
+      const unlocked = buildReportData(audit, viewer, { paid: false, unlocked: true });
+      expect(unlocked.limited).toBe(false);
+      expect(unlocked.findings).toHaveLength(7);
+      expect(unlocked.hiddenCount).toBe(0);
+      // Implementation steps stay with staff whatever the unlock.
+      expect(unlocked.fixesHidden).toBe(true);
+      expect(unlocked.findings.every((f) => f.fixGuide.steps.length === 0)).toBe(true);
+    }
+    // Still anonymous (not claimed yet): the email gate applies.
+    expect(buildReportData(audit, 'creator', { unlocked: true }).gated).toBe(true);
+  });
+
+  it('never puts hidden findings in a restricted report’s revenue summary', () => {
+    const uplift = {
+      metric: 'conversion_rate',
+      low: 0.05,
+      high: 0.1,
+      source: { url: 'https://example.org/study', note: 'Example study: +5–10%' },
+    };
+    const metrics = {
+      monthlySessions: 50_000,
+      conversionRate: 0.02,
+      aov: 80,
+      currency: 'USD',
+      source: 'manual' as const,
+      updatedAt: new Date('2026-10-31T00:00:00Z'),
+    };
+    const rows = [1, 2, 3, 4, 5].map((i) =>
+      finding(i, { check: { uplift, upliftOverride: null } }),
+    );
+    const data = buildReportData(
+      { ...audit, store: { ...audit.store, metrics }, findings: rows },
+      'owner',
+      { storeOwner: true, paid: false },
+    );
+    expect(data.limited).toBe(true);
+    const visible = new Set(data.findings.map((f) => f.id));
+    expect(data.revenue?.estimatedCount).toBe(5); // totals still cover every finding
+    expect(data.revenue?.top.every((f) => visible.has(f.id))).toBe(true);
+    expect(data.revenue?.top).toHaveLength(FREE_FINDINGS);
+  });
+
   it('never sends gated viewers a link to the full report', () => {
     const withPdf: AuditRowLike = {
       ...audit,
@@ -205,5 +315,48 @@ describe('buildReportData', () => {
     // No Woo override for an unknown check id: neutral steps, never Shopify menus.
     expect(woo.findings.find((f) => f.id === 'f2')?.fixGuide.steps[0]).toMatch(/WordPress admin/);
     expect(sticky && 'platformSpecific' in sticky.fixGuide).toBe(false);
+  });
+});
+
+describe('entry page ("Your page")', () => {
+  const landingFinding = (i: number, status: FindingRowLike['status']) =>
+    finding(100 + i, {
+      checkId: `landing.check_${i}`,
+      pageType: 'landing',
+      category: 'navigation_discovery',
+      status,
+    });
+
+  it('reports a pasted landing page first and keeps its issues out of the store list', () => {
+    const data = buildReportData(
+      {
+        ...audit,
+        entryUrl: 'https://s.example/pages/hidden-benefits',
+        findings: [...audit.findings, landingFinding(1, 'pass'), landingFinding(2, 'fail')],
+      },
+      'admin',
+    );
+    expect(data.entryPage?.kind).toBe('landing');
+    expect(data.entryPage?.findings.map((f) => f.checkId)).toEqual(
+      expect.arrayContaining(['landing.check_1', 'landing.check_2']),
+    );
+    expect(data.entryPage?.score).toBe(50);
+    expect(data.entryPage?.sharedWithStore).toBe(false);
+    expect(data.findings.some((f) => f.pageType === 'landing')).toBe(false);
+  });
+
+  it('uses the product findings for a pasted product link (also kept in the store list)', () => {
+    const data = buildReportData(
+      { ...audit, entryUrl: 'https://s.example/products/linen-shirt' },
+      'admin',
+    );
+    expect(data.entryPage?.kind).toBe('product');
+    expect(data.entryPage?.sharedWithStore).toBe(true);
+    expect(data.entryPage?.findings.length).toBeGreaterThan(0);
+    expect(data.findings.some((f) => f.pageType === 'product')).toBe(true);
+  });
+
+  it('has no entry page for a homepage audit', () => {
+    expect(buildReportData(audit, 'admin').entryPage).toBeNull();
   });
 });

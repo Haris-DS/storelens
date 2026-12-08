@@ -1,3 +1,5 @@
+import { unitsPerUsd, type UsdRates } from './money';
+import type { StoreInsights } from './store-insights';
 /**
  * Shopify connection helpers that are safe anywhere (no Node APIs): shop-domain validation and
  * the performance snapshot computed from Admin API orders.
@@ -33,6 +35,14 @@ export interface ShopifyOrderLite {
   refunded?: string;
   cancelled?: boolean;
   lineItems?: Array<{ title: string; quantity: number; total: string }>;
+  /** Shipping country (ISO code), when available. */
+  country?: string | null;
+  /** Sales channel / source (e.g. web, pos, shopify_draft_order). */
+  channel?: string | null;
+  /** Total discounts on the order in the shop currency. */
+  discount?: string;
+  /** The customer's lifetime order count (needs read_customers); >1 = returning. */
+  customerOrders?: number | null;
 }
 
 export interface StoreSnapshot {
@@ -50,9 +60,52 @@ export interface StoreSnapshot {
   /** True when more orders existed than were fetched (figures are a lower bound). */
   truncated: boolean;
   computedAt: string;
+  /** Data analysis of the same orders (countries, channels, timing, discounts, returning). */
+  insights?: StoreInsights;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The snapshot with every amount in US dollars (ADR-017): revenue, AOV, refunds, the daily
+ * series, top products, the previous period and the order insights. Shares, counts and
+ * percentage changes are unaffected. `convertedFrom` names the original currency; it is null,
+ * and the snapshot unchanged, when it already was in dollars or there is no rate for it.
+ */
+export function snapshotInUsd(
+  snap: StoreSnapshot,
+  rates: UsdRates | null | undefined,
+): { snap: StoreSnapshot; convertedFrom: string | null } {
+  const from = snap.currency.toUpperCase();
+  const per = from === 'USD' ? null : unitsPerUsd(from, rates);
+  if (per === null) return { snap, convertedFrom: null };
+  const usd = (n: number) => round2(n / per);
+  const { insights } = snap;
+  return {
+    convertedFrom: from,
+    snap: {
+      ...snap,
+      currency: 'USD',
+      revenue: usd(snap.revenue),
+      aov: snap.aov == null ? null : usd(snap.aov),
+      refunds: usd(snap.refunds),
+      daily: snap.daily.map((d) => ({ ...d, revenue: usd(d.revenue) })),
+      topProducts: snap.topProducts.map((p) => ({ ...p, revenue: usd(p.revenue) })),
+      previous: snap.previous ? { ...snap.previous, revenue: usd(snap.previous.revenue) } : null,
+      ...(insights
+        ? {
+            insights: {
+              ...insights,
+              revenue: usd(insights.revenue),
+              byCountry: insights.byCountry.map((r) => ({ ...r, revenue: usd(r.revenue) })),
+              byChannel: insights.byChannel.map((r) => ({ ...r, revenue: usd(r.revenue) })),
+              byWeekday: insights.byWeekday.map((r) => ({ ...r, revenue: usd(r.revenue) })),
+            },
+          }
+        : {}),
+    },
+  };
+}
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Revenue, orders, AOV, daily series and top products for the last `rangeDays` days. */

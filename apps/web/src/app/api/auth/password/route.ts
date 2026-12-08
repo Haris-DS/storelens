@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { isStaff, PasswordLoginInputSchema } from '@storelens/shared';
 import { syncUser } from '@/lib/auth';
 import { claimAuditsForUser } from '@/lib/claim-audits';
+import { recordAuthEvent } from '@/lib/auth-events';
 import { authLimit } from '@/lib/memory-rate-limit';
 import { ApiError, handle, ipHashFor, parseBody } from '@/lib/request';
 import { createServerSupabase } from '@/lib/supabase';
@@ -27,6 +28,8 @@ export function POST(req: Request): Promise<Response> {
     if (error || !data.user?.email) {
       const tooMany = /rate limit|too many/i.test(error?.message ?? '');
       const unconfirmed = /not confirmed/i.test(error?.message ?? '');
+      if (!tooMany)
+        await recordAuthEvent(req, { email: input.email, kind: 'failed', method: 'password' });
       throw new ApiError(
         tooMany ? 429 : 401,
         tooMany ? 'RATE_LIMITED' : unconfirmed ? 'EMAIL_NOT_CONFIRMED' : 'INVALID_CREDENTIALS',
@@ -37,8 +40,16 @@ export function POST(req: Request): Promise<Response> {
             : 'Incorrect email or password.',
       );
     }
-    const synced = await syncUser(data.user.id, data.user.email, data.user.user_metadata);
+    const synced = await syncUser(data.user.id, data.user.email, data.user.user_metadata, {
+      emailConfirmed: Boolean(data.user.email_confirmed_at),
+    });
     await claimAuditsForUser(synced.id);
+    await recordAuthEvent(req, {
+      email: data.user.email,
+      kind: synced.created ? 'confirmed' : 'signin',
+      method: 'password',
+      userId: synced.id,
+    });
     return NextResponse.json({
       ok: true,
       next: input.next ?? (isStaff(synced.role) ? '/admin' : '/dashboard'),

@@ -3,6 +3,7 @@ import { BUDGET_RANGE_LABELS, LEAD_STATUSES, type BudgetRange } from '@storelens
 import { Card, CardContent } from '@storelens/ui';
 import { formatDate, requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
+import { DeleteButton } from '@/components/admin/delete-button';
 import { LeadStatusSelect } from './status-select';
 
 export const metadata = { title: 'Admin · Leads' };
@@ -14,7 +15,8 @@ export default async function AdminLeadsPage({
 }) {
   // Defence in depth: the layout also checks, but layouts are not re-run on every
   // client navigation / RSC request, so each admin page guards itself.
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const owner = admin.role === 'superadmin';
   const { status } = await searchParams;
   const filter = LEAD_STATUSES.includes(status as (typeof LEAD_STATUSES)[number])
     ? (status as (typeof LEAD_STATUSES)[number])
@@ -103,7 +105,16 @@ export default async function AdminLeadsPage({
                   <p className="whitespace-pre-wrap text-sm">{lead.message}</p>
                 ) : null}
               </div>
-              <LeadStatusSelect leadId={lead.id} status={lead.status} />
+              <div className="flex items-center gap-2">
+                <LeadStatusSelect leadId={lead.id} status={lead.status} />
+                {owner ? (
+                  <DeleteButton
+                    url={`/api/admin/leads/${lead.id}`}
+                    what={`the lead from ${lead.email}`}
+                    compact
+                  />
+                ) : null}
+              </div>
             </div>
           </CardContent>
         </Card>

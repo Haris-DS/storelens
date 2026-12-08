@@ -24,7 +24,7 @@ export function POST(_req: Request, ctx: { params: Promise<{ id: string }> }): P
     if (!audit) return apiError(404, 'NOT_FOUND', 'Audit not found.');
     // PDF export is a plan feature of the audit owner (admins always allowed).
     if (access.role !== 'admin' && !(await featuresForOwner(audit.userId)).pdfExport)
-      return apiError(402, 'PLAN_FEATURE', 'PDF export is included in Premium and Ultra plans.');
+      return apiError(402, 'PLAN_FEATURE', 'PDF export is available on paid plans.');
     if (audit.status !== 'done')
       return apiError(409, 'NOT_READY', 'The audit has not finished yet.');
     if (audit.pdfStatus === 'ready' && audit.pdfUrl)

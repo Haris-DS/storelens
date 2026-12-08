@@ -1,0 +1,85 @@
+# Gitleaks rules for StoreLens: gitleaks' default rules plus the credentials of this stack.
+# Used by .github/workflows/secret-scan.yml through .github/scripts/secret-scan.sh, which also
+# self-tests every rule below. Needs gitleaks 8.25 or later (targetRules).
+#
+# Exceptions live only in this file. Inline "gitleaks:allow" comments and .gitleaksignore files
+# are ignored, and a pull request is scanned with the rules on main, so no change can exempt its
+# own findings. Allowlist only synthetic, public test values, scoped to the file that holds them,
+# in a pull request of their own. Never allowlist a real credential: rotate it (AGENTS.md).
+
+title = "StoreLens gitleaks rules"
+
+[extend]
+useDefault = true
+
+# The whole connection string is the secret, so findings print fully redacted.
+[[rules]]
+id = "storelens-postgres-url-password"
+description = "PostgreSQL connection string with a password (DATABASE_URL, DIRECT_URL)"
+regex = '''(?i)\b(?:postgres(?:ql)?|pgsql)://[^\s:@/'"`]*:[^\s@/'"`]{6,}@(?:\[[0-9a-f:.]+\]|[^\s/:'"`?#\[\]@]+)'''
+keywords = ["postgres", "pgsql"]
+tags = ["storelens", "database"]
+
+[[rules]]
+id = "storelens-redis-url-password"
+description = "Redis connection string with a password (REDIS_URL, Upstash)"
+regex = '''(?i)\brediss?://[^\s:@/'"`]*:[^\s@/'"`]{6,}@(?:\[[0-9a-f:.]+\]|[^\s/:'"`?#\[\]@]+)'''
+keywords = ["redis"]
+tags = ["storelens", "queue"]
+
+[[rules]]
+id = "storelens-upstash-rest-token"
+description = "Upstash Redis REST token (UPSTASH_REDIS_REST_TOKEN)"
+regex = '''(?i)\bupstash_redis_rest_token\b["']?\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{30,})'''
+secretGroup = 1
+keywords = ["upstash_redis_rest_token"]
+tags = ["storelens", "queue"]
+
+[[rules]]
+id = "storelens-supabase-secret-key"
+description = "Supabase secret API key (sb_secret_...), which bypasses Row Level Security"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{16,}'''
+keywords = ["sb_secret_"]
+tags = ["storelens", "supabase"]
+
+# Secret keys are 35 characters; site keys share the prefix but are 24 characters and public.
+[[rules]]
+id = "storelens-turnstile-secret-key"
+description = "Cloudflare Turnstile secret key (TURNSTILE_SECRET_KEY)"
+regex = '''\b0x4AAAAAAA[A-Za-z0-9_-]{22,}'''
+keywords = ["0x4aaaaaaa"]
+tags = ["storelens", "turnstile"]
+
+[[allowlists]]
+description = "Local, Docker Compose and placeholder hosts, and names reserved by RFC 2606/6761, are never a real service"
+targetRules = ["storelens-postgres-url-password", "storelens-redis-url-password"]
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|postgres|redis|db|host)$''',
+  '''(?i)@(?:[a-z0-9-]+\.)*(?:example|test|invalid|localhost)$''',
+  '''(?i)@(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$''',
+]
+
+[[allowlists]]
+description = "A placeholder instead of the password: ${VAR}, $VAR, <password>, [YOUR-PASSWORD], {{ value }}, ***, xxx"
+targetRules = ["storelens-postgres-url-password", "storelens-redis-url-password"]
+regexTarget = "match"
+regexes = [
+  ''':(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^<>@]*>|\[[^\[\]@]*\]|\{\{[^{}@]*\}\}|\*+|x+|X+|\.{3,})@''',
+]
+
+[[allowlists]]
+description = "Synthetic fixture: the made-up database URL in the Sentry scrubber's test"
+targetRules = ["storelens-postgres-url-password"]
+condition = "AND"
+paths = ['''(?:^|/)apps/web/test/sentry-privacy\.test\.ts$''']
+regexTarget = "match"
+regexes = ['''@db\.internal$''']
+
+[[allowlists]]
+description = "Synthetic fixture: made-up keys in the Turnstile test-key detector's unit test"
+targetRules = ["storelens-turnstile-secret-key"]
+condition = "AND"
+paths = ['''(?:^|/)packages/shared/test/rate-limit\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''isTurnstileTestKey\(''']
