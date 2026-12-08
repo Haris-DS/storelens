@@ -6,7 +6,7 @@
  * Rules applied throughout: one y-axis, 2px lines, recessive grid, crosshair/hover tooltips,
  * comparison period drawn as a dashed neutral line, values formatted by @storelens/analytics.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -31,6 +31,8 @@ import {
 } from '@storelens/analytics';
 
 const AXIS_TICK = { fill: 'var(--chart-axis)', fontSize: 12 };
+/** Below this chart width, ranked-bar tooltips are pinned to the chart's left edge. */
+const NARROW_CHART_PX = 400;
 
 /** Compact axis labels: 12.4k, $3.2k, 2.1%. */
 function axisLabel(value: number, format: ValueFormat, currency: string): string {
@@ -214,9 +216,16 @@ export interface RankedBarsProps {
 /** Horizontal ranked bars (one hue: magnitude, not identity). Values are direct-labelled. */
 export function RankedBars({ data, format, currency, measure, height }: RankedBarsProps) {
   const h = height ?? Math.max(120, data.length * 34 + 8);
+  // Recharts keeps the tooltip right of the 120px label axis, so on a narrow chart it ran off
+  // the screen. Below 400px it starts at the chart's left edge and wraps to the chart's width.
+  const [narrow, setNarrow] = useState(false);
   return (
     <div style={{ height: h }} role="img" aria-label={`${measure} by segment`}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer
+        width="100%"
+        height="100%"
+        onResize={(width) => setNarrow(width < NARROW_CHART_PX)}
+      >
         <BarChart
           data={data}
           layout="vertical"
@@ -234,6 +243,7 @@ export function RankedBars({ data, format, currency, measure, height }: RankedBa
             interval={0}
           />
           <Tooltip
+            position={narrow ? { x: 0 } : undefined}
             cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
             content={({ active, payload }) => {
               const d = payload?.[0]?.payload as RankedBarDatum | undefined;

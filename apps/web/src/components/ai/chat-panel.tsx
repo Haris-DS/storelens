@@ -226,7 +226,7 @@ export function ChatPanel({
             }
           }}
           placeholder="Ask a question…"
-          className="max-h-32 min-h-10 flex-1 resize-none rounded-xl border border-input bg-background/60 px-3 py-2 text-sm outline-none focus:border-primary"
+          className="max-h-32 min-h-10 flex-1 resize-none rounded-xl border border-input bg-background/60 px-3 py-2 text-base outline-none focus:border-primary pointer-fine:text-sm"
         />
         <button
           type="submit"

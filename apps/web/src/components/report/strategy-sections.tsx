@@ -71,7 +71,7 @@ function SectionShell({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24">
+    <section id={id} className="scroll-mt-32 lg:scroll-mt-24">
       <div className="mb-4 flex items-start gap-3">
         <span className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           {icon}
@@ -96,7 +96,7 @@ export function ReportNav({ items }: { items: Array<{ id: string; label: string 
   return (
     <nav
       aria-label="Report sections"
-      className="sticky top-14 z-20 -mx-4 overflow-x-auto border-b border-border bg-background/90 px-4 py-2 backdrop-blur print:hidden"
+      className="sticky top-16 z-20 -mx-4 overflow-x-auto border-b border-border bg-background/90 px-4 py-2 backdrop-blur print:hidden"
     >
       <ul className="flex gap-1 whitespace-nowrap text-sm">
         {items.map((i) => (

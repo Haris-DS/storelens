@@ -16,7 +16,7 @@ const POINTS = [
 export function WorkspaceSection() {
   return (
     <section className="relative overflow-hidden py-24">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1.1fr_1fr]">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1.1fr_1fr]">
         <div className="relative order-2 lg:order-1">
           <div className="absolute -inset-6 -z-10 rounded-[40px] bg-primary/10 blur-3xl" />
           <div className="glass rim overflow-hidden rounded-[28px]" aria-hidden>

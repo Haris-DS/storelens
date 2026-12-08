@@ -219,7 +219,7 @@ export function ReportView({
             fixesHidden={data.fixesHidden}
           />
           {data.gated && !print ? (
-            <div id="unlock" className="mt-6 scroll-mt-24 space-y-4">
+            <div id="unlock" className="mt-6 scroll-mt-32 lg:scroll-mt-24 space-y-4">
               <EmailGate auditId={audit.id} hiddenCount={data.hiddenCount} />
               <LockedStrategy />
             </div>
@@ -270,7 +270,7 @@ export function ReportView({
         {!restricted ? (
           <>
             {canTrack && data.features.revenueEstimates ? (
-              <div id="revenue" className="scroll-mt-24">
+              <div id="revenue" className="scroll-mt-32 lg:scroll-mt-24">
                 <RevenueSection data={data} print={print} canEdit={canTrack} />
               </div>
             ) : null}
