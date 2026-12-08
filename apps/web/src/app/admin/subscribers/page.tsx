@@ -1,7 +1,9 @@
 import Link from 'next/link';
+import { formatMoney, snapshotInUsd } from '@storelens/shared';
 import { requireSuperAdmin } from '@/lib/admin';
 import { formatPrice } from '@/lib/billing';
 import { db } from '@/lib/db';
+import { usdRatesFor } from '@/lib/fx';
 import { snapshotOf } from '@/lib/shopify';
 
 export const metadata = { title: 'Admin · Subscribers' };
@@ -63,6 +65,10 @@ export default async function AdminSubscribersPage({
     prisma.plan.findMany({ orderBy: { sortOrder: 'asc' }, select: { id: true, name: true } }),
     prisma.subscription.groupBy({ by: ['status'], _count: { _all: true } }),
   ]);
+  // Connected-store revenue is shown in US dollars (ADR-017).
+  const rates = await usdRatesFor(
+    ...subs.flatMap((s) => s.user.shopifyConnections.map((c) => snapshotOf(c.snapshot)?.currency)),
+  );
   const paid = await prisma.payment.groupBy({
     by: ['userId', 'currency'],
     where: { status: 'succeeded', userId: { in: subs.map((s) => s.userId) } },
@@ -201,13 +207,13 @@ export default async function AdminSubscribersPage({
                       if (!snaps.length)
                         return <span className="text-muted-foreground">not connected</span>;
                       return snaps
-                        .map((x) =>
-                          new Intl.NumberFormat('en-US', {
-                            style: 'currency',
-                            currency: x.currency,
+                        .map((x) => {
+                          const { snap, convertedFrom } = snapshotInUsd(x, rates);
+                          const text = formatMoney(snap.revenue, snap.currency, {
                             maximumFractionDigits: 0,
-                          }).format(x.revenue),
-                        )
+                          });
+                          return convertedFrom ? `≈ ${text}` : text;
+                        })
                         .join(' + ');
                     })()}
                   </td>

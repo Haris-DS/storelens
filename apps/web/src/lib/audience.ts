@@ -1,4 +1,5 @@
 import 'server-only';
+import { conversionNote, unitsPerUsd } from '@storelens/shared';
 import {
   buildMultiMarketInsights,
   buildPixelAudit,
@@ -14,6 +15,7 @@ import {
   type SiteSignals,
 } from '@storelens/analytics';
 import { db } from './db';
+import { usdRatesFor } from './fx';
 import { env } from './env';
 
 /**
@@ -183,6 +185,15 @@ export function marketHaystack(captures: CaptureLike[]): string {
  * page captures. Null when the audit is not finished or no capture could be read (old audits
  * whose storage expired) — the report then says the data is unavailable instead of guessing.
  */
+/** Prices in US dollars when the store sells in another currency and a rate exists (ADR-017). */
+async function usdDisplay(signals: AudienceSignals): Promise<AudienceSignals['usd']> {
+  const currency = signals.currency?.toUpperCase();
+  if (!currency || currency === 'USD') return null;
+  const rates = await usdRatesFor(currency);
+  const per = unitsPerUsd(currency, rates);
+  return per === null ? null : { unitsPerUsd: per, note: conversionNote(currency, rates) };
+}
+
 export async function loadCaptureInsights(auditId: string): Promise<CaptureInsights | null> {
   const audit = await db().audit.findUnique({
     where: { id: auditId },
@@ -229,7 +240,7 @@ export async function loadCaptureInsights(auditId: string): Promise<CaptureInsig
   const extra = audit.additionalMarkets ?? [];
   const mainCode = markets.market?.code ?? null;
   return {
-    audience: buildAudienceProfile(audienceSignals),
+    audience: buildAudienceProfile({ ...audienceSignals, usd: await usdDisplay(audienceSignals) }),
     signals: buildSiteSignals(pagesFromCaptures(captures)),
     pixels: buildPixelAudit(pagesFromCaptures(captures)),
     markets,

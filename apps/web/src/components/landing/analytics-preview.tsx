@@ -21,7 +21,7 @@ export function AnalyticsPreview() {
       seed: 'harbor-and-pine',
       range: presetRange('28d'),
       compare: true,
-      currency: 'GBP',
+      currency: 'USD',
     }),
   );
   const kpis = s.kpis.filter((k) =>

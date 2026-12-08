@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import {
+  currencyFormatOptions,
   DEFAULT_FREE_TIER,
   DEFAULT_SIGNUP,
   FreeTierSchema,
@@ -198,13 +199,15 @@ export async function featuresForOwner(userId: string | null): Promise<PlanFeatu
   );
 }
 
-/** "$49" / "€490" / null when not set. */
+/**
+ * "$49" / "EUR 490" / null when not set. Prices and payments are what a customer is charged, so
+ * they are never converted; a currency other than USD shows its ISO code, not its sign (ADR-017).
+ */
 export function formatPrice(cents: number | null, currency: string): string | null {
   if (cents == null) return null;
   try {
     return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
+      ...currencyFormatOptions(currency),
       maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
     }).format(cents / 100);
   } catch {
