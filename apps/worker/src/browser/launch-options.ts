@@ -38,10 +38,11 @@ export function browserEnv(source: NodeJS.ProcessEnv = process.env): Record<stri
 /**
  * Options for every Chromium the worker starts: headless, Chromium's own sandbox on (the worker
  * workflow turns it off, with a warning, only when the runner cannot provide one), and a
- * minimal environment without credentials.
+ * minimal environment without credentials. `proxy` routes all of its traffic through the
+ * audit browser's SSRF proxy (guard-proxy.ts).
  */
 export function browserLaunchOptions(
-  opts: { sandbox?: boolean; args?: string[] } = {},
+  opts: { sandbox?: boolean; args?: string[]; proxy?: string } = {},
   source: NodeJS.ProcessEnv = process.env,
 ): LaunchOptions {
   return {
@@ -49,5 +50,6 @@ export function browserLaunchOptions(
     chromiumSandbox: opts.sandbox ?? true,
     env: browserEnv(source),
     ...(opts.args ? { args: opts.args } : {}),
+    ...(opts.proxy ? { proxy: { server: opts.proxy } } : {}),
   };
 }

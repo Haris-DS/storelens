@@ -6,6 +6,7 @@ export * from './url';
 export * from './shopify-theme';
 export * from './shopify-connect';
 export * from './shopify-control';
+export * from './money';
 export * from './revenue';
 export * from './rate-limit';
 export * from './billing';

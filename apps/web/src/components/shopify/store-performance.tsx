@@ -1,17 +1,15 @@
-import { pctChange, type StoreSnapshot } from '@storelens/shared';
+import {
+  conversionNote,
+  formatMoney,
+  pctChange,
+  snapshotInUsd,
+  type StoreSnapshot,
+  type UsdRates,
+} from '@storelens/shared';
 import { cn } from '@storelens/ui';
 
-const money = (n: number, currency: string) => {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: n >= 1000 ? 0 : 2,
-    }).format(n);
-  } catch {
-    return `${n.toFixed(2)} ${currency}`;
-  }
-};
+const money = (n: number, currency: string) =>
+  formatMoney(n, currency, { maximumFractionDigits: n >= 1000 ? 0 : 2 });
 
 function Delta({ value }: { value: number | null }) {
   if (value == null) return <span className="text-xs text-muted-foreground">no prior data</span>;
@@ -22,8 +20,20 @@ function Delta({ value }: { value: number | null }) {
   );
 }
 
-/** Real store performance from the Shopify Admin API (last 30 days). */
-export function StorePerformance({ snap }: { snap: StoreSnapshot }) {
+/**
+ * Real store performance from the Shopify Admin API (last 30 days), in US dollars (ADR-017):
+ * a store selling in another currency is converted with `rates` and says so.
+ */
+export function StorePerformance({
+  snap: stored,
+  rates,
+}: {
+  snap: StoreSnapshot;
+  /** Required, so no page can forget it: pass `usdRatesFor(snap.currency)` (lib/fx.ts). */
+  rates: UsdRates | null;
+}) {
+  const { snap, convertedFrom } = snapshotInUsd(stored, rates);
+  const note = convertedFrom ? conversionNote(convertedFrom, rates) : '';
   const max = Math.max(1, ...snap.daily.map((d) => d.revenue));
   const prevAov =
     snap.previous && snap.previous.orders ? snap.previous.revenue / snap.previous.orders : null;
@@ -103,6 +113,7 @@ export function StorePerformance({ snap }: { snap: StoreSnapshot }) {
           </ul>
         </div>
       ) : null}
+      {note ? <p className="text-xs text-muted-foreground">Amounts {note}.</p> : null}
       {snap.truncated ? (
         <p className="text-xs text-muted-foreground">
           Showing the most recent 1,000 orders; totals are a lower bound for very high-volume

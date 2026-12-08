@@ -97,17 +97,19 @@ export const loadDashboardStore = cache(async (storeId: string): Promise<StoreLo
 
 /**
  * Analytics for a store. Phase 1: every store gets deterministic demo data seeded by its id
- * (labelled "Demo data" in the UI). Phase 2 swaps in the connected GA4 / Shopify Admin /
- * WooCommerce provider here; the snapshot shape — and therefore every page — stays the same.
+ * (labelled "Demo data" in the UI), generated in US dollars like every amount StoreLens shows
+ * (ADR-017). Phase 2 swaps in the connected GA4 / Shopify Admin / WooCommerce provider here;
+ * the snapshot shape — and therefore every page — stays the same, and real amounts in another
+ * currency must be converted with lib/fx.ts first.
  */
 export function getAnalytics(store: DashboardStore, q: ParsedRangeQuery): AnalyticsSnapshot {
   return buildAnalyticsSnapshot(
-    demoAnalytics({ seed: store.id, range: q.range, compare: q.compare, currency: store.currency }),
+    demoAnalytics({ seed: store.id, range: q.range, compare: q.compare, currency: 'USD' }),
   );
 }
 
 export function getDemographics(store: DashboardStore, q: ParsedRangeQuery): DemographicsSnapshot {
   return buildDemographicsSnapshot(
-    demoDemographics({ seed: store.id, range: q.range, currency: store.currency }),
+    demoDemographics({ seed: store.id, range: q.range, currency: 'USD' }),
   );
 }

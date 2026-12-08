@@ -1,3 +1,4 @@
+import { currencyFormatOptions } from '@storelens/shared';
 import type { ValueFormat } from './types';
 
 /** Shared number formatting so KPI cards, tables and insight sentences agree. */
@@ -21,8 +22,8 @@ export function formatPercent(fraction: number, digits?: number): string {
 export function formatCurrency(n: number, currency: string, compact = false): string {
   try {
     return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
+      // "$" for dollars; any other currency shows its ISO code, never its sign (ADR-017).
+      ...currencyFormatOptions(currency),
       notation: compact && Math.abs(n) >= 10_000 ? 'compact' : 'standard',
       maximumFractionDigits: compact || Math.abs(n) >= 1000 ? 0 : 2,
     }).format(n);

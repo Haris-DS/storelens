@@ -10,6 +10,8 @@
  * Every rule is deterministic and cites the text or data that triggered it.
  */
 
+import { formatMoney } from '@storelens/shared';
+
 export type Confidence = 'low' | 'medium' | 'high';
 
 export interface AudienceSignals {
@@ -18,6 +20,11 @@ export interface AudienceSignals {
   platform: string;
   /** ISO currency from the storefront (Shopify meta, product JSON or cart). */
   currency?: string | null;
+  /**
+   * Show prices in US dollars (ADR-017): units of `currency` per dollar and the note naming the
+   * rate. Without it, prices keep their exact value and ISO code (never a foreign sign).
+   */
+  usd?: { unitsPerUsd: number; note: string } | null;
   /** Shopify storefront country (ISO-3166 alpha-2), when exposed. */
   country?: string | null;
   /** Storefront locale / <html lang>. */
@@ -122,16 +129,13 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function money(n: number, currency?: string | null): string {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency ?? 'USD',
-      maximumFractionDigits: n >= 100 ? 0 : 2,
-    }).format(n);
-  } catch {
-    return `${n.toFixed(2)} ${currency ?? ''}`.trim();
+function money(n: number, s: Pick<AudienceSignals, 'currency' | 'usd'>): string {
+  const currency = (s.currency ?? 'USD').toUpperCase();
+  if (currency !== 'USD' && s.usd) {
+    const usd = n / s.usd.unitsPerUsd;
+    return `≈ ${formatMoney(usd, 'USD', { maximumFractionDigits: usd >= 100 ? 0 : 2 })}`;
   }
+  return formatMoney(n, currency, { maximumFractionDigits: n >= 100 ? 0 : 2 });
 }
 
 function hasApp(apps: string[], re: RegExp): string | null {
@@ -205,7 +209,7 @@ function pricePositioning(s: AudienceSignals): AudienceStatement[] {
     dimension: 'Price positioning',
     statement: tier[band],
     confidence: 'medium',
-    evidence: [`Audited product “${p.title}” costs ${money(price, s.currency)}`],
+    evidence: [`Audited product “${p.title}” costs ${money(price, s)}`],
   });
 
   const discount = p.compareAtPrice && p.compareAtPrice > price ? 1 - price / p.compareAtPrice : 0;
@@ -223,7 +227,7 @@ function pricePositioning(s: AudienceSignals): AudienceStatement[] {
   const evidence: string[] = [];
   if (discount >= 0.1)
     evidence.push(
-      `Product shown at ${Math.round(discount * 100)}% off a ${money(p.compareAtPrice ?? 0, s.currency)} compare-at price`,
+      `Product shown at ${Math.round(discount * 100)}% off a ${money(p.compareAtPrice ?? 0, s)} compare-at price`,
     );
   if (saleWords.count >= 4)
     evidence.push(`Promotional language on key pages: ${saleWords.hits.join(', ')}`);
@@ -639,8 +643,10 @@ export function buildAudienceProfile(s: AudienceSignals): AudienceProfile {
   if (p?.price != null)
     observed.push({
       label: 'Audited product price',
-      value: `${money(p.price, s.currency)} (${p.title})`,
+      value: `${money(p.price, s)} (${p.title})`,
     });
+  if (p?.price != null && s.usd && (s.currency ?? 'USD').toUpperCase() !== 'USD')
+    observed.push({ label: 'Prices', value: `In US dollars, ${s.usd.note}` });
   if (p?.productType) observed.push({ label: 'Product type', value: p.productType });
   if (s.apps.length)
     observed.push({ label: 'Apps detected', value: s.apps.slice(0, 8).join(', ') });
@@ -781,8 +787,8 @@ function actionsFor(h: AudienceStatement, s: AudienceSignals): string[] {
     }
     case 'price_sensitivity':
       return [
-        'Show savings in money, not only percentages (“Save £12”).',
-        'Prefer tiered offers (“Spend £75, save 10%”) to sitewide discounts — they raise order value.',
+        'Show savings in money, not only percentages (“Save $12”).',
+        'Prefer tiered offers (“Spend $75, save 10%”) to sitewide discounts — they raise order value.',
         'Show instalment amounts next to the price.',
         'Use bundles as a price anchor.',
       ];

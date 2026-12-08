@@ -11,6 +11,7 @@ Production runs on free tiers (ADR-013), with the audit worker on GitHub Actions
 | Captcha                   | Cloudflare Turnstile                            | Free. Needs a production widget: with Cloudflare's test keys the form works but stops no bots, so anonymous audits are capped at 20 an hour                    |
 | AI                        | Google Gemini API, free tier                    | AI-judged checks (worker) and the assistants (web). Optional fallbacks: OpenRouter, Groq, Claude                                                               |
 | Speed data                | Google PageSpeed Insights API                   | Free key; without it the 8 speed checks are "not verifiable"                                                                                                   |
+| Exchange rates            | European Central Bank daily reference rates     | Free public feed, no key or account. Shows amounts in other currencies in US dollars (ADR-017); when it is unreachable they show their ISO code instead        |
 | Email, payments, errors   | Resend, Stripe, Sentry                          | Optional; each turns on when its keys are set (Sentry and the uptime check: §8)                                                                                |
 
 Keep every service in one region (we use US East: Vercel `iad1`, Supabase `us-east-1`, Upstash `us-east-1`).
@@ -82,9 +83,40 @@ Optional Vercel variables (Production), then redeploy:
 - **Uptime:** point a free uptime monitor at `https://<domain>/api/health`. It answers 200 `{"status":"ok"}` when the database and Redis respond within 2 seconds, else 503 `{"status":"degraded"}`, and is never cached. Signed-in staff also see each check, the queue backlog and the worker dispatch status.
 - **Errors (Sentry):** set `SENTRY_DSN` on Vercel and as a GitHub Actions secret (worker), and `NEXT_PUBLIC_SENTRY_DSN` on Vercel, then redeploy (the browser DSN is built in). `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` (Vercel, optional) upload source maps during the build. Without a DSN, Sentry stays off. Events never carry headers, cookies, request bodies, query strings, user details or email addresses; worker events also drop store URLs.
 
+## Repository safeguards
+
+The repository is public: its code, history, pull requests and Actions logs can be read by anyone. Secrets live only in Vercel and in GitHub Actions secrets, and security reports are never committed. Rules for agents and people: [`AGENTS.md`](../AGENTS.md).
+
+Checked on 2026-12-08 (Settings → Code security, Settings → Actions):
+
+- Secret scanning and push protection are on, with no alerts. Dependabot alerts and security updates are on. Private vulnerability reporting is on ([`SECURITY.md`](../SECURITY.md)).
+- Workflow runs from forks wait for approval for all outside contributors. The default `GITHUB_TOKEN` is read-only, and actions are pinned to commit SHAs.
+- CodeQL default setup is available at no cost but is not enabled.
+
+**Secret scan** (`.github/workflows/secret-scan.yml`, logic in `.github/scripts/secret-scan.sh`): gitleaks 8.30.1, checksum-verified, with gitleaks' default rules plus ours in `.gitleaks.toml`: Postgres and Redis URLs with a password, Upstash REST tokens, Supabase secret keys and Turnstile secret keys. Each run first proves that every rule still fires on a sample built at run time and that findings print as `REDACTED`. Then it scans:
+
+- a pull request's commits, judged by the rules on `main`, so a pull request cannot loosen the rules for itself; when it changes the scanning setup, also the whole history with its new rules;
+- the commits of every push to `main`;
+- by hand, the whole history of every branch: **Actions → Secret scan → Run workflow**.
+
+Exceptions live only in `.gitleaks.toml`; inline `gitleaks:allow` comments and `.gitleaksignore` files are ignored. The scan complements GitHub secret scanning, which checks partner token formats on every push: neither replaces the other.
+
+**Local hook:** `pnpm install` sets `core.hooksPath` to `.githooks` in the clone's shared git config, so every worktree of that clone gets the `pre-push` hook, which refuses pushes to `main`. It catches mistakes only: `git push --no-verify` skips it.
+
+**Branch rules on `main`: not enabled.** GitHub does not stop a direct push to `main` today. The proposed ruleset needs the owner's approval before anyone applies it (Settings → Rules → Rulesets → New branch ruleset, targeting the default branch):
+
+- require a pull request before merging, with 0 approvals (GitHub does not let the only maintainer approve their own pull request);
+- require the status checks "Lint, typecheck, test", "End-to-end (web + worker + fixture store)" and "Secret scan (gitleaks)";
+- block force pushes and deletion;
+- leave the bypass list empty, so the rules also apply to the owner's account and to the agents that use it.
+
+Once it is on, update this section and `AGENTS.md`.
+
+**If a secret leaks** (committed, logged or pasted anywhere public): rotate it at the provider first, update it where it is stored (Vercel environment variables, GitHub Actions secrets), redeploy, then check the provider's logs for use. Deleting the commit or rewriting history does not unpublish it.
+
 ## Deploying a change
 
-1. Merge the pull request into `main` (CI green, approved by the owner). If other pull requests merged after its CI ran, run the CI steps again on the merge result first.
+1. Merge the pull request into `main` (CI and the secret scan green, approved by the owner). If other pull requests merged after its CI ran, run the CI steps again on the merge result first.
 2. On an up-to-date `main` (`git switch main && git pull`), run `vercel deploy --prod --yes` from the repository root.
 3. The build first applies pending migrations to the production database (`scripts/vercel-migrate.mjs`, using `DIRECT_URL`, else `DATABASE_URL`). If a migration fails, the deploy fails and the previous deployment stays live. Preview deploys never migrate; `SKIP_DB_MIGRATE=1` skips the step in an emergency.
 4. The worker needs no deploy: its next run uses the new `main`. After a change to the worker or its workflow, start one run by hand (**Actions → Worker → Run workflow**) and check it finishes green.

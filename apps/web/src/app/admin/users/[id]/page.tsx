@@ -8,6 +8,7 @@ import { StorePerformance } from '@/components/shopify/store-performance';
 import { formatPrice } from '@/lib/billing';
 import { snapshotOf } from '@/lib/shopify';
 import { db } from '@/lib/db';
+import { usdRatesFor } from '@/lib/fx';
 
 export const metadata = { title: 'Admin · User' };
 export const dynamic = 'force-dynamic';
@@ -45,6 +46,9 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   ]);
   if (!user) notFound();
   const s = user.subscription;
+  const rates = await usdRatesFor(
+    ...user.shopifyConnections.map((c) => snapshotOf(c.snapshot)?.currency),
+  );
   return (
     <div className="space-y-6">
       <Link href="/admin/users" className="text-sm text-muted-foreground hover:text-foreground">
@@ -229,7 +233,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
                   </div>
                   <div className="mt-4">
                     {snap ? (
-                      <StorePerformance snap={snap} />
+                      <StorePerformance snap={snap} rates={rates} />
                     ) : (
                       <p className="text-sm text-muted-foreground">No data synced yet.</p>
                     )}

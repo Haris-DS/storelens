@@ -200,7 +200,10 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
   Staff roles from `ADMIN_EMAILS` / `SUPER_ADMIN_EMAILS` need a confirmed email address.
 - **CSRF**: SameSite=Lax session cookies plus a same-origin check on every API write.
 - **SSRF**: user-supplied URLs (theme detector, audits) are resolved and checked against
-  private/reserved ranges on every redirect hop.
+  private/reserved ranges on every redirect hop. The audit browser sends all of its traffic
+  through a local proxy that applies the same check to every request, redirect, frame, image and
+  in-page fetch, and connects only to the addresses it checked (no DNS rebinding). The image
+  optimizer (`/_next/image`) serves our own images only.
 - **Payments**: Stripe webhooks are signature-verified, claimed once per event and re-read
   from Stripe before applying. **Shopify**: OAuth HMAC + state cookie, encrypted tokens,
   verified webhooks, validated pixel ids.
@@ -218,6 +221,11 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
   (the default, `report`, only counts what is due). See [`docs/DEPLOY.md`](docs/DEPLOY.md#retention-and-data).
 - **Monitoring**: `/api/health` for uptime monitors (details for signed-in staff only); Sentry
   when its DSNs are set, with headers, cookies, bodies, query strings and user details removed.
+- **Repository**: the repository is public. GitHub secret scanning and push protection are on,
+  and every pull request and push to `main` runs gitleaks with our own rules as well
+  (`.gitleaks.toml`, `.github/workflows/secret-scan.yml`). Agents follow [`AGENTS.md`](AGENTS.md),
+  and a local `pre-push` hook refuses pushes to `main`. See
+  [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards).
 
 ## Deploying
 
@@ -258,7 +266,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 ## Conventions
 
 - TypeScript strict mode everywhere; every external input (HTTP body, LLM output, crawler output, Shopify JSON) is validated with zod.
-- Conventional commits; one feature per branch; every change reaches the protected `main` through a pull request with green CI (the local workflow of ADR-011 predates the GitHub remote).
+- Conventional commits; one feature per branch; every change reaches `main` through a pull request with green checks that the owner approves. The rules for agents and people are in [`AGENTS.md`](AGENTS.md). GitHub does not enforce them on `main` yet; see [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards).
 - No fake data in product code. Seed data lives only in `scripts/seed` and tests; the seed only syncs check definitions.
 - Checks are pure functions over serialized page captures (ADR-007); adding a check is one file plus fixtures, registered in `packages/checks/src/registry.ts`.
 - CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, unit/integration tests (with Postgres), catalog drift check, and the E2E suite.

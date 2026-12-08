@@ -43,7 +43,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "turbo run clean && rm -rf node_modules",
-    "dev:services": "pnpm --filter @storelens/scripts dev-services"
+    "dev:services": "pnpm --filter @storelens/scripts dev-services",
+    "prepare": "node -e \"try { require('node:child_process').execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { stdio: 'ignore' }) } catch {}\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

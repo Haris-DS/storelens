@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatMoneyRange } from '@storelens/shared';
+import { formatMoney, formatMoneyRange } from '@storelens/shared';
 import { Card, CardContent } from '@storelens/ui';
 import type { ReportData } from '@/lib/report';
 import { StoreMetricsForm } from './store-metrics-form';
@@ -77,8 +77,9 @@ export function RevenueSection({
               <p className="mt-1 max-w-xl text-xs text-muted-foreground">
                 A ceiling, not a forecast: fixes overlap and the ranges come from published studies,
                 not from your store. Baseline {metrics.monthlySessions.toLocaleString('en-US')}{' '}
-                sessions × {(metrics.conversionRate * 100).toFixed(2)}% × {metrics.currency}{' '}
-                {metrics.aov}.
+                sessions × {(metrics.conversionRate * 100).toFixed(2)}% ×{' '}
+                {formatMoney(revenue.aov, revenue.currency)} AOV
+                {revenue.conversionNote ? ` (${revenue.conversionNote})` : ''}.
               </p>
             </div>
             {canEdit && !print ? (

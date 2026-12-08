@@ -14,6 +14,13 @@ build/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+
+# local agent state (worktrees, personal settings, MCP config with project ids)
+.claude/worktrees/
+.claude/settings.local.json
+.mcp.json
 
 # logs
 *.log
