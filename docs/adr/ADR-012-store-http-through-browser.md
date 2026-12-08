@@ -19,3 +19,7 @@ The pipeline originally fetched the homepage, `/products.json`, `/cart.js`, `rob
 - Platform detection costs one browser navigation (~1–2 s) instead of an HTTP round trip; audits still complete well inside the 3-minute budget (38 s on the Dawn demo store).
 - Detection works from the rendered DOM, which also exposes `window.Shopify` reliably.
 - Tests cover the client against the local fixture store; only a real-store run can validate the fingerprinting assumption, so the acceptance run (PRD §6) remains the gate for this behaviour.
+
+## Amendment (2026-12): every browser connection goes through the guard proxy
+
+Playwright's route handler sees only the first URL of a redirect chain, and Chromium resolved hostnames itself, so redirect hops and Chromium's own DNS lookups were outside the SSRF check (`apps/worker/test/integration/browser-ssrf.test.ts` covers this). The audit browser now sends all traffic through a local forward proxy (`apps/worker/src/browser/guard-proxy.ts`): it resolves each host with the audit's `DnsGuard`, connects only to the vetted addresses, refuses everything else, and also covers loopback (`--proxy-bypass-list=<-loopback>`). The route filter stays as a first, faster layer. Fingerprinting is unaffected: HTTPS passes through as an opaque tunnel, so stores still see Chromium's own TLS and HTTP/2.

@@ -79,9 +79,9 @@ const nextConfig: NextConfig = {
     'sharp',
     'playwright',
   ],
-  images: {
-    remotePatterns: [{ protocol: 'https', hostname: '**' }],
-  },
+  // No `images.remotePatterns`: nothing renders remote images through next/image (evidence crops
+  // are plain <img> from our own storage), and allowing every host made /_next/image an open
+  // proxy that fetched and resized any URL on the internet at our expense. Default: local only.
   async headers() {
     return [
       {
