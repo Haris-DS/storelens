@@ -120,6 +120,7 @@ Once it is on, update this section and `AGENTS.md`.
 2. On an up-to-date `main` (`git switch main && git pull`), run `vercel deploy --prod --yes` from the repository root.
 3. The build first applies pending migrations to the production database (`scripts/vercel-migrate.mjs`, using `DIRECT_URL`, else `DATABASE_URL`). If a migration fails, the deploy fails and the previous deployment stays live. Preview deploys never migrate; `SKIP_DB_MIGRATE=1` skips the step in an emergency.
 4. The worker needs no deploy: its next run uses the new `main`. After a change to the worker or its workflow, start one run by hand (**Actions → Worker → Run workflow**) and check it finishes green.
+   - **When the change adds a migration**, deploy right after merging. Until the deploy has applied it, every worker run stops before taking a job (it compares its migrations with the database's `_prisma_migrations`, ADR-016): the run fails on purpose with "database migrations pending" and a Sentry event, and audits and PDFs wait in the queue. Once the deploy is live, start one worker run by hand (or let the next audit start one) and check it finishes green. No variable needs changing. Keep the window short: the previous web app marks an audit it is watching `STALLED` after 10 minutes.
 5. Run the post-deploy checklist below.
 
 Migrations must stay additive (new tables, columns or values; no drops or destructive rewrites) so that the previous release keeps working against the new schema. Anything destructive needs the owner's approval and a backup first.
