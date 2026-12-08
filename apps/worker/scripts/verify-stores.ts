@@ -11,8 +11,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-// Type-only import: erased at runtime, so it does not load the env module early.
-import type { AuditRepository, PersistInput } from '../src/pipeline/repository';
+// Type-only imports: erased at runtime, so they do not load the env module early.
+import type { PersistInput } from '../src/pipeline/repository';
+import type { RunAuditOutcome } from '../src/pipeline/run-audit';
 
 const OUT = path.resolve(process.env.VERIFY_OUT ?? '.verify');
 
@@ -28,15 +29,15 @@ Object.assign(process.env, {
 
 const { getEnv } = await import('../src/env');
 const { runAudit } = await import('../src/pipeline/run-audit');
+const { MemoryAuditRepository } = await import('../src/pipeline/repository');
 const { ALL_CHECKS } = await import('@storelens/checks');
 const { buildSiteSignals } = await import('@storelens/analytics');
 const { findingBasis, normalizeStoreUrl } = await import('@storelens/shared');
-type Repo = AuditRepository;
 type Persist = PersistInput;
 
 interface StoreReport {
   url: string;
-  status: 'done' | 'failed';
+  status: RunAuditOutcome['status'];
   errorCode?: string;
   durationMs: number;
   overallScore?: number | null;
@@ -57,42 +58,32 @@ interface StoreReport {
 
 async function auditStore(url: string): Promise<StoreReport> {
   const auditId = randomUUID();
-  let persisted: Persist | undefined;
-  let failure: string | undefined;
-  const repo: Repo = {
-    async load() {
-      return {
-        id: auditId,
-        storeId: 'verify',
-        // Same as production: the store is the origin; a pasted page is kept as entryUrl.
-        storeUrl: normalizeStoreUrl(url).url,
-        storeDomain: normalizeStoreUrl(url).domain,
-        entryUrl: normalizeStoreUrl(url).entryUrl,
-        status: 'queued',
-        errorCode: null,
-        userId: null,
-        notifyEmail: null,
-        shareToken: 'verify',
-      };
-    },
-    async markStarted() {},
-    async updateProgress() {},
-    async persistResults(input) {
-      persisted = input;
-    },
-    async markFailed(input) {
-      failure = `${input.code}: ${input.message}`;
-    },
-  };
+  // The pipeline's own in-memory repository: same claim and write rules as production, no database.
+  const repo = new MemoryAuditRepository({
+    id: auditId,
+    storeId: 'verify',
+    // Same as production: the store is the origin; a pasted page is kept as entryUrl.
+    storeUrl: normalizeStoreUrl(url).url,
+    storeDomain: normalizeStoreUrl(url).domain,
+    entryUrl: normalizeStoreUrl(url).entryUrl,
+    status: 'queued',
+    errorCode: null,
+    userId: null,
+    notifyEmail: null,
+    shareToken: 'verify',
+  });
 
   const started = Date.now();
   const outcome = await runAudit({ auditId, jobId: undefined, env: getEnv(), repo });
   const report: StoreReport = {
     url,
     status: outcome.status,
-    errorCode: outcome.errorCode ?? failure,
+    errorCode:
+      outcome.errorCode ??
+      (repo.failure ? `${repo.failure.code}: ${repo.failure.message}` : undefined),
     durationMs: Date.now() - started,
   };
+  const persisted = repo.persisted;
   if (!persisted) return report;
 
   report.overallScore = persisted.overallScore;

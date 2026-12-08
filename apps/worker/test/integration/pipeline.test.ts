@@ -5,7 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureStore, type FixtureStore } from '@storelens/checks/testing';
 import { ALL_CHECKS } from '@storelens/checks';
 import type { Env } from '../../src/env';
-import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repository';
+import {
+  MemoryAuditRepository,
+  type AuditRecord,
+  type ProgressUpdate,
+} from '../../src/pipeline/repository';
 import { runAudit } from '../../src/pipeline/run-audit';
 import { LocalStorage } from '../../src/services/storage';
 
@@ -185,6 +189,40 @@ describe('runAudit (end-to-end against the fixture store)', () => {
     // Store-specific personalization of templates happened deterministically.
     expect(byId.get('pdp.image_count')?.fixGuide.steps[0]).toContain('Everyday Blue Hoodie');
     expect(byId.get('global.lcp_mobile')?.fixGuide.steps.join(' ')).toContain('Dawn');
+  }, 180_000);
+
+  it('does not save the result of a run another worker took over (ADR-016)', async () => {
+    // Worker A runs the whole audit, but just as it starts saving, the audit is delivered again
+    // and Worker B claims it (A lost its BullMQ lock while still running).
+    class TakenOverAtSave extends MemoryAuditRepository {
+      override async updateProgress(auditId: string, update: ProgressUpdate): Promise<void> {
+        await super.updateProgress(auditId, update);
+        const saving = update.steps.some((s) => s.key === 'persist' && s.status === 'running');
+        if (saving && this.runs === 1) this.supersede();
+      }
+    }
+    const repo = new TakenOverAtSave({
+      ...recordFor(store, 'audit_taken_over'),
+      notifyEmail: 'owner@example.org',
+    });
+    const outcome = await runAudit({
+      auditId: 'audit_taken_over',
+      jobId: 'job_1',
+      env: envFor(),
+      repo,
+      storage: new LocalStorage(dir, 'https://assets.test'),
+      dnsLookup: lookup,
+      canRetry: true,
+    });
+
+    // A saved nothing, failed nothing, asked for no retry and sent no email (it returns before
+    // the notification); the audit is still Worker B's to finish.
+    expect(outcome).toEqual({ status: 'skipped', skipped: 'superseded' });
+    expect(repo.persisted).toBeNull();
+    expect(repo.failure).toBeNull();
+    expect(repo.requeued).toHaveLength(0);
+    expect(repo.status).toBe('crawling');
+    expect(repo.runs).toBe(2);
   }, 180_000);
 
   it('fails cleanly with PASSWORD_PROTECTED for a password-protected store', async () => {

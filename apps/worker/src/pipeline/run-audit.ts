@@ -96,7 +96,8 @@ export interface RunAuditOutcome {
   errorCode?: string;
   /**
    * Why nothing ran or nothing was saved: the audit was deleted, is finished, another live run
-   * holds it, or another run saved its result first.
+   * holds it, or this run lost it (another run claimed it, or the reconciler put it back in line
+   * or failed it) before it could record its outcome.
    */
   skipped?: 'not_found' | 'finished' | 'running' | 'superseded';
   findings?: EvaluatedFinding[];
@@ -182,17 +183,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   const run = claim.run;
 
   let progressErrorReported = false;
-  const tracker = new StepTracker(
-    auditId,
-    repo,
-    (error) => {
-      log.warn({ err: error }, 'progress write failed');
-      if (progressErrorReported) return;
-      progressErrorReported = true; // once per audit: a broken database fails every write
-      captureAuditIssue(error, { auditId, stage: 'progress_write', level: 'warning', redact });
-    },
-    run,
-  );
+  const tracker = new StepTracker(auditId, repo, run, (error) => {
+    log.warn({ err: error }, 'progress write failed');
+    if (progressErrorReported) return;
+    progressErrorReported = true; // once per audit: a broken database fails every write
+    captureAuditIssue(error, { auditId, stage: 'progress_write', level: 'warning', redact });
+  });
   const guard = new DnsGuard({
     allowPrivate: env.ALLOW_PRIVATE_TARGETS === true,
     lookup: options.dnsLookup,
@@ -218,14 +214,25 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
   // other jobs.
   timeout.catch(() => undefined);
   // Proof of life between progress writes (a capture or AI step can take minutes): without it
-  // the web app and the reconciler would take a slow step for a dead worker.
+  // the web app and the reconciler would take a slow step for a dead worker. A heartbeat that no
+  // longer applies means this run lost the audit (ADR-016): another run claimed it, or the
+  // reconciler put it back in line or failed it. Nothing this run writes would count, so it
+  // stops at its next step instead of crawling on.
   let heartbeatErrorLogged = false;
+  let takenOver = false;
   const heartbeat = setInterval(() => {
-    repo.heartbeat(auditId, run).catch((error: unknown) => {
-      if (heartbeatErrorLogged) return;
-      heartbeatErrorLogged = true;
-      log.warn({ err: error }, 'heartbeat write failed');
-    });
+    repo
+      .heartbeat(auditId, run)
+      .then((held) => {
+        if (held) return;
+        takenOver = true;
+        tracker.stop();
+      })
+      .catch((error: unknown) => {
+        if (heartbeatErrorLogged) return;
+        heartbeatErrorLogged = true;
+        log.warn({ err: error }, 'heartbeat write failed');
+      });
   }, AUDIT_QUEUE.heartbeatIntervalMs);
   heartbeat.unref();
 
@@ -418,6 +425,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         tracker.assertRunning();
         const saved = await repo.persistResults({
           audit,
+          run,
           platform,
           captures: captured.captures,
           captureKeys,
@@ -432,9 +440,10 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           steps: tracker.completedSteps('persist'),
         });
         if (!saved) {
-          // Delivered twice (a worker lost its lock while still running): the other run's
-          // outcome stands, and its merchant already got (or will get) the email.
-          log.warn('audit already finished by another run; this result was not saved');
+          // This run no longer holds the audit: delivered twice (a worker lost its lock while
+          // still running) and another run claimed it, or the reconciler put it back in line or
+          // failed it. That run's outcome stands, and only it emails the merchant.
+          log.warn('audit no longer held by this run; this result was not saved');
           return { status: 'skipped', skipped: 'superseded' };
         }
         await notify(audit, env, log, scored.overallScore, redact);
@@ -451,6 +460,11 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     // On TIMEOUT the pipeline above is still running: end it before the audit is failed or put
     // back in line, so it cannot write progress, start another step or save a result.
     tracker.stop();
+    if (takenOver) {
+      // Stopped because another run holds the audit: its outcome stands, nothing to report.
+      log.warn({ run }, 'audit taken over by another run; this run stopped');
+      return { status: 'skipped', skipped: 'superseded' };
+    }
     const auditError = toAuditError(error);
     const stage = tracker.steps.find((s) => s.status === 'running')?.key ?? 'setup';
     tracker.failCurrent(auditError.merchantMessage);
@@ -472,13 +486,18 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
       });
     }
     if (retry) {
-      await repo.requeue({ auditId, run, llmCostCents }).catch((e: unknown) => {
-        // BullMQ still retries: the next run can claim the audit in any active status.
-        log.error({ err: e }, 'failed to put the audit back in line');
-      });
+      const requeued = await repo
+        .requeue({ auditId, run, llmCostCents })
+        .catch((e: unknown): boolean => {
+          // BullMQ still retries: the next run can claim the audit in any active status.
+          log.error({ err: e }, 'failed to put the audit back in line');
+          return true;
+        });
+      // Lost the audit meanwhile: whoever holds it now decides; a retry would only take it over.
+      if (!requeued) return superseded(log, run);
       throw new AuditRetryError(auditError.code);
     }
-    await repo
+    const failed = await repo
       .markFailed({
         auditId,
         run,
@@ -487,10 +506,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
         steps: tracker.steps,
         llmCostCents,
       })
-      .catch((e: unknown) => {
+      .catch((e: unknown): boolean => {
         log.error({ err: e }, 'failed to record failure');
         captureAuditIssue(e, { auditId, stage: 'mark_failed', redact });
+        return true;
       });
+    if (!failed) return superseded(log, run);
     return { status: 'failed', errorCode: auditError.code };
   } finally {
     clearInterval(heartbeat);
@@ -499,6 +520,12 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
     await browser?.close();
     await http.close().catch(() => undefined);
   }
+}
+
+/** The outcome of a run that lost its audit to another run before it could record its own. */
+function superseded(log: Logger, run: number): RunAuditOutcome {
+  log.warn({ run }, 'audit no longer held by this run; its outcome was not recorded');
+  return { status: 'skipped', skipped: 'superseded' };
 }
 
 function hostnameOf(url: string): string | null {

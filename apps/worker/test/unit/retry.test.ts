@@ -126,6 +126,77 @@ describe('transient failures (ADR-016)', () => {
     }
   });
 
+  it('stops a run another worker took over at its next step, recording nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      const repo = new MemoryAuditRepository(record);
+      const persist = vi.spyOn(repo, 'persistResults');
+      let reached: () => void = () => undefined;
+      const atLookup = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let answer: (addresses: string[]) => void = () => undefined;
+      const slowLookup = () =>
+        new Promise<string[]>((resolve) => {
+          answer = resolve;
+          reached();
+        });
+      const attempt = runAudit({
+        auditId: record.id,
+        jobId: 'audit-audit_r',
+        env,
+        repo,
+        storage,
+        dnsLookup: slowLookup,
+        canRetry: true,
+      });
+      await atLookup;
+      const writes = repo.progress.length;
+      // Worker A is stuck in a step when the audit is delivered again and Worker B claims it.
+      expect(repo.supersede()).toBe(2);
+      // A's next heartbeat no longer applies: A learns it lost the audit.
+      await vi.advanceTimersByTimeAsync(AUDIT_QUEUE.heartbeatIntervalMs);
+      expect(repo.heartbeats).toBe(0);
+      answer(['93.184.216.34']);
+
+      // A ends at its next step without a retry, a failure, a save or a progress write.
+      expect(await attempt).toEqual({ status: 'skipped', skipped: 'superseded' });
+      expect(persist).not.toHaveBeenCalled();
+      expect(repo.failure).toBeNull();
+      expect(repo.requeued).toHaveLength(0);
+      expect(repo.progress).toHaveLength(writes);
+      expect(repo.status).toBe('crawling'); // still Worker B's run
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for no retry and records no failure once another worker took the audit over', async () => {
+    for (const canRetry of [true, false]) {
+      const repo = new MemoryAuditRepository(record);
+      // Worker B claims the audit while A's run is failing with a retryable error.
+      const takenOverLookup = async () => {
+        repo.supersede();
+        return undefined as unknown as string[];
+      };
+      const outcome = await runAudit({
+        auditId: record.id,
+        jobId: 'audit-audit_r',
+        env,
+        repo,
+        storage,
+        dnsLookup: takenOverLookup,
+        canRetry,
+      });
+      expect(outcome).toEqual({ status: 'skipped', skipped: 'superseded' });
+      expect(repo.requeued).toHaveLength(0);
+      expect(repo.failure).toBeNull();
+      expect(repo.status).toBe('crawling');
+      expect(repo.runs).toBe(2);
+    }
+  });
+
   it('fails an audit whose runs were all used up by dead workers, without starting it', async () => {
     const repo = new MemoryAuditRepository(record);
     repo.runs = AUDIT_QUEUE.maxRuns;

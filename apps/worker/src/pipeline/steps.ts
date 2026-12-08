@@ -43,8 +43,9 @@ export class StepTracker {
   constructor(
     private readonly auditId: string,
     private readonly repo: AuditRepository,
+    /** The run writing (from the repository's claim): fences every write (ADR-016). */
+    private readonly run: number,
     private readonly onError: (error: unknown) => void = () => undefined,
-    private readonly run?: number,
   ) {}
 
   private find(key: PipelineStepKey): AuditStep {
@@ -133,7 +134,7 @@ export class StepTracker {
         status,
         progress: this.progress,
         steps: this.steps,
-        ...(this.run === undefined ? {} : { run: this.run }),
+        run: this.run,
       });
     } catch (error) {
       this.onError(error);

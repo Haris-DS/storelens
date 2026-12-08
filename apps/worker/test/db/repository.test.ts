@@ -79,6 +79,7 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
     const finalSteps: AuditStep[] = [{ key: 'persist', label: 'x', status: 'done' }];
     const persisted = await repo.persistResults({
       audit: loaded!,
+      run: 1,
       platform: SHOPIFY_PLATFORM,
       captures: [home],
       captureKeys: ['k1'],
@@ -176,7 +177,12 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
     return { store, audit };
   }
 
-  async function resultFor(repo: PrismaAuditRepository, auditId: string): Promise<PersistInput> {
+  async function resultFor(
+    repo: PrismaAuditRepository,
+    auditId: string,
+    run: number,
+    llmCostCents = 0.5,
+  ): Promise<PersistInput> {
     const loaded = await repo.load(auditId);
     if (!loaded) throw new Error('audit missing');
     const home = await captureFixture(homePage(), { pageType: 'home', device: 'mobile' });
@@ -190,6 +196,7 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
     const { findings } = runDeterministicChecks(ALL_CHECKS, ctx);
     return {
       audit: loaded,
+      run,
       platform: SHOPIFY_PLATFORM,
       captures: [home],
       captureKeys: ['k1'],
@@ -200,49 +207,140 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
       overallScore: 61,
       psi: null,
       isLimited: false,
-      llmCostCents: 0.5,
+      llmCostCents,
       apiCostCents: 0,
       personalization: new Map(),
       steps: [{ key: 'persist', label: 'x', status: 'done' }],
     };
   }
 
-  it('keeps one result set when the same audit runs twice', async () => {
-    const { store, audit } = await queuedAudit('twice');
-    const repo = new PrismaAuditRepository(prisma);
-    // Delivered twice: a worker lost its lock while still running and BullMQ handed the job out
-    // again, so both runs claimed the audit.
-    const first = await repo.claim(audit.id, 'job-a', Date.now());
-    const second = await repo.claim(audit.id, 'job-a', Date.now());
-    expect(first).toEqual({ ok: true, run: 1 });
-    expect(second).toEqual({ ok: true, run: 2 });
-
-    const result = await resultFor(repo, audit.id);
-    // Both finish at the same moment: exactly one save wins.
-    const saved = await Promise.all([repo.persistResults(result), repo.persistResults(result)]);
-    expect(saved.filter(Boolean)).toHaveLength(1);
-    // A late save changes nothing either.
-    expect(await repo.persistResults(result)).toBe(false);
-
-    const row = await prisma.audit.findUniqueOrThrow({
-      where: { id: audit.id },
+  async function rowOf(auditId: string) {
+    return prisma.audit.findUniqueOrThrow({
+      where: { id: auditId },
       include: { findings: true, pages: true },
     });
-    expect(row.status).toBe('done');
+  }
+
+  async function remove(store: { id: string }, audit: { id: string }) {
+    await prisma.audit.delete({ where: { id: audit.id } });
+    await prisma.store.delete({ where: { id: store.id } });
+  }
+
+  it('prevents a stale worker from saving once another worker claimed the audit', async () => {
+    const { store, audit } = await queuedAudit('stale');
+    const repo = new PrismaAuditRepository(prisma);
+    // Worker A starts the audit, then stalls (it lost its BullMQ lock or its heartbeat went
+    // stale) and the audit is delivered again: Worker B claims it while A is still running.
+    const a = await repo.claim(audit.id, 'job-s', Date.now() - 1_000);
+    const b = await repo.claim(audit.id, 'job-s', Date.now());
+    expect(a).toEqual({ ok: true, run: 1 });
+    expect(b).toEqual({ ok: true, run: 2 });
+    if (!a.ok || !b.ok) throw new Error('claims failed');
+    const before = await rowOf(audit.id);
+
+    // Every write Worker A attempts is refused, and says so.
+    expect(await repo.heartbeat(audit.id, a.run)).toBe(false);
+    await repo.updateProgress(audit.id, {
+      status: 'scoring',
+      progress: 85,
+      steps: [{ key: 'score', label: 'x', status: 'running' }],
+      run: a.run,
+    });
+    expect(await repo.persistResults(await resultFor(repo, audit.id, a.run, 0.75))).toBe(false);
+    expect(
+      await repo.markFailed({
+        auditId: audit.id,
+        run: a.run,
+        code: 'TIMEOUT',
+        message: 'A timed out',
+        steps: [],
+        llmCostCents: 0.75,
+      }),
+    ).toBe(false);
+    expect(await repo.requeue({ auditId: audit.id, run: a.run, llmCostCents: 0.75 })).toBe(false);
+
+    // The audit is exactly as Worker B's claim left it: no result, no pages, no findings.
+    let row = await rowOf(audit.id);
+    expect(row).toMatchObject({
+      status: 'crawling',
+      attempts: 2,
+      progress: 0,
+      steps: [],
+      overallScore: null,
+      errorCode: null,
+      finishedAt: null,
+      llmCostCents: 0,
+      lastHeartbeatAt: before.lastHeartbeatAt,
+    });
+    expect(row.pages).toHaveLength(0);
+    expect(row.findings).toHaveLength(0);
+
+    // Worker B, which holds the audit, saves its result.
+    expect(await repo.heartbeat(audit.id, b.run)).toBe(true);
+    const result = await resultFor(repo, audit.id, b.run);
+    expect(await repo.persistResults(result)).toBe(true);
+    // A save that arrives late, from either worker, changes nothing.
+    expect(await repo.persistResults(await resultFor(repo, audit.id, a.run, 0.75))).toBe(false);
+    expect(await repo.persistResults(result)).toBe(false);
+
+    row = await rowOf(audit.id);
+    expect(row).toMatchObject({ status: 'done', attempts: 2, overallScore: 61, llmCostCents: 0.5 });
     expect(row.pages).toHaveLength(1);
     expect(row.findings).toHaveLength(result.findings.length);
     expect(new Set(row.findings.map((f) => f.checkId)).size).toBe(row.findings.length);
-    expect(row.llmCostCents).toBe(0.5);
 
-    // A finished audit cannot be claimed or moved back to running.
-    expect(await repo.claim(audit.id, 'job-a', Date.now())).toEqual({
+    // A finished audit cannot be claimed again or moved back to running.
+    expect(await repo.claim(audit.id, 'job-s', Date.now())).toEqual({
       ok: false,
       reason: 'finished',
     });
     await repo.updateProgress(audit.id, { status: 'analyzing', progress: 70, steps: [], run: 2 });
-    expect((await prisma.audit.findUniqueOrThrow({ where: { id: audit.id } })).status).toBe('done');
-    await prisma.audit.delete({ where: { id: audit.id } });
-    await prisma.store.delete({ where: { id: store.id } });
+    expect(await repo.heartbeat(audit.id, b.run)).toBe(false);
+    expect((await rowOf(audit.id)).status).toBe('done');
+    await remove(store, audit);
+  });
+
+  it('keeps one result set when two saves race (first to commit wins)', async () => {
+    const { store, audit } = await queuedAudit('race');
+    const repo = new PrismaAuditRepository(prisma);
+    const claim = await repo.claim(audit.id, 'job-r', Date.now());
+    if (!claim.ok) throw new Error('claim failed');
+    const result = await resultFor(repo, audit.id, claim.run);
+    // The same save twice at once: the second waits for the first's row lock, re-checks the
+    // fence after it commits and matches nothing.
+    const saved = await Promise.all([repo.persistResults(result), repo.persistResults(result)]);
+    expect(saved.filter(Boolean)).toHaveLength(1);
+    const row = await rowOf(audit.id);
+    expect(row.status).toBe('done');
+    expect(row.pages).toHaveLength(1);
+    expect(row.findings).toHaveLength(result.findings.length);
+    expect(row.llmCostCents).toBe(0.5);
+    await remove(store, audit);
+  });
+
+  it('lets either a save or a new claim win a race, never both', async () => {
+    const { store, audit } = await queuedAudit('save-vs-claim');
+    const repo = new PrismaAuditRepository(prisma);
+    const a = await repo.claim(audit.id, 'job-v', Date.now());
+    if (!a.ok) throw new Error('claim failed');
+    const result = await resultFor(repo, audit.id, a.run);
+    // Worker A saves at the moment the audit is delivered again and Worker B claims it.
+    const [saved, claimB] = await Promise.all([
+      repo.persistResults(result),
+      repo.claim(audit.id, 'job-v', Date.now()),
+    ]);
+    const row = await rowOf(audit.id);
+    if (saved) {
+      expect(claimB).toEqual({ ok: false, reason: 'finished' });
+      expect(row).toMatchObject({ status: 'done', attempts: 1 });
+      expect(row.findings).toHaveLength(result.findings.length);
+    } else {
+      expect(claimB).toEqual({ ok: true, run: 2 });
+      expect(row).toMatchObject({ status: 'crawling', attempts: 2, overallScore: null });
+      expect(row.findings).toHaveLength(0);
+      expect(row.pages).toHaveLength(0);
+    }
+    await remove(store, audit);
   });
 
   it('ignores the writes of a superseded run', async () => {
@@ -253,32 +351,35 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
     if (!old.ok || !current.ok) throw new Error('claims failed');
 
     await repo.updateProgress(audit.id, { progress: 55, steps: [], run: old.run });
-    await repo.markFailed({
-      auditId: audit.id,
-      run: old.run,
-      code: 'TIMEOUT',
-      message: 'old run timed out',
-      steps: [],
-      llmCostCents: 0,
-    });
-    await repo.requeue({ auditId: audit.id, run: old.run, llmCostCents: 0 });
+    expect(
+      await repo.markFailed({
+        auditId: audit.id,
+        run: old.run,
+        code: 'TIMEOUT',
+        message: 'old run timed out',
+        steps: [],
+        llmCostCents: 0,
+      }),
+    ).toBe(false);
+    expect(await repo.requeue({ auditId: audit.id, run: old.run, llmCostCents: 0 })).toBe(false);
     let row = await prisma.audit.findUniqueOrThrow({ where: { id: audit.id } });
     expect(row).toMatchObject({ status: 'crawling', progress: 0, errorCode: null, attempts: 2 });
 
     // The current run's writes apply.
-    await repo.requeue({ auditId: audit.id, run: current.run, llmCostCents: 0.25 });
+    expect(await repo.requeue({ auditId: audit.id, run: current.run, llmCostCents: 0.25 })).toBe(
+      true,
+    );
     row = await prisma.audit.findUniqueOrThrow({ where: { id: audit.id } });
     expect(row).toMatchObject({ status: 'queued', lastHeartbeatAt: null, llmCostCents: 0.25 });
-    await prisma.audit.delete({ where: { id: audit.id } });
-    await prisma.store.delete({ where: { id: store.id } });
+    await remove(store, audit);
   });
 
-  it('drops the progress and heartbeats of a run that put its audit back in line', async () => {
+  it('ignores every write of a run once its audit is back in line', async () => {
     const { store, audit } = await queuedAudit('requeued');
     const repo = new PrismaAuditRepository(prisma);
     const claim = await repo.claim(audit.id, 'job-c', Date.now());
     if (!claim.ok) throw new Error('claim failed');
-    await repo.requeue({ auditId: audit.id, run: claim.run, llmCostCents: 0 });
+    expect(await repo.requeue({ auditId: audit.id, run: claim.run, llmCostCents: 0 })).toBe(true);
 
     // Late writes from that run (a timed-out pipeline still running in the background).
     await repo.updateProgress(audit.id, {
@@ -287,15 +388,57 @@ describe.skipIf(!url)('PrismaAuditRepository (Postgres)', () => {
       steps: [],
       run: claim.run,
     });
-    await repo.heartbeat(audit.id, claim.run);
-    expect(await prisma.audit.findUniqueOrThrow({ where: { id: audit.id } })).toMatchObject({
+    expect(await repo.heartbeat(audit.id, claim.run)).toBe(false);
+    expect(await repo.persistResults(await resultFor(repo, audit.id, claim.run))).toBe(false);
+    expect(
+      await repo.markFailed({
+        auditId: audit.id,
+        run: claim.run,
+        code: 'TIMEOUT',
+        message: 'late failure',
+        steps: [],
+        llmCostCents: 0,
+      }),
+    ).toBe(false);
+    const row = await rowOf(audit.id);
+    expect(row).toMatchObject({
       status: 'queued',
       progress: 0,
       lastHeartbeatAt: null,
       attempts: 1,
+      errorCode: null,
+      overallScore: null,
     });
-    await prisma.audit.delete({ where: { id: audit.id } });
-    await prisma.store.delete({ where: { id: store.id } });
+    expect(row.findings).toHaveLength(0);
+    await remove(store, audit);
+  });
+
+  it('ignores a dead-looking run once the reconciler put its audit back in line', async () => {
+    const { store, audit } = await queuedAudit('reconciled');
+    const repo = new PrismaAuditRepository(prisma);
+    const claim = await repo.claim(audit.id, 'job-d', Date.now());
+    if (!claim.ok) throw new Error('claim failed');
+    // What reconcileAudits writes for a running audit whose heartbeat went stale.
+    await prisma.audit.update({
+      where: { id: audit.id },
+      data: { status: 'queued', progress: 0, steps: [], lastHeartbeatAt: null },
+    });
+    // The run was only slow: it wakes up and tries to fail the audit, then to save.
+    expect(
+      await repo.markFailed({
+        auditId: audit.id,
+        run: claim.run,
+        code: 'TIMEOUT',
+        message: 'slow run',
+        steps: [],
+        llmCostCents: 0,
+      }),
+    ).toBe(false);
+    expect(await repo.persistResults(await resultFor(repo, audit.id, claim.run))).toBe(false);
+    // Still in line for its next run, which can claim it.
+    expect((await rowOf(audit.id)).status).toBe('queued');
+    expect(await repo.claim(audit.id, 'job-d', Date.now())).toEqual({ ok: true, run: 2 });
+    await remove(store, audit);
   });
 
   it('claims only active, unexpired audits with runs left, and abandons only dead ones', async () => {

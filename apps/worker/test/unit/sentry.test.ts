@@ -188,7 +188,7 @@ describe('runAudit error reporting', () => {
 
   it('reports internal failures and a failed failure write, without store or email', async () => {
     class BrokenRepo extends MemoryAuditRepository {
-      override async markFailed(): Promise<void> {
+      override async markFailed(): Promise<boolean> {
         throw new Error('database unavailable');
       }
     }
