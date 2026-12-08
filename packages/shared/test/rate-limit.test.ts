@@ -44,6 +44,32 @@ describe('auditRateLimitDecision', () => {
   });
 });
 
+describe('active audits per requester (ADR-016)', () => {
+  const max = AUDIT_RATE_LIMITS.activePerRequester;
+  it('stops an account or anonymous IP with too many audits waiting or running', () => {
+    for (const authenticated of [true, false]) {
+      const d = auditRateLimitDecision(
+        { ipBurst: 0, active: max, accountDay: 0, anonymousDay: 0 },
+        { authenticated, admin: false },
+      );
+      expect(d).toMatchObject({ ok: false, code: 'RATE_LIMITED', limit: 'active_audits' });
+    }
+    expect(auditRateLimitDecision({ ipBurst: 0, active: max - 1, accountDay: 0 }, user)).toEqual({
+      ok: true,
+    });
+  });
+  it('exempts admins and applies only when counted', () => {
+    expect(auditRateLimitDecision({ ipBurst: 0, active: max + 5, accountDay: 0 }, admin)).toEqual({
+      ok: true,
+    });
+    expect(auditRateLimitDecision({ ipBurst: 0, accountDay: 0 }, user)).toEqual({ ok: true });
+  });
+  it('still cuts off bursts first', () => {
+    const d = auditRateLimitDecision({ ipBurst: AUDIT_RATE_LIMITS.ipBurst.max, active: max }, anon);
+    expect(d).toMatchObject({ ok: false, limit: 'ip_burst' });
+  });
+});
+
 describe('anonymous limit while bot protection is weak', () => {
   it('caps anonymous audits from all networks per hour only when counted', () => {
     const max = AUDIT_RATE_LIMITS.anonymousPerHourWeakCaptcha;

@@ -18,6 +18,8 @@ import type { AuditStatusView, StepStatus } from '@storelens/shared';
 import { Badge, cn } from '@storelens/ui';
 
 const POLL_MS = 2_000;
+/** A delayed audit can wait a long time for a worker: poll gently (ADR-016). */
+const DELAYED_POLL_MS = 30_000;
 const ACTIVE = new Set(['queued', 'crawling', 'analyzing', 'scoring']);
 
 /** What each real pipeline step does, in plain words (shown while it runs). */
@@ -108,11 +110,14 @@ export function AuditProgress({ initial }: { initial: AuditStatusView }) {
   const startedAt = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = ACTIVE.has(status.status);
+  // Still in line longer than usual (or its worker restarted): it keeps its place, nothing failed.
+  const delayed = running && status.delayed === true;
 
   // Poll the status endpoint until the audit finishes.
   useEffect(() => {
     if (!ACTIVE.has(status.status)) return;
     let cancelled = false;
+    let wait = delayed ? DELAYED_POLL_MS : POLL_MS;
     const tick = async () => {
       try {
         const res = await fetch(`/api/audits/${status.id}`, { cache: 'no-store' });
@@ -123,20 +128,21 @@ export function AuditProgress({ initial }: { initial: AuditStatusView }) {
             if (lines.length) setLog((l) => [...l, ...lines].slice(-40));
             setStatus(next);
             setPollError(false);
+            wait = next.delayed ? DELAYED_POLL_MS : POLL_MS;
             if (next.status === 'done') router.replace(`/audits/${next.id}/report`);
           }
         } else if (!cancelled) setPollError(true);
       } catch {
         if (!cancelled) setPollError(true);
       }
-      if (!cancelled) timer.current = setTimeout(tick, POLL_MS);
+      if (!cancelled) timer.current = setTimeout(tick, wait);
     };
-    timer.current = setTimeout(tick, POLL_MS);
+    timer.current = setTimeout(tick, wait);
     return () => {
       cancelled = true;
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [status.id, status.status, router, seen]);
+  }, [status.id, status.status, delayed, router, seen]);
 
   // Elapsed timer while running.
   useEffect(() => {
@@ -248,26 +254,32 @@ export function AuditProgress({ initial }: { initial: AuditStatusView }) {
               ) : null}
               <div className="relative">
                 <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                  {running
-                    ? `Step ${Math.min(doneCount + 1, status.steps.length)} of ${status.steps.length}`
-                    : failed
-                      ? 'Stopped'
-                      : 'Finished'}
+                  {delayed
+                    ? 'In line'
+                    : running
+                      ? `Step ${Math.min(doneCount + 1, status.steps.length)} of ${status.steps.length}`
+                      : failed
+                        ? 'Stopped'
+                        : 'Finished'}
                 </div>
                 <div className="mt-1.5 text-lg font-semibold" aria-live="polite">
                   {failed
                     ? 'We could not finish this audit'
-                    : running
-                      ? (current?.label ?? 'Starting…')
-                      : 'Your report is ready'}
+                    : delayed
+                      ? 'Still in line'
+                      : running
+                        ? (current?.label ?? 'Starting…')
+                        : 'Your report is ready'}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {failed
                     ? (status.errorMessage ?? 'Something went wrong on our side.')
-                    : running
-                      ? (current?.message ??
-                        (current ? STEP_DETAIL[current.key] : 'Waiting for a free audit worker…'))
-                      : 'Opening the report…'}
+                    : delayed
+                      ? 'Our audit service is busier than usual or restarting, so this is taking longer. Your audit keeps its place and starts automatically — you can leave this page and come back with the same link.'
+                      : running
+                        ? (current?.message ??
+                          (current ? STEP_DETAIL[current.key] : 'Waiting for a free audit worker…'))
+                        : 'Opening the report…'}
                 </p>
               </div>
             </div>

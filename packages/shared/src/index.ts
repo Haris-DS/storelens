@@ -13,3 +13,4 @@ export * from './pixels';
 export * from './store-insights';
 export * from './catalog';
 export * from './maintenance';
+export * from './audit-queue';

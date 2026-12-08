@@ -2,13 +2,15 @@ import { MARKET_CODES } from '@storelens/analytics';
 import 'server-only';
 import type { Prisma } from '@storelens/db';
 import {
+  ACTIVE_AUDIT_STATUSES,
   ANON_RETENTION_DAYS,
   AUDIT_CACHE_TTL_MS,
   AUDIT_ERROR_MESSAGES,
+  AUDIT_QUEUE,
   AUDIT_RATE_LIMITS,
   AuditStepsSchema,
   InvalidStoreUrlError,
-  STALE_AUDIT_MS,
+  auditLiveness,
   auditRateLimitDecision,
   checkAuditAllowance,
   normalizeStoreUrl,
@@ -48,7 +50,7 @@ export interface CreateAuditResult {
   cached: boolean;
 }
 
-const ACTIVE_STATUSES = ['queued', 'crawling', 'analyzing', 'scoring'] as const;
+const ACTIVE_STATUSES = ACTIVE_AUDIT_STATUSES;
 
 /**
  * Suspended accounts cannot audit; everyone else is held to their plan's monthly audits and
@@ -165,8 +167,9 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
 
   await enforceAuditRateLimits(params);
 
-  // 24h cache per store (logged-in users may force a re-run). Only finished audits and audits
-  // still within the stall window are reused: a stuck audit must never be handed out again.
+  // 24h cache per store (logged-in users may force a re-run). Finished audits and audits still
+  // in line or running are reused (an audit waiting for a worker keeps its place, ADR-016);
+  // expired and failed ones never are.
   const targetMarket =
     params.targetMarket && MARKET_CODES.includes(params.targetMarket)
       ? params.targetMarket
@@ -196,7 +199,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
           { status: 'done' },
           {
             status: { in: [...ACTIVE_STATUSES] },
-            createdAt: { gte: new Date(now - STALE_AUDIT_MS) },
+            createdAt: { gte: new Date(now - AUDIT_QUEUE.expireAfterMs) },
           },
         ],
       },
@@ -273,9 +276,10 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
 }
 
 /**
- * Rate limits (shared policy in @storelens/shared/rate-limit): per-IP burst for everyone,
- * 3/day for anonymous IPs, 25/day per account (admins exempt). Counts come from the Audit table
- * (ADR-005) so no extra infrastructure sits on the hot path.
+ * Rate limits (shared policy in @storelens/shared/rate-limit): per-IP burst for everyone, at most
+ * 3 audits waiting or running per account or anonymous IP, 3/day for anonymous IPs, 25/day per
+ * account (admins exempt from the last three). Counts come from the Audit table (ADR-005) so no
+ * extra infrastructure sits on the hot path.
  */
 async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> {
   if (!params.ipHash)
@@ -286,8 +290,15 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
   const daySince = new Date(now - AUDIT_RATE_LIMITS.dayMs);
   const hourSince = new Date(now - AUDIT_RATE_LIMITS.hourMs);
   const countGlobal = !params.userId && Boolean(params.weakBotProtection);
-  const [ipBurst, daily, anonymousGlobalHour] = await Promise.all([
+  // Audits this requester has in line or running (the expired ones the worker will skip excluded).
+  const activeWhere = {
+    status: { in: [...ACTIVE_STATUSES] },
+    createdAt: { gte: new Date(now - AUDIT_QUEUE.expireAfterMs) },
+    ...(params.userId ? { userId: params.userId } : { ipHash: params.ipHash, userId: null }),
+  };
+  const [ipBurst, active, daily, anonymousGlobalHour] = await Promise.all([
     prisma.audit.count({ where: { ipHash: params.ipHash, createdAt: { gte: burstSince } } }),
+    params.isAdmin ? Promise.resolve(undefined) : prisma.audit.count({ where: activeWhere }),
     params.userId
       ? prisma.audit.count({ where: { userId: params.userId, createdAt: { gte: daySince } } })
       : prisma.audit.count({
@@ -299,8 +310,8 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
   ]);
   const decision = auditRateLimitDecision(
     params.userId
-      ? { ipBurst, accountDay: daily }
-      : { ipBurst, anonymousDay: daily, anonymousGlobalHour },
+      ? { ipBurst, active, accountDay: daily }
+      : { ipBurst, active, anonymousDay: daily, anonymousGlobalHour },
     { authenticated: Boolean(params.userId), admin: Boolean(params.isAdmin) },
   );
   if (!decision.ok) {
@@ -311,27 +322,38 @@ async function enforceAuditRateLimits(params: CreateAuditParams): Promise<void> 
   }
 }
 
-/** Status payload for the live progress screen (ADR-004). */
+/**
+ * Status payload for the live progress screen (ADR-004). An audit waiting for a worker is never
+ * failed for waiting (ADR-016): past AUDIT_QUEUE.delayedAfterMs it is reported as delayed (still
+ * in line) and only after AUDIT_QUEUE.expireAfterMs with no live worker is it failed as STALLED.
+ */
 export async function getAuditStatus(auditId: string): Promise<AuditStatusView | null> {
   let audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
   if (!audit) return null;
-  // Lazy stall detection: works even when the worker (which would normally finish or fail the
-  // audit) is offline. The progress screen stops polling and shows the STALLED message.
-  if (
-    (ACTIVE_STATUSES as readonly string[]).includes(audit.status) &&
-    Date.now() - audit.createdAt.getTime() > STALE_AUDIT_MS
-  ) {
+  let now = Date.now();
+  // Lazy expiry: works even when no worker runs for a day (the worker's reconciler does the same).
+  if (auditLiveness(audit, now) === 'expired') {
     await db().audit.updateMany({
-      where: { id: auditId, status: { in: [...ACTIVE_STATUSES] } },
+      where: {
+        id: auditId,
+        status: { in: [...ACTIVE_STATUSES] },
+        createdAt: { lt: new Date(now - AUDIT_QUEUE.expireAfterMs) },
+        // Never fail an audit a worker is running.
+        OR: [
+          { lastHeartbeatAt: null },
+          { lastHeartbeatAt: { lt: new Date(now - AUDIT_QUEUE.heartbeatStaleMs) } },
+        ],
+      },
       data: {
         status: 'failed',
         errorCode: 'STALLED',
         errorMessage: AUDIT_ERROR_MESSAGES.STALLED,
-        finishedAt: new Date(),
+        finishedAt: new Date(now),
       },
     });
     audit = await db().audit.findUnique({ where: { id: auditId }, include: { store: true } });
     if (!audit) return null;
+    now = Date.now();
   }
   const code = (audit.errorCode as AuditErrorCode | null) ?? null;
   return {
@@ -352,5 +374,6 @@ export async function getAuditStatus(auditId: string): Promise<AuditStatusView |
     createdAt: audit.createdAt.toISOString(),
     finishedAt: audit.finishedAt?.toISOString() ?? null,
     pdfStatus: audit.pdfStatus,
+    delayed: auditLiveness(audit, now) === 'delayed',
   };
 }

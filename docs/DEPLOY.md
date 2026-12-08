@@ -52,6 +52,8 @@ The audit browser renders untrusted pages, so it runs inside Chromium's sandbox:
 
 The admin overview (`/admin`) shows when the worker was last started and warns when a dispatch fails, Redis is down or audits have waited more than 10 minutes.
 
+**If the worker cannot run** (a GitHub Actions outage, a used-up minutes quota, dispatch errors), audits are not lost and nothing needs re-running by hand (ADR-016): they stay queued in Postgres, the progress screen says "Still in line", and the next worker run of any kind finishes them — the next audit's dispatch, the daily 04:05 UTC run, or **Actions → Worker → Run workflow** once Actions works again. On start the worker re-creates any job Redis lost and restarts audits whose worker died mid-run. Audits still waiting after 24 hours are failed as `STALLED` and the merchant is asked to run them again.
+
 ## 5. Cloudflare Turnstile
 
 Create a widget for your domain (Managed mode). Put the site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret in `TURNSTILE_SECRET_KEY` (Vercel), then redeploy. Production refuses anonymous audits without a secret. Cloudflare's documented test keys (`1x00000000000000000000AA` and friends) are accepted so the public audit keeps working, but they always pass and give no bot protection. While production runs on test keys it logs a warning and allows at most 20 anonymous audits an hour across all visitors; signed-in accounts keep their own limit.

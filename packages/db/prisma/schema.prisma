@@ -365,13 +365,18 @@ model Audit {
   pdfRequestedAt DateTime?
 
   /// BullMQ job id for traceability.
-  jobId      String?
-  startedAt  DateTime?
-  finishedAt DateTime?
+  jobId           String?
+  /// Worker runs started for this audit, retries and recoveries included (ADR-016). Each run's
+  /// writes are fenced to its own number, so a superseded run never overwrites a newer one.
+  attempts        Int       @default(0)
+  /// Written by the worker while it runs the audit; a stale heartbeat means that worker is gone.
+  lastHeartbeatAt DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
   /// Anonymous audits are deleted after this time (30 days); cleared on claim.
-  expiresAt  DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   store       Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user        User?             @relation(fields: [userId], references: [id], onDelete: SetNull)

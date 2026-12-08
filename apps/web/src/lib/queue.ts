@@ -3,6 +3,7 @@ import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import {
   QUEUE_NAMES,
+  auditJobId,
   type AuditJobData,
   type MaintenanceJobData,
   type PdfJobData,
@@ -112,8 +113,12 @@ export async function wakeWorker(): Promise<void> {
   await Promise.allSettled(calls);
 }
 
+/**
+ * Enqueue an audit (one job per audit: adding it again is a no-op). If the job is ever lost, the
+ * worker's reconciler re-creates it from the Audit row (ADR-016).
+ */
 export async function enqueueAudit(auditId: string): Promise<string | undefined> {
-  const job = await queues().audit.add('audit', { auditId }, { jobId: `audit-${auditId}` });
+  const job = await queues().audit.add('audit', { auditId }, { jobId: auditJobId(auditId) });
   await wakeWorker();
   return job.id;
 }

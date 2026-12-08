@@ -206,21 +206,13 @@ export const CRAWL_BUDGET = {
   minRequestIntervalMs: 1_000,
   maxRedirects: 5,
   /**
-   * Whole audit job limit (4 minutes; the stall cut-off is 10). The AI step gets whatever is left
-   * after the crawl, minus a reserve for scoring and saving, so it can never fail the audit.
+   * Whole audit job limit (4 minutes). The AI step gets whatever is left after the crawl, minus a
+   * reserve for scoring and saving, so it can never fail the audit.
    */
   jobTimeoutMs: 240_000,
 } as const;
 
 export const AUDIT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * An audit still queued/running this long after creation is treated as stalled (worker offline
- * or crashed): it is marked failed with STALLED, never reused from the cache, and skipped by the
- * worker if the job is picked up later. Generous vs the 3-minute job budget to allow for queue
- * wait and a cold-starting worker.
- */
-export const STALE_AUDIT_MS = 10 * 60 * 1000;
 
 export const ANON_RATE_LIMIT = { max: 3, windowMs: 24 * 60 * 60 * 1000 } as const;
 
