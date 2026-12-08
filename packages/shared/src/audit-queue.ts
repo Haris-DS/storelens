@@ -34,6 +34,12 @@ export const AUDIT_QUEUE = {
   /** Queued audits younger than this are left to the request that is still enqueuing them. */
   reconcileGraceMs: 60_000,
   /**
+   * A queued audit whose job failed before any run claimed it (a fault on our side: database,
+   * storage, configuration; it uses up no run) gets its job back only this long after that
+   * failure. Re-created at once, a lasting fault would loop and be reported every few seconds.
+   */
+  failedJobRetryAfterMs: 15 * 60_000,
+  /**
    * Worker runs per audit, the first one included: transient-error retries and recoveries after
    * a worker died all count. An audit that keeps killing its worker fails instead of looping.
    */

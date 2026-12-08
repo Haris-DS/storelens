@@ -26,6 +26,11 @@ export interface ReconcileResult {
   gaveUp: number;
   /** Audits older than AUDIT_QUEUE.expireAfterMs with no live worker: failed (STALLED). */
   expired: number;
+  /**
+   * Queued audits whose job failed before it could start them, too recently to try again
+   * (AUDIT_QUEUE.failedJobRetryAfterMs).
+   */
+  deferred: number;
 }
 
 export interface ReconcileInput {
@@ -53,7 +58,14 @@ export async function reconcileAudits(input: ReconcileInput): Promise<ReconcileR
   const now = input.now ?? Date.now();
   const scope: Prisma.AuditWhereInput = input.storeIds ? { storeId: { in: input.storeIds } } : {};
   const abandoned = abandonedSince(now);
-  const result: ReconcileResult = { checked: 0, requeued: 0, restarted: 0, gaveUp: 0, expired: 0 };
+  const result: ReconcileResult = {
+    checked: 0,
+    requeued: 0,
+    restarted: 0,
+    gaveUp: 0,
+    expired: 0,
+    deferred: 0,
+  };
 
   // 1. Expire what waited too long. Its job, if any, is skipped by the worker's claim.
   const expired = await prisma.audit.updateMany({
@@ -118,6 +130,17 @@ async function reconcileOne(
   const jobId = auditJobId(audit.id);
   const state = await queue.getJobState(jobId);
   if (IN_QUEUE.has(state)) return;
+  if (state === 'failed' && audit.status === 'queued') {
+    // Every attempt failed before a run claimed the audit: a fault on our side (database,
+    // storage, configuration) that uses up no run. Try again only after a pause, so a lasting
+    // fault costs one retry per audit every failedJobRetryAfterMs instead of a loop that keeps
+    // the worker busy and reports the fault every few seconds.
+    const job = await queue.getJob(jobId);
+    if (job?.finishedOn && now - job.finishedOn < AUDIT_QUEUE.failedJobRetryAfterMs) {
+      result.deferred += 1;
+      return;
+    }
+  }
 
   // The queue no longer holds it: missing ('unknown'), or finished without an outcome in
   // Postgres (the run died, or failed before it could claim the audit).

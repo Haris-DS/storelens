@@ -1,7 +1,12 @@
 import * as Sentry from '@sentry/node';
 import { Worker, type Job } from 'bullmq';
 import { ALL_CHECKS } from '@storelens/checks';
-import { disconnectPrisma, getPrisma, syncCheckDefinitions } from '@storelens/db';
+import {
+  disconnectPrisma,
+  getPrisma,
+  pendingMigrations,
+  syncCheckDefinitions,
+} from '@storelens/db';
 import {
   AUDIT_QUEUE,
   AuditJobDataSchema,
@@ -29,6 +34,25 @@ async function main(): Promise<void> {
   initSentry(env);
 
   const prisma = getPrisma();
+  // The worker runs `main` as soon as it is merged; production applies the migrations only when
+  // the web app is deployed. Until then, take no job (they wait in Redis): new code on the old
+  // schema would fail every audit (ADR-016).
+  const pending = await pendingMigrations(prisma);
+  if (pending === null) {
+    logger.warn('no migration history in the database (_prisma_migrations); schema not checked');
+  } else if (pending.length > 0) {
+    logger.fatal(
+      { pending },
+      'database migrations pending: deploy the web app (it applies them) before the worker runs; no job was taken',
+    );
+    Sentry.captureMessage(
+      `Worker stopped: ${pending.length} database migration(s) pending`,
+      'error',
+    );
+    await Sentry.flush(2_000);
+    await disconnectPrisma();
+    process.exit(1);
+  }
   const synced = await syncCheckDefinitions(
     prisma,
     ALL_CHECKS.map((c) => c.meta),
@@ -118,11 +142,17 @@ async function main(): Promise<void> {
   // Postgres is the source of truth for audits waiting on a worker (ADR-016): on start, every 5
   // minutes and before an idle exit, re-create the job of any audit the queue lost.
   let reconciling: Promise<number> | undefined;
+  let reconcileFailureReported = false;
   const reconcile = (): Promise<number> => {
     reconciling ??= reconcileAudits({ prisma, queue: queues.audit, log: logger })
       .then((r) => r.requeued)
       .catch((error: unknown) => {
         logger.warn({ err: error }, 'audit queue reconciliation failed');
+        // Lost audits are only recovered by this pass: report it, once per worker run.
+        if (!reconcileFailureReported) {
+          reconcileFailureReported = true;
+          Sentry.captureException(error, { tags: { stage: 'reconcile' } });
+        }
         return 0;
       })
       .finally(() => {
@@ -199,7 +229,9 @@ async function main(): Promise<void> {
         else if (Date.now() - idleSince >= idleLimit) {
           // Last look at Postgres: an on-demand worker must not exit while an audit it could run
           // is missing from the queue (the next run may be hours away).
-          if ((await reconcile()) > 0) {
+          // A job may also have started while the reconciler ran: shutting down now would cut it
+          // off and use up one of its runs.
+          if ((await reconcile()) > 0 || health.activeJobs > 0) {
             idleSince = Date.now();
             return;
           }

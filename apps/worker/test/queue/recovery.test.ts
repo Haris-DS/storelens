@@ -221,7 +221,14 @@ describe.skipIf(!dbUrl || !redisUrl)('audit queue recovery (Postgres + Redis)', 
       expect(await queue.getJobState(auditJobId(waiting.id))).toBe('unknown');
 
       const result = await reconcileAudits({ prisma, queue, storeIds: [storeId] });
-      expect(result).toEqual({ checked: 2, requeued: 2, restarted: 1, gaveUp: 0, expired: 1 });
+      expect(result).toEqual({
+        checked: 2,
+        requeued: 2,
+        restarted: 1,
+        gaveUp: 0,
+        expired: 1,
+        deferred: 0,
+      });
       expect(await queue.getJobState(auditJobId(waiting.id))).toBe('waiting');
       expect(await queue.getJobState(auditJobId(interrupted.id))).toBe('waiting');
       // Still being enqueued by its request: left alone until the grace period is over.
@@ -264,6 +271,41 @@ describe.skipIf(!dbUrl || !redisUrl)('audit queue recovery (Postgres + Redis)', 
     },
     PIPELINE_TIMEOUT_MS + 60_000,
   );
+
+  it('waits before re-creating the job of an audit that failed before it started', async () => {
+    const audit = await newAudit({ ageMs: 2 * 60_000 });
+    const jobId = auditJobId(audit.id);
+    await queue.add('audit', { auditId: audit.id }, { jobId });
+    // Every attempt fails before the claim (say, storage is misconfigured): no run is used up.
+    const worker = startWorker(async () => {
+      throw new Error('storage misconfigured');
+    });
+    try {
+      await waitFor(async () => (await queue.getJobState(jobId)) === 'failed', 30_000);
+    } finally {
+      await worker.close();
+    }
+    expect(await prisma.audit.findUniqueOrThrow({ where: { id: audit.id } })).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+    });
+
+    // Right after the failure the job is left alone, so a lasting fault does not loop.
+    expect(await reconcileAudits({ prisma, queue, storeIds: [storeId] })).toMatchObject({
+      requeued: 0,
+      deferred: 1,
+    });
+    expect(await queue.getJobState(jobId)).toBe('failed');
+
+    // After the pause it gets one more chance.
+    const later = Date.now() + AUDIT_QUEUE.failedJobRetryAfterMs;
+    expect(await reconcileAudits({ prisma, queue, storeIds: [storeId], now: later })).toMatchObject(
+      { requeued: 1, deferred: 0 },
+    );
+    expect(await queue.getJobState(jobId)).toBe('waiting');
+    await queue.remove(jobId);
+    await prisma.audit.update({ where: { id: audit.id }, data: { status: 'failed' } });
+  });
 
   it(
     'retries a transient failure once and saves one result',
