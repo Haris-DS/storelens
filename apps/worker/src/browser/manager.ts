@@ -2,6 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Request } from 'playw
 import { VIEWPORTS, type Device } from '@storelens/shared';
 import type { Logger } from 'pino';
 import type { DnsGuard } from '../net/ssrf';
+import { startGuardProxy } from './guard-proxy';
 import { browserLaunchOptions } from './launch-options';
 
 const MOBILE_UA =
@@ -33,9 +34,12 @@ export interface AuditBrowser {
 }
 
 /**
- * One Chromium per audit (ADR-007/§8): sandboxed contexts, no persisted storage, DNS pinning
- * for the store host, and a route filter that refuses private/unknown hosts and non-http(s)
- * schemes for every sub-request (SSRF protection inside the browser).
+ * One Chromium per audit (ADR-007/§8): sandboxed contexts, no persisted storage, and SSRF
+ * protection in two layers. A route filter refuses non-http(s) schemes, unneeded resource types
+ * and private/unknown hosts for every request it sees. Route handlers do not see redirect hops,
+ * though, and Chromium resolves hostnames itself, so all traffic also goes through a local
+ * proxy (guard-proxy.ts) that resolves every host, hop by hop, with the DnsGuard and connects
+ * only to the addresses it vetted.
  */
 export async function launchAuditBrowser(options: AuditBrowserOptions): Promise<AuditBrowser> {
   const rules = options.pinnedHosts
@@ -44,8 +48,20 @@ export async function launchAuditBrowser(options: AuditBrowserOptions): Promise<
     .join(', ');
   const args = ['--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run'];
   if (rules) args.push(`--host-resolver-rules=${rules}`);
+  // Loopback must go through the proxy as well. Playwright adds this rule itself unless
+  // PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK is set; Chromium keeps the last value.
+  args.push('--proxy-bypass-list=<-loopback>');
 
-  const browser = await chromium.launch(browserLaunchOptions({ sandbox: options.sandbox, args }));
+  const proxy = await startGuardProxy(options.guard, options.log);
+  let browser: Browser;
+  try {
+    browser = await chromium.launch(
+      browserLaunchOptions({ sandbox: options.sandbox, args, proxy: proxy.server }),
+    );
+  } catch (error) {
+    await proxy.close();
+    throw error;
+  }
 
   const userAgentFor = (device: Device) =>
     `${device === 'mobile' ? MOBILE_UA : DESKTOP_UA} ${options.botToken}`.trim();
@@ -113,6 +129,7 @@ export async function launchAuditBrowser(options: AuditBrowserOptions): Promise<
     userAgentFor,
     async close() {
       await browser.close().catch(() => undefined);
+      await proxy.close().catch(() => undefined);
     },
   };
 }

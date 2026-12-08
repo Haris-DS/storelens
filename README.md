@@ -199,7 +199,10 @@ else `AUTH_SECRET`); disconnecting uninstalls the app from the store.
   Staff roles from `ADMIN_EMAILS` / `SUPER_ADMIN_EMAILS` need a confirmed email address.
 - **CSRF**: SameSite=Lax session cookies plus a same-origin check on every API write.
 - **SSRF**: user-supplied URLs (theme detector, audits) are resolved and checked against
-  private/reserved ranges on every redirect hop.
+  private/reserved ranges on every redirect hop. The audit browser sends all of its traffic
+  through a local proxy that applies the same check to every request, redirect, frame, image and
+  in-page fetch, and connects only to the addresses it checked (no DNS rebinding). The image
+  optimizer (`/_next/image`) serves our own images only.
 - **Payments**: Stripe webhooks are signature-verified, claimed once per event and re-read
   from Stripe before applying. **Shopify**: OAuth HMAC + state cookie, encrypted tokens,
   verified webhooks, validated pixel ids.
