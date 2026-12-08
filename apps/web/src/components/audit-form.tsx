@@ -218,7 +218,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
             disabled={busy}
             aria-invalid={Boolean(marketError)}
             className={cn(
-              'w-full min-w-0 bg-transparent text-sm outline-none sm:w-44 [&>optgroup]:bg-card [&>option]:bg-card',
+              'w-full min-w-0 bg-transparent text-base outline-none sm:w-44 pointer-fine:text-sm [&>optgroup]:bg-card [&>option]:bg-card',
               large ? 'h-12' : 'h-10',
               !market && 'text-muted-foreground',
             )}
@@ -258,7 +258,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
               Also sell or split-test in other countries?
             </button>
           ) : (
-            <fieldset className="rounded-xl border border-border bg-card/60 p-3">
+            <fieldset className="min-w-0 rounded-xl border border-border bg-card/60 p-3">
               <legend className="px-1 text-xs font-medium text-muted-foreground">
                 Other countries (up to {MAX_EXTRA_MARKETS}, any country) · each gets its own report
                 section
@@ -293,7 +293,7 @@ export function AuditForm({ siteKey, compact = false, size = 'lg', className }: 
                       if (code)
                         setExtraMarkets((prev) => (prev.includes(code) ? prev : [...prev, code]));
                     }}
-                    className="h-7 rounded-full border border-dashed border-border bg-transparent px-2 text-xs text-muted-foreground outline-none hover:text-foreground [&>optgroup]:bg-card [&>option]:bg-card"
+                    className="h-8 min-w-0 max-w-full rounded-full border border-dashed border-border bg-transparent px-2 text-base text-muted-foreground outline-none hover:text-foreground focus-visible:border-primary pointer-fine:h-7 pointer-fine:text-xs [&>optgroup]:bg-card [&>option]:bg-card"
                   >
                     <option value="">+ Add a country…</option>
                     <MarketOptions exclude={[market, ...extraMarkets]} />

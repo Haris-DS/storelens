@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowDownRight, ArrowUpRight, Lightbulb, Minus } from 'lucide-react';
+import { TableScroller } from './table-scroller';
 import {
   formatDelta,
   formatNumber,
@@ -169,17 +170,20 @@ export function DataTable<T>({
   rowKey,
   highlight,
   empty = 'No data for this period.',
+  label,
 }: {
   columns: DataTableColumn<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   highlight?: (row: T) => 'good' | 'bad' | null;
   empty?: string;
+  /** Accessible name when the table scrolls sideways; defaults to "<first column> table". */
+  label?: string;
 }) {
   if (rows.length === 0)
     return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   return (
-    <div className="-mx-5 overflow-x-auto px-5">
+    <TableScroller label={label ?? `${columns[0]?.header ?? 'Data'} table`} className="-mx-5 px-5">
       <table className="w-full min-w-[520px] text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-muted-foreground">
@@ -222,7 +226,7 @@ export function DataTable<T>({
           })}
         </tbody>
       </table>
-    </div>
+    </TableScroller>
   );
 }
 

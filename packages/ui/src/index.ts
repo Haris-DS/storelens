@@ -46,6 +46,7 @@ export {
   SourceBadge,
 } from './dashboard';
 export type { DataTableColumn } from './dashboard';
+export { TableScroller } from './table-scroller';
 export { ScoreBar, ScoreDial } from './score-dial';
 export { scoreColor } from './score-color';
 export type { ScoreDialProps } from './score-dial';

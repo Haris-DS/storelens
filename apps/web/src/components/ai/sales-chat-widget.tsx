@@ -18,7 +18,7 @@ export function SalesChatWidget() {
         <div
           role="dialog"
           aria-label="StoreLens assistant"
-          className="glass rim mb-3 flex h-[min(560px,75dvh)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl"
+          className="glass rim mb-3 flex h-[min(560px,75dvh,calc(100dvh-10.5rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl short:mb-0 short:h-[calc(100dvh-6rem)]"
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div>
@@ -49,7 +49,8 @@ export function SalesChatWidget() {
           />
         </div>
       ) : null}
-      <div className="flex justify-end">
+      {/* On short screens the open panel has its own close button and needs the launcher's room. */}
+      <div className={open ? 'flex justify-end short:hidden' : 'flex justify-end'}>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}

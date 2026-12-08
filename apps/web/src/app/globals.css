@@ -2,6 +2,8 @@
 @source '../../../../packages/ui/src';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Short viewports: landscape phones and zoomed laptops (500 CSS px tall or less). */
+@custom-variant short (@media (max-height: 31.25rem));
 
 /*
  * StoreLens design tokens — brand kit "Insight Lens".
@@ -195,6 +197,33 @@
     transform: scale(1);
   }
 }
+/* .scroll-hint-x: the edges of a horizontal scroller fade while more content lies beyond them. */
+@property --scroll-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-x {
+  0% {
+    --scroll-fade-start: 0px;
+    --scroll-fade-end: 2.5rem;
+  }
+  8% {
+    --scroll-fade-start: 2.5rem;
+  }
+  92% {
+    --scroll-fade-end: 2.5rem;
+  }
+  100% {
+    --scroll-fade-start: 2.5rem;
+    --scroll-fade-end: 0px;
+  }
+}
 
 @layer base {
   * {
@@ -221,6 +250,30 @@
 }
 
 @layer utilities {
+  /* Wide tables on small screens: scroll sideways inside the card, and fade the edge that hides
+     more columns so the table reads as scrollable. The fade is driven by the scroll position
+     (scroll-driven animation); where that is unsupported, or nothing overflows, nothing fades.
+     Put it on an inner wrapper, not on a card: a mask also clips the card's shadow. */
+  .scroll-hint-x {
+    overflow-x: auto;
+  }
+  @supports (animation-timeline: scroll()) {
+    .scroll-hint-x {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--scroll-fade-start),
+        #000 calc(100% - var(--scroll-fade-end)),
+        transparent
+      );
+      animation: scroll-fade-x linear both;
+      animation-timeline: scroll(self inline);
+    }
+    /* A pinned first column must stay crisp: fade only the end. */
+    .scroll-hint-x.scroll-hint-x-pinned {
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--scroll-fade-end)), transparent);
+    }
+  }
   /* Faint technical grid behind hero/dashboard surfaces. */
   .bg-grid {
     background-image:
@@ -258,8 +311,18 @@
   .glass {
     background: color-mix(in oklab, var(--card) 78%, transparent);
     border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border));
+    /* Unprefixed only: the build adds -webkit- for Safari. Declaring both made the build keep
+       just the prefixed one, so Chrome and Firefox drew no blur. */
     backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    box-shadow:
+      0 1px 0 0 color-mix(in oklab, white 7%, transparent) inset,
+      0 24px 60px -30px var(--shadow-color);
+  }
+  /* Opaque floating surface for menus: the .glass rim and shadow, without see-through. A blur
+     cannot work inside the blurred sticky header, so header menus must not rely on one. */
+  .surface-menu {
+    background: var(--card);
+    border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border));
     box-shadow:
       0 1px 0 0 color-mix(in oklab, white 7%, transparent) inset,
       0 24px 60px -30px var(--shadow-color);

@@ -29,7 +29,7 @@ export function DemoTeaser({ issues }: { issues: TeaserIssue[] }) {
   const shown = issues.filter((i) => i.severity === tab).slice(0, 4);
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-elevated">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-4">
         <div role="tablist" aria-label="Severity" className="flex gap-1">
           {TABS.map((t) => (
             <button
@@ -42,7 +42,7 @@ export function DemoTeaser({ issues }: { issues: TeaserIssue[] }) {
                 setOpen(null);
               }}
               className={cn(
-                'rounded-lg px-3 py-1.5 text-sm transition-colors',
+                'rounded-lg px-2.5 py-1.5 text-sm transition-colors sm:px-3',
                 tab === t
                   ? 'bg-foreground text-background'
                   : 'text-muted-foreground hover:bg-muted',

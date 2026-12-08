@@ -18,7 +18,7 @@ export function RoadmapSection() {
           }
           lede="Everything marked live works now. The roadmap is what we are building next — no feature is advertised before it ships."
         />
-        <div className="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+        <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
           <div className="glass rim rounded-3xl p-6 sm:p-8">
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 animate-pulse-dot rounded-full bg-success" aria-hidden />

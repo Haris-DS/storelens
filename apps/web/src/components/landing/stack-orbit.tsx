@@ -61,7 +61,7 @@ function Ring({ items, radius, reverse }: { items: string[]; radius: number; rev
 export function StackOrbit() {
   return (
     <section className="relative overflow-hidden py-24">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1fr_1.1fr]">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1fr_1.1fr]">
         <div>
           <SectionHeading
             align="left"
@@ -91,7 +91,7 @@ export function StackOrbit() {
           </p>
         </div>
         <div
-          className="relative mx-auto aspect-square w-[520px] max-w-none origin-center scale-[0.62] sm:scale-90 lg:scale-100 -my-24 sm:-my-6 lg:my-0"
+          className="relative aspect-square w-[520px] max-w-none origin-center justify-self-center scale-[0.62] sm:scale-90 lg:scale-100 -my-24 sm:-my-6 lg:my-0"
           aria-hidden
         >
           <div className="absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/20 blur-3xl" />

@@ -132,12 +132,15 @@ export function ReportSidebar({
     <>
       <nav
         aria-label="Report sections"
-        className="sticky top-14 z-20 -mx-4 overflow-x-auto border-b border-border bg-background/85 px-4 py-2 backdrop-blur lg:hidden print:hidden"
+        className="sticky top-16 z-20 -mx-4 overflow-x-auto border-b border-border bg-background/85 px-4 py-2 backdrop-blur lg:hidden print:hidden"
       >
         <div className="flex gap-1">{sections.map((s) => link(s, false))}</div>
       </nav>
       <aside className="hidden lg:block print:hidden">
-        <nav aria-label="Report sections" className="sticky top-20 space-y-0.5">
+        <nav
+          aria-label="Report sections"
+          className="sticky top-20 max-h-[calc(100dvh-6rem)] space-y-0.5 overflow-y-auto overscroll-contain"
+        >
           <div className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
             Report
           </div>

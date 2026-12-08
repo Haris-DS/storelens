@@ -44,16 +44,16 @@ export default async function PrintReportPage({
         details > summary::-webkit-details-marker { display: none; }
         header.site, footer.site { display: none; }
       `}</style>
-      <div className="mb-8 flex items-start justify-between border-b border-border pb-4">
+      <div className="mb-8 flex items-start justify-between gap-4 border-b border-border pb-4">
         <div>
           <div className="text-xs font-semibold uppercase tracking-widest text-primary">
             StoreLens conversion audit
           </div>
           <div className="mt-1 text-sm text-muted-foreground">{date}</div>
         </div>
-        <div className="text-right text-xs text-muted-foreground">
+        <div className="min-w-0 text-right text-xs text-muted-foreground">
           <div>Shareable link</div>
-          <div className="font-mono">{`${process.env.NEXT_PUBLIC_APP_URL ?? ''}/r/${data.audit.shareToken ?? token}`}</div>
+          <div className="font-mono break-all">{`${process.env.NEXT_PUBLIC_APP_URL ?? ''}/r/${data.audit.shareToken ?? token}`}</div>
         </div>
       </div>
       {download === '1' ? <AutoPrint /> : null}
