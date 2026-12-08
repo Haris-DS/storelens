@@ -67,7 +67,7 @@ export const WOO_OVERRIDES: Record<string, FixGuideOverride> = {
     steps: [
       'Set the threshold first: WooCommerce → Settings → Shipping → your zone → Add shipping method → Free shipping → requires “A minimum order amount” of {{freeShippingThreshold}}.',
       'Add a progress message to the cart and mini-cart: many themes have a “free shipping bar” option under Customize → WooCommerce → Cart; otherwise use a free-shipping-bar plugin.',
-      'Show the remaining amount (“You’re {{currency}}12 away from free shipping”) and a filled bar once reached.',
+      'Show the remaining amount (“You’re $12 away from free shipping”) and a filled bar once reached.',
       'Mention the threshold in the announcement bar too.',
     ],
     freeOption: 'WooCommerce core Free shipping method + your theme’s cart notice setting.',

@@ -11,6 +11,7 @@ Production runs on free tiers (ADR-013), with the audit worker on GitHub Actions
 | Captcha                   | Cloudflare Turnstile                            | Free. Needs a production widget: with Cloudflare's test keys the form works but stops no bots, so anonymous audits are capped at 20 an hour                    |
 | AI                        | Google Gemini API, free tier                    | AI-judged checks (worker) and the assistants (web). Optional fallbacks: OpenRouter, Groq, Claude                                                               |
 | Speed data                | Google PageSpeed Insights API                   | Free key; without it the 8 speed checks are "not verifiable"                                                                                                   |
+| Exchange rates            | European Central Bank daily reference rates     | Free public feed, no key or account. Shows amounts in other currencies in US dollars (ADR-017); when it is unreachable they show their ISO code instead        |
 | Email, payments, errors   | Resend, Stripe, Sentry                          | Optional; each turns on when its keys are set (Sentry and the uptime check: §8)                                                                                |
 
 Keep every service in one region (we use US East: Vercel `iad1`, Supabase `us-east-1`, Upstash `us-east-1`).

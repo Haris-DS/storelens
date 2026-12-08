@@ -39,15 +39,9 @@ function axisLabel(value: number, format: ValueFormat, currency: string): string
   const compact =
     abs >= 1000 ? `${(value / 1000).toFixed(abs >= 10_000 ? 0 : 1)}k` : `${Math.round(value)}`;
   if (format !== 'currency') return compact;
-  try {
-    const symbol =
-      new Intl.NumberFormat('en-US', { style: 'currency', currency })
-        .formatToParts(0)
-        .find((p) => p.type === 'currency')?.value ?? '';
-    return `${symbol}${compact}`;
-  } catch {
-    return compact;
-  }
+  // "$3.2k" for dollars; any other currency gets its ISO code, never its sign (ADR-017).
+  const code = currency.trim().toUpperCase();
+  return code === 'USD' ? `$${compact}` : `${code} ${compact}`;
 }
 
 function TooltipBox({ children }: { children: React.ReactNode }) {

@@ -8,6 +8,7 @@ import { ConnectShopifyForm } from '@/components/shopify/connect-form';
 import { ConnectionActions } from '@/components/shopify/connection-actions';
 import { StorePerformance } from '@/components/shopify/store-performance';
 import { db } from '@/lib/db';
+import { usdRatesFor } from '@/lib/fx';
 import { shopifyConfigured, snapshotOf } from '@/lib/shopify';
 import { loadWorkspace } from '@/lib/workspace';
 
@@ -46,6 +47,8 @@ export default async function ShopifyPage({
       snapshot: true,
     },
   });
+  // Performance is shown in US dollars (ADR-017); rates are fetched only for other currencies.
+  const rates = await usdRatesFor(...connections.map((c) => snapshotOf(c.snapshot)?.currency));
   const enabled = shopifyConfigured();
   return (
     <AppShell
@@ -112,7 +115,7 @@ export default async function ShopifyPage({
               ) : null}
               <div className="mt-5">
                 {snap ? (
-                  <StorePerformance snap={snap} />
+                  <StorePerformance snap={snap} rates={rates} />
                 ) : (
                   <p className="text-sm text-muted-foreground">No data yet — press Refresh.</p>
                 )}

@@ -1,6 +1,12 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { computeStoreSnapshot, normalizeShopDomain, pctChange } from '../src/shopify-connect';
+import {
+  computeStoreSnapshot,
+  normalizeShopDomain,
+  pctChange,
+  snapshotInUsd,
+  type StoreSnapshot,
+} from '../src/shopify-connect';
 import {
   decryptSecret,
   encryptSecret,
@@ -86,5 +92,58 @@ describe('computeStoreSnapshot', () => {
     expect(s.daily).toHaveLength(30);
     expect(s.topProducts[0]).toEqual({ title: 'Tee', revenue: 100, quantity: 2 });
     expect(pctChange(s.revenue, s.previous?.revenue)).toBe(100);
+  });
+});
+
+describe('snapshotInUsd (ADR-017)', () => {
+  const snap: StoreSnapshot = {
+    rangeDays: 30,
+    currency: 'GBP',
+    orders: 4,
+    revenue: 256,
+    aov: 64,
+    refunds: 32,
+    daily: [{ date: '2026-12-01', revenue: 128, orders: 2 }],
+    topProducts: [{ title: 'Linen shirt', revenue: 64, quantity: 1 }],
+    previous: { revenue: 128, orders: 2 },
+    truncated: false,
+    computedAt: '2026-12-07T00:00:00.000Z',
+    insights: {
+      orders: 4,
+      revenue: 256,
+      byCountry: [{ code: 'GB', orders: 4, revenue: 256, share: 1 }],
+      byChannel: [{ channel: 'web', orders: 4, revenue: 256, share: 1 }],
+      byWeekday: [{ day: 1, orders: 4, revenue: 256 }],
+      byHour: [{ hour: 9, orders: 4 }],
+      discountedShare: 0.25,
+      avgDiscountRate: 0.1,
+      returningShare: 0.5,
+      refundRate: 0.125,
+      itemsPerOrder: 1.5,
+      findings: ['12.5% of revenue was refunded.'],
+    },
+  };
+  const rates = { date: '2026-12-07', perUsd: { USD: 1, GBP: 0.64 } };
+
+  it('converts every amount and nothing else', () => {
+    const { snap: usd, convertedFrom } = snapshotInUsd(snap, rates);
+    expect(convertedFrom).toBe('GBP');
+    expect(usd).toMatchObject({ currency: 'USD', revenue: 400, aov: 100, refunds: 50, orders: 4 });
+    expect(usd.daily[0]).toEqual({ date: '2026-12-01', revenue: 200, orders: 2 });
+    expect(usd.topProducts[0]).toEqual({ title: 'Linen shirt', revenue: 100, quantity: 1 });
+    expect(usd.previous).toEqual({ revenue: 200, orders: 2 });
+    expect(usd.insights).toMatchObject({ revenue: 400, refundRate: 0.125, discountedShare: 0.25 });
+    expect(usd.insights?.byCountry[0]).toEqual({ code: 'GB', orders: 4, revenue: 400, share: 1 });
+    expect(usd.insights?.byWeekday[0]?.revenue).toBe(400);
+    // Period-over-period change is the same in any currency.
+    expect(pctChange(usd.revenue, usd.previous?.revenue)).toBe(pctChange(256, 128));
+    expect(snap.currency).toBe('GBP'); // input untouched
+  });
+
+  it('returns the snapshot unchanged when it is in dollars or has no rate', () => {
+    const inUsd = { ...snap, currency: 'USD' };
+    expect(snapshotInUsd(inUsd, rates)).toEqual({ snap: inUsd, convertedFrom: null });
+    expect(snapshotInUsd(snap, null)).toEqual({ snap, convertedFrom: null });
+    expect(snapshotInUsd({ ...snap, currency: 'PKR' }, rates).convertedFrom).toBeNull();
   });
 });

@@ -155,6 +155,68 @@ describe('buildReportData', () => {
     expect(buildReportData(withMetrics, 'admin').metrics?.monthlySessions).toBe(50_000);
   });
 
+  it('shows estimates in US dollars when the merchant entered another currency (ADR-017)', () => {
+    const uplift = {
+      metric: 'conversion_rate',
+      low: 0.05,
+      high: 0.1,
+      source: { url: 'https://example.org/study', note: 'Example study: +5–10%' },
+    };
+    const inCurrency = (currency: string, aov: number): AuditRowLike => ({
+      ...audit,
+      store: {
+        ...audit.store,
+        metrics: {
+          monthlySessions: 50_000,
+          conversionRate: 0.02,
+          aov,
+          currency,
+          source: 'manual' as const,
+          updatedAt: new Date('2026-10-31T00:00:00Z'),
+        },
+      },
+      findings: [finding(1, { check: { uplift, upliftOverride: null } })],
+    });
+    // Synthetic rates: 0.8 GBP per US dollar, so a £64 AOV is $80.
+    const rates = { date: '2026-12-07', perUsd: { USD: 1, GBP: 0.8 } };
+
+    const gbp = buildReportData(inCurrency('GBP', 64), 'owner', { storeOwner: true, rates });
+    expect(gbp.findings[0]?.revenue).toMatchObject({
+      currency: 'USD',
+      lowMonthly: 4000,
+      highMonthly: 8000,
+    });
+    expect(gbp.findings[0]?.revenue?.assumptions[0]).toContain(
+      '$80.00 AOV (≈ converted from GBP 64.00)',
+    );
+    expect(gbp.revenue).toMatchObject({ currency: 'USD', aov: 80 });
+    expect(gbp.revenue?.conversionNote).toBe(
+      '≈ converted from GBP at the European Central Bank reference rate of Dec 7, 2026',
+    );
+    // The merchant's own figures are kept as entered, for the edit form.
+    expect(gbp.metrics).toMatchObject({ aov: 64, currency: 'GBP' });
+
+    // Without rates nothing is converted: the store's currency stays, shown by its ISO code.
+    const noRates = buildReportData(inCurrency('GBP', 64), 'owner', { storeOwner: true });
+    expect(noRates.findings[0]?.revenue).toMatchObject({
+      currency: 'GBP',
+      lowMonthly: 3200,
+      highMonthly: 6400,
+    });
+    expect(noRates.revenue).toMatchObject({ currency: 'GBP', aov: 64, conversionNote: '' });
+
+    // Currencies pegged to the dollar convert without any feed.
+    const aed = buildReportData(inCurrency('AED', 293.8), 'owner', { storeOwner: true });
+    expect(aed.revenue).toMatchObject({ currency: 'USD', aov: 80 });
+    expect(aed.revenue?.conversionNote).toBe(
+      '≈ converted from AED at the official fixed rate of 3.6725 AED per US dollar',
+    );
+
+    // Dollars stay as entered, with no note.
+    const usd = buildReportData(inCurrency('USD', 80), 'owner', { storeOwner: true, rates });
+    expect(usd.revenue).toMatchObject({ currency: 'USD', aov: 80, conversionNote: '' });
+  });
+
   it('limits free-plan reports unless the creator unlocked the audit with their email', () => {
     const free = buildReportData(audit, 'owner', { paid: false });
     expect(free.limited).toBe(true);

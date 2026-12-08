@@ -19,3 +19,4 @@ Short records of decisions that are hard to reverse. Format: context → decisio
 | [013](ADR-013-free-tier-deployment.md)             | Free-tier deployment topology (amends 003)              | accepted; worker host amended by 014                  |
 | [014](ADR-014-github-actions-worker.md)            | On-demand worker on GitHub Actions (amends 013)         | accepted                                              |
 | [015](ADR-015-revenue-estimation-policy.md)        | Revenue estimation policy (sourced uplift ranges)       | accepted                                              |
+| [017](ADR-017-display-currency-usd.md)             | Every amount is shown in US dollars (ECB daily rates)   | accepted                                              |
