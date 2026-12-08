@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses `git push` to main from every clone and worktree (AGENTS.md, rule 1): changes reach main
+# only through a pull request. `pnpm install` turns this hook on by pointing core.hooksPath here.
+# It stops mistakes, not intent (`git push --no-verify` skips it, and AGENTS.md forbids that); the
+# server-side ruleset described in docs/DEPLOY.md is the real control once it is enabled.
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push: pushing to main is not allowed. Push a feature branch and open a pull request (AGENTS.md)." >&2
+    exit 1
+  fi
+done
+exit 0
