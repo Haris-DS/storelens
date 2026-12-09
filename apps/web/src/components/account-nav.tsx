@@ -5,14 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, LogOut, Shield, UserRound } from 'lucide-react';
 import { cn } from '@storelens/ui';
-import { accountIdentity, roleBadge, type AccountRole } from '@/lib/identity';
-
-type Me = {
-  email: string;
-  role: AccountRole;
-  name?: string | null;
-  username?: string | null;
-} | null;
+import { accountIdentity, menuAccount, roleBadge, type MenuAccount } from '@/lib/identity';
 
 /** Initials in a circle, or a person icon when no letter is usable. Decorative: the name is text. */
 function Avatar({ initials, large = false }: { initials: string; large?: boolean }) {
@@ -39,7 +32,8 @@ const linkCls =
  */
 export function AccountNav() {
   const pathname = usePathname();
-  const [me, setMe] = useState<Me | undefined>(undefined);
+  // Only role, name and username are kept (menuAccount): the menu never shows the address.
+  const [me, setMe] = useState<MenuAccount | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -47,8 +41,8 @@ export function AccountNav() {
     let alive = true;
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { user: null }))
-      .then((d: { user: Me }) => {
-        if (alive) setMe(d.user);
+      .then((d: { user?: unknown }) => {
+        if (alive) setMe(menuAccount(d.user));
       })
       .catch(() => {
         if (alive) setMe(null);
@@ -92,6 +86,7 @@ export function AccountNav() {
     );
 
   const identity = accountIdentity(me);
+  const named = identity.source !== 'none';
   // The badge follows the role the server returned (effective role), never profile metadata.
   const badge = roleBadge(me.role);
 
@@ -102,7 +97,7 @@ export function AccountNav() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Account menu for ${identity.primary}`}
+        aria-label={named ? `Account menu for ${identity.primary}` : 'Account menu'}
         className="btn-ghost inline-flex h-9 items-center gap-2 rounded-full pl-1.5 pr-1.5 text-sm sm:pr-3"
       >
         <Avatar initials={identity.initials} />
@@ -111,12 +106,12 @@ export function AccountNav() {
       </button>
       {open ? (
         <div className="surface-menu fixed right-4 top-[4.25rem] z-40 w-72 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 text-sm sm:absolute sm:right-0 sm:top-11">
-          {/* Name, then the role badge, then the username (or email). */}
+          {/* Name, then the role badge, then the username when there is one. */}
           <div className="mb-1 flex items-center gap-3 border-b border-border px-3 pb-3 pt-2">
             <Avatar initials={identity.initials} large />
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold text-foreground" title={identity.primary}>
-                <span className="sr-only">Signed in as </span>
+                {named ? <span className="sr-only">Signed in as </span> : null}
                 {identity.primary}
               </p>
               {badge ? (

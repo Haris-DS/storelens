@@ -1,18 +1,31 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   accountIdentity,
   cleanText,
+  displayName,
   initialsOf,
+  menuAccount,
+  NO_NAME_LABEL,
   profileName,
   roleBadge,
   usernameFromMetadata,
 } from '@/lib/identity';
 
-describe('accountIdentity: name, then username, then email', () => {
+const EMAIL = 'jordan.lee@example.com';
+
+/** Everything the header menu would render for this /api/auth/me user. */
+function menuFor(apiUser: Record<string, unknown>) {
+  const me = menuAccount(apiUser);
+  if (!me) throw new Error('signed in users always get a menu');
+  const identity = accountIdentity(me);
+  return { me, identity, badge: roleBadge(me.role), adminLink: me.role !== 'user' };
+}
+
+describe('accountIdentity: name, then username; never the email', () => {
   it('full name and username: name first, @username second', () => {
-    expect(
-      accountIdentity({ email: 'jordan@example.com', name: 'Jordan Lee', username: 'jordanlee' }),
-    ).toEqual({
+    expect(accountIdentity({ name: 'Jordan Lee', username: 'jordanlee' })).toEqual({
       primary: 'Jordan Lee',
       secondary: '@jordanlee',
       initials: 'JL',
@@ -20,69 +33,157 @@ describe('accountIdentity: name, then username, then email', () => {
     });
   });
 
-  it('full name, no username: name first, email second', () => {
-    expect(
-      accountIdentity({ email: 'jordan@example.com', name: 'Jordan Lee', username: null }),
-    ).toEqual({
-      primary: 'Jordan Lee',
-      secondary: 'jordan@example.com',
-      initials: 'JL',
-      source: 'name',
-    });
+  it('full name, no username: the name alone, with no second line', () => {
+    for (const username of [null, undefined, '', '   ', 'null', 'undefined', 'not a handle'])
+      expect(accountIdentity({ name: 'Jordan Lee', username })).toEqual({
+        primary: 'Jordan Lee',
+        secondary: null,
+        initials: 'JL',
+        source: 'name',
+      });
   });
 
-  it('username, no name: @username first, email second', () => {
-    expect(
-      accountIdentity({ email: 'jordan@example.com', name: null, username: 'jordan_lee' }),
-    ).toEqual({
+  it('username, no name: @username alone', () => {
+    expect(accountIdentity({ name: null, username: 'jordan_lee' })).toEqual({
       primary: '@jordan_lee',
-      secondary: 'jordan@example.com',
+      secondary: null,
       initials: 'JL',
       source: 'username',
     });
   });
 
-  it('neither: falls back to the email, shown once', () => {
-    expect(accountIdentity({ email: 'qa.user@example.com' })).toEqual({
-      primary: 'qa.user@example.com',
-      secondary: null,
-      initials: 'QU',
-      source: 'email',
-    });
+  it('neither: a neutral label and the person icon, not the email', () => {
+    for (const account of [{}, { name: null, username: null }, { name: '', username: '' }])
+      expect(accountIdentity(account)).toEqual({
+        primary: NO_NAME_LABEL,
+        secondary: null,
+        initials: '',
+        source: 'none',
+      });
+    expect(NO_NAME_LABEL).toBe('Your account');
   });
 
   it('never shows an empty name or a literal null/undefined', () => {
     for (const name of ['', '   ', 'null', 'undefined', 'null undefined', '\u0000\u0007']) {
-      const id = accountIdentity({ email: 'a@example.com', name, username: 'undefined' });
-      expect(id.primary).toBe('a@example.com');
-      expect(id.secondary).toBeNull();
+      expect(accountIdentity({ name, username: 'undefined' }).source).toBe('none');
+      expect(accountIdentity({ name, username: 'jordanlee' }).primary).toBe('@jordanlee');
     }
     // A missing last name in a `${first} ${last}` template.
-    expect(accountIdentity({ email: 'a@example.com', name: 'Jordan undefined' }).primary).toBe(
-      'Jordan',
-    );
+    expect(accountIdentity({ name: 'Jordan undefined' }).primary).toBe('Jordan');
     // A real word that only looks similar is kept.
-    expect(accountIdentity({ email: 'a@example.com', name: 'Null Lee' }).primary).toBe('Null Lee');
+    expect(accountIdentity({ name: 'Null Lee' }).primary).toBe('Null Lee');
   });
 
-  it('has a safe label even without an email', () => {
-    expect(accountIdentity({ email: '' })).toEqual({
-      primary: 'Your account',
+  it('an email address typed into the name is not shown', () => {
+    expect(accountIdentity({ name: EMAIL, username: null }).source).toBe('none');
+    expect(accountIdentity({ name: `Jordan ${EMAIL}`, username: 'jordanlee' })).toMatchObject({
+      primary: '@jordanlee',
       secondary: null,
-      initials: '',
-      source: 'none',
     });
+    // An "@" on its own is not an address.
+    expect(accountIdentity({ name: 'Jordan @ Acme' }).primary).toBe('Jordan @ Acme');
   });
 
   it('keeps long names and usernames whole for CSS truncation, capped at 120 characters', () => {
     const long = 'Maximiliana Alexandrovna Konstantinopolous-Vandersteen de la Cruz';
-    const id = accountIdentity({ email: 'a@example.com', name: long, username: 'a'.repeat(39) });
+    const id = accountIdentity({ name: long, username: 'a'.repeat(39) });
     expect(id.primary).toBe(long);
     expect(id.secondary).toBe(`@${'a'.repeat(39)}`);
     expect(id.initials).toBe('MC');
-    expect(accountIdentity({ email: 'a@example.com', name: 'x'.repeat(500) }).primary).toHaveLength(
-      120,
+    expect(accountIdentity({ name: 'x'.repeat(500) }).primary).toHaveLength(120);
+  });
+});
+
+describe('header menu for every role and identity combination', () => {
+  const identities = [
+    {
+      case: 'name + username',
+      name: 'Jordan Lee',
+      username: 'jordanlee',
+      primary: 'Jordan Lee',
+      secondary: '@jordanlee',
+    },
+    {
+      case: 'name only',
+      name: 'Jordan Lee',
+      username: null,
+      primary: 'Jordan Lee',
+      secondary: null,
+    },
+    {
+      case: 'username only',
+      name: null,
+      username: 'jordanlee',
+      primary: '@jordanlee',
+      secondary: null,
+    },
+    { case: 'neither', name: null, username: null, primary: 'Your account', secondary: null },
+  ];
+  const roles = [
+    { role: 'user', badge: null, adminLink: false },
+    { role: 'admin', badge: 'Admin', adminLink: true },
+    { role: 'superadmin', badge: 'Super admin', adminLink: true },
+  ];
+
+  for (const r of roles)
+    for (const i of identities)
+      it(`${r.role}, ${i.case}`, () => {
+        const view = menuFor({ email: EMAIL, role: r.role, name: i.name, username: i.username });
+        expect(view.identity.primary).toBe(i.primary);
+        expect(view.identity.secondary).toBe(i.secondary);
+        expect(view.badge).toBe(r.badge);
+        expect(view.adminLink).toBe(r.adminLink);
+        // The email is not kept, and nothing the menu renders contains it.
+        expect(view.me).not.toHaveProperty('email');
+        const shown = JSON.stringify(view);
+        expect(shown).not.toContain(EMAIL);
+        expect(shown).not.toContain('example.com');
+      });
+});
+
+describe('menuAccount: what the menu keeps from /api/auth/me', () => {
+  it('keeps role, name and username only', () => {
+    expect(
+      menuAccount({ email: EMAIL, role: 'admin', name: 'Jordan Lee', username: 'jordanlee' }),
+    ).toEqual({ role: 'admin', name: 'Jordan Lee', username: 'jordanlee' });
+  });
+
+  it('is null when signed out', () => {
+    for (const user of [null, undefined, 'x', 0]) expect(menuAccount(user)).toBeNull();
+  });
+
+  it('treats a missing or unknown role as a customer (no badge, no admin link)', () => {
+    for (const role of [undefined, null, '', 'owner', 'ADMIN', 1])
+      expect(menuAccount({ email: EMAIL, role })?.role).toBe('user');
+  });
+
+  it('ignores names and usernames that are not text', () => {
+    expect(menuAccount({ role: 'user', name: 7, username: {} })).toEqual({
+      role: 'user',
+      name: null,
+      username: null,
+    });
+  });
+});
+
+describe('the account menu component never reads the email', () => {
+  it('account-nav.tsx has no email reference outside comments', () => {
+    const source = readFileSync(
+      path.resolve(import.meta.dirname, '../src/components/account-nav.tsx'),
+      'utf8',
     );
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).toContain('menuAccount(d.user)');
+    expect(code).not.toMatch(/email/i);
+  });
+});
+
+describe('displayName', () => {
+  it('cleans the name and rejects anything shaped like an address', () => {
+    expect(displayName('  Jordan   Lee ')).toBe('Jordan Lee');
+    expect(displayName('jordan@example.com')).toBeNull();
+    expect(displayName('undefined')).toBeNull();
+    expect(displayName(42)).toBeNull();
   });
 });
 
@@ -102,11 +203,12 @@ describe('initials', () => {
     expect(initialsOf(name)).toBe(initials);
   });
 
-  it('falls back to the username, then the email, when the name has no letters', () => {
-    expect(
-      accountIdentity({ email: 'z@example.com', name: '🚀', username: 'rocket_man' }),
-    ).toMatchObject({ primary: '🚀', initials: 'RM' });
-    expect(accountIdentity({ email: 'zoe.lee@example.com', name: '🚀' }).initials).toBe('ZL');
+  it('falls back to the username, then to the icon, when the name has no letters', () => {
+    expect(accountIdentity({ name: '🚀', username: 'rocket_man' })).toMatchObject({
+      primary: '🚀',
+      initials: 'RM',
+    });
+    expect(accountIdentity({ name: '🚀' }).initials).toBe('');
   });
 });
 

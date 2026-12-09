@@ -1,25 +1,36 @@
 /**
- * How the signed-in account is named in the header menu. Display only: roles and access are
- * decided on the server (`currentUser` in lib/auth.ts, `effectiveRole`); nothing here grants
+ * How the signed-in account is named in the header account menu. Display only: roles and access
+ * are decided on the server (`currentUser` in lib/auth.ts, `effectiveRole`); nothing here grants
  * anything, and a role badge is shown only for the role the server returned.
  *
- * Priority for the main line:
- * 1. the person's name from our profile (first + last name, else full name);
- * 2. a username, when the sign-in provider gave one (StoreLens itself has no username field);
- * 3. the email address, only when there is neither.
+ * The menu never shows the email address; it stays on the Account page.
+ * - Main line: the person's name from our profile (first + last name, else full name); else
+ *   @username, when the sign-in provider gave one (StoreLens has no username field); else
+ *   "Your account".
+ * - Second line: @username under the name, only when there is one.
  */
 
 export type AccountRole = 'user' | 'admin' | 'superadmin';
 
 export interface AccountIdentity {
-  /** Main line: name, else @username, else email. Never empty. */
+  /** Main line: name, else @username, else "Your account". Never empty, never an email. */
   primary: string;
-  /** Second line, never a repeat of the first: @username, else email. Null when nothing is left. */
+  /** @username under the name; null when there is none or it is already the main line. */
   secondary: string | null;
-  /** One or two letters for the avatar; empty when no letter or digit is usable (show an icon). */
+  /** One or two letters for the avatar; empty means show the person icon. */
   initials: string;
-  source: 'name' | 'username' | 'email' | 'none';
+  source: 'name' | 'username' | 'none';
 }
+
+/** What the header menu keeps of the signed-in user: no email. */
+export interface MenuAccount {
+  role: AccountRole;
+  name: string | null;
+  username: string | null;
+}
+
+/** Main line when there is neither a name nor a username. */
+export const NO_NAME_LABEL = 'Your account';
 
 const MAX_NAME = 120;
 // Letters, digits, dot, underscore and hyphen; starts and ends with a letter or digit; at most 39
@@ -27,6 +38,9 @@ const MAX_NAME = 120;
 const HANDLE = /^[a-z0-9](?:[a-z0-9._-]{0,37}[a-z0-9])?$/i;
 // Words that string templates leave behind when a part is missing (`${first} ${last}`).
 const MISSING = new Set(['null', 'undefined']);
+// An address typed into a name field ("jordan@example.com") is never shown as a name.
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+/;
+const ROLES: ReadonlySet<string> = new Set<AccountRole>(['user', 'admin', 'superadmin']);
 
 /** Trimmed, single-spaced text without control characters or leftover "null"/"undefined". */
 export function cleanText(value: unknown): string | null {
@@ -84,30 +98,45 @@ export function initialsOf(text: string | null | undefined): string {
   return words.length > 1 ? first + firstLetter(words.at(-1)) : first;
 }
 
+/** The name to show, or null: cleaned, and never anything that looks like an email address. */
+export function displayName(value: unknown): string | null {
+  const name = cleanText(value);
+  return name && !EMAIL_LIKE.test(name) ? name : null;
+}
+
 export function accountIdentity(account: {
-  email: string;
   name?: string | null;
   username?: string | null;
 }): AccountIdentity {
-  const name = cleanText(account.name);
+  const name = displayName(account.name);
   const username = cleanHandle(account.username);
   const handle = username ? `@${username}` : null;
-  const email = cleanText(account.email);
-  const localPart = email?.split('@')[0] ?? '';
-  const fallbackInitials = initialsOf(username) || initialsOf(localPart);
 
   if (name)
     return {
       primary: name,
-      secondary: handle ?? email,
-      initials: initialsOf(name) || fallbackInitials,
+      secondary: handle,
+      initials: initialsOf(name) || initialsOf(username),
       source: 'name',
     };
   if (handle)
-    return { primary: handle, secondary: email, initials: fallbackInitials, source: 'username' };
-  if (email)
-    return { primary: email, secondary: null, initials: fallbackInitials, source: 'email' };
-  return { primary: 'Your account', secondary: null, initials: '', source: 'none' };
+    return { primary: handle, secondary: null, initials: initialsOf(username), source: 'username' };
+  return { primary: NO_NAME_LABEL, secondary: null, initials: '', source: 'none' };
+}
+
+/**
+ * What the header menu keeps from a `/api/auth/me` user: role, name and username. The email in
+ * that response (the sign-in card uses it) is dropped here, so the menu never holds it. An
+ * unknown role is treated as a customer: no badge and no admin link (the server decides access).
+ */
+export function menuAccount(user: unknown): MenuAccount | null {
+  if (!user || typeof user !== 'object') return null;
+  const u = user as Record<string, unknown>;
+  return {
+    role: typeof u.role === 'string' && ROLES.has(u.role) ? (u.role as AccountRole) : 'user',
+    name: typeof u.name === 'string' ? u.name : null,
+    username: typeof u.username === 'string' ? u.username : null,
+  };
 }
 
 /** Badge text for staff roles, as the admin console names them; null for customers. */
