@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, CircleDashed, Radar, XCircle } from 'lucide-react';
 import type { PixelAudit, PixelRow } from '@storelens/analytics';
-import { cn } from '@storelens/ui';
+import { cn, TableScroller } from '@storelens/ui';
 import { DashboardSection, Panel } from './dashboard-sections';
 
 const STATUS: Record<
@@ -58,44 +58,46 @@ export function PixelAuditSection({ audit }: { audit: PixelAudit | null }) {
               ))}
             </Panel>
           ) : null}
-          <Panel className="overflow-x-auto p-0">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="px-4 py-2.5 font-medium">Tag</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">ID</th>
-                  <th className="px-4 py-2.5 font-medium">What we saw</th>
-                </tr>
-              </thead>
-              <tbody>
-                {audit.rows.map((r) => {
-                  const s = STATUS[r.status];
-                  return (
-                    <tr key={r.key} className="border-b border-border/60 last:border-0 align-top">
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {CATEGORY_LABEL[r.category]}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn('inline-flex items-center gap-1.5 font-medium', s.tone)}
-                        >
-                          <s.Icon className="h-4 w-4" aria-hidden />
-                          {s.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                        {r.ids.length > 0 ? r.ids.join(', ') : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{r.note}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <Panel className="overflow-hidden p-0">
+            <TableScroller label="Tracking tags table" hintClassName="px-4 pb-3">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                    <th className="px-4 py-2.5 font-medium">Tag</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium">ID</th>
+                    <th className="px-4 py-2.5 font-medium">What we saw</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.rows.map((r) => {
+                    const s = STATUS[r.status];
+                    return (
+                      <tr key={r.key} className="border-b border-border/60 last:border-0 align-top">
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{r.name}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {CATEGORY_LABEL[r.category]}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={cn('inline-flex items-center gap-1.5 font-medium', s.tone)}
+                          >
+                            <s.Icon className="h-4 w-4" aria-hidden />
+                            {s.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                          {r.ids.length > 0 ? r.ids.join(', ') : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{r.note}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroller>
           </Panel>
           {audit.webPixels.app + audit.webPixels.custom > 0 ? (
             <p className="text-xs text-muted-foreground">

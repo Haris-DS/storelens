@@ -52,7 +52,7 @@ export function ThemeDetector() {
         <label htmlFor="td-url" className="sr-only">
           Store URL
         </label>
-        <div className="flex flex-1 items-center gap-2 rounded-2xl bg-background/60 px-4">
+        <div className="flex flex-1 items-center gap-2 rounded-2xl border border-transparent bg-background/60 px-4 transition-colors focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
           <Globe className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
             id="td-url"

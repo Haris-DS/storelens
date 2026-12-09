@@ -364,7 +364,7 @@ export default function HomePage() {
       {/* Demo explorer */}
       <section className="relative overflow-hidden py-24">
         <NightSky stars={24} beams={false} />
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr]">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr]">
           <div>
             <SectionHeading
               align="left"

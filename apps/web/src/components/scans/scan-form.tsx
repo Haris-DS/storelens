@@ -48,7 +48,7 @@ export function ScanForm() {
           onChange={(e) => setUrl(e.target.value)}
           placeholder="competitor-store.com"
           autoComplete="off"
-          className="h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
+          className="h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-base pointer-fine:text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
         />
         <button
           type="submit"

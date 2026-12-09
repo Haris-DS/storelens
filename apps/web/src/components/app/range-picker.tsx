@@ -94,7 +94,7 @@ export function RangePicker({
             type="date"
             value={start}
             onChange={(e) => setStart(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
+            className="h-9 rounded-md border border-input bg-background px-2 text-base pointer-fine:text-sm"
           />
           <span className="text-sm text-muted-foreground">to</span>
           <label className="sr-only" htmlFor="range-end">
@@ -105,7 +105,7 @@ export function RangePicker({
             type="date"
             value={end}
             onChange={(e) => setEnd(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
+            className="h-9 rounded-md border border-input bg-background px-2 text-base pointer-fine:text-sm"
           />
           <button
             type="submit"

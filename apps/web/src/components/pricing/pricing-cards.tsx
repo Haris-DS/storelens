@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, Crown, Gem, Loader2, Minus, Rocket, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { FEATURE_LABELS, type PlanFeatures, type PlanLimits } from '@storelens/shared';
-import { cn } from '@storelens/ui';
+import { cn, TableScroller } from '@storelens/ui';
 
 export interface PricingPlan {
   id: string;
@@ -285,82 +285,96 @@ export function PricingCards({ plans, viewer }: { plans: PricingPlan[]; viewer: 
       </p>
 
       {/* Compare plans (from the same admin-managed limits and features) */}
-      <div className="glass mt-14 overflow-x-auto rounded-3xl">
-        <table className="w-full min-w-[620px] text-sm">
-          <caption className="sr-only">Compare plans</caption>
-          <thead>
-            <tr className="border-b border-border">
-              <th scope="col" className="px-6 py-4 text-left">
-                <span className="font-heading text-xl">Compare plans</span>
-              </th>
-              {plans.map((p) => (
+      <div className="glass mt-14 overflow-hidden rounded-3xl">
+        <TableScroller label="Compare plans table" hintClassName="px-4 pb-4" pinnedFirstColumn>
+          <table className="w-full min-w-[30rem] text-sm sm:min-w-[620px]">
+            <caption className="sr-only">Compare plans</caption>
+            <thead>
+              <tr className="border-b border-border">
                 <th
-                  key={p.id}
                   scope="col"
-                  className={cn(
-                    'font-heading px-4 py-4 text-center text-lg',
-                    p.highlighted && 'text-primary',
-                  )}
+                  className="px-6 py-4 text-left max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:w-36 max-sm:bg-card max-sm:px-4 max-sm:shadow-[inset_-1px_0_0_var(--border)]"
                 >
-                  {p.name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              [
-                'Store audits per month',
-                (p: PricingPlan) => limitText(p.limits.auditsPerMonth, ''),
-              ],
-              [
-                'Different stores per month',
-                (p: PricingPlan) => limitText(p.limits.storesPerMonth, ''),
-              ],
-              ['Audit history', (p: PricingPlan) => historyText(p.limits.historyDays)],
-            ].map(([label, fn]) => (
-              <tr key={label as string} className="border-b border-border/60">
-                <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
-                  {label as string}
+                  <span className="font-heading text-xl">Compare plans</span>
                 </th>
                 {plans.map((p) => (
-                  <td key={p.id} className="px-4 py-3 text-center font-medium tabular-nums">
-                    {(fn as (p: PricingPlan) => string)(p).trim()}
-                  </td>
+                  <th
+                    key={p.id}
+                    scope="col"
+                    className={cn(
+                      'font-heading px-4 py-4 text-center text-lg',
+                      p.highlighted && 'text-primary',
+                    )}
+                  >
+                    {p.name}
+                  </th>
                 ))}
               </tr>
-            ))}
-            <tr className="border-b border-border/60">
-              <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
-                Full CRO, UX, speed, SEO & analytics audit
-              </th>
-              {plans.map((p) => (
-                <td key={p.id} className="px-4 py-3">
-                  <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
-                </td>
+            </thead>
+            <tbody>
+              {[
+                [
+                  'Store audits per month',
+                  (p: PricingPlan) => limitText(p.limits.auditsPerMonth, ''),
+                ],
+                [
+                  'Different stores per month',
+                  (p: PricingPlan) => limitText(p.limits.storesPerMonth, ''),
+                ],
+                ['Audit history', (p: PricingPlan) => historyText(p.limits.historyDays)],
+              ].map(([label, fn]) => (
+                <tr key={label as string} className="border-b border-border/60">
+                  <th
+                    scope="row"
+                    className="px-6 py-3 text-left font-normal text-muted-foreground max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:w-36 max-sm:bg-card max-sm:px-4 max-sm:shadow-[inset_-1px_0_0_var(--border)]"
+                  >
+                    {label as string}
+                  </th>
+                  {plans.map((p) => (
+                    <td key={p.id} className="px-4 py-3 text-center font-medium tabular-nums">
+                      {(fn as (p: PricingPlan) => string)(p).trim()}
+                    </td>
+                  ))}
+                </tr>
               ))}
-            </tr>
-            {(Object.keys(FEATURE_LABELS) as Array<keyof PlanFeatures>).map((k) => (
-              <tr key={k} className="border-b border-border/60 last:border-0">
-                <th scope="row" className="px-6 py-3 text-left font-normal text-muted-foreground">
-                  {FEATURE_LABELS[k]}
+              <tr className="border-b border-border/60">
+                <th
+                  scope="row"
+                  className="px-6 py-3 text-left font-normal text-muted-foreground max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:w-36 max-sm:bg-card max-sm:px-4 max-sm:shadow-[inset_-1px_0_0_var(--border)]"
+                >
+                  Full CRO, UX, speed, SEO & analytics audit
                 </th>
                 {plans.map((p) => (
                   <td key={p.id} className="px-4 py-3">
-                    {p.features[k] ? (
-                      <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
-                    ) : (
-                      <Minus
-                        className="mx-auto h-4 w-4 text-muted-foreground/60"
-                        aria-label="Not included"
-                      />
-                    )}
+                    <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
                   </td>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+              {(Object.keys(FEATURE_LABELS) as Array<keyof PlanFeatures>).map((k) => (
+                <tr key={k} className="border-b border-border/60 last:border-0">
+                  <th
+                    scope="row"
+                    className="px-6 py-3 text-left font-normal text-muted-foreground max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:w-36 max-sm:bg-card max-sm:px-4 max-sm:shadow-[inset_-1px_0_0_var(--border)]"
+                  >
+                    {FEATURE_LABELS[k]}
+                  </th>
+                  {plans.map((p) => (
+                    <td key={p.id} className="px-4 py-3">
+                      {p.features[k] ? (
+                        <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />
+                      ) : (
+                        <Minus
+                          className="mx-auto h-4 w-4 text-muted-foreground/60"
+                          aria-label="Not included"
+                        />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroller>
       </div>
     </div>
   );

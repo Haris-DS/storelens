@@ -32,7 +32,7 @@ export function Brand({ size = 30 }: { size?: number }) {
   return (
     <Link href="/" className="flex items-center gap-2" aria-label="StoreLens home">
       <BrandMark size={size} />
-      <span className="text-[20px] font-bold leading-none tracking-[-0.03em]">
+      <span className="text-lg font-bold leading-none tracking-[-0.03em] min-[360px]:text-[20px]">
         Store<span className="text-primary">Lens</span>
       </span>
     </Link>

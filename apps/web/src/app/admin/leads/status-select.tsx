@@ -28,7 +28,7 @@ export function LeadStatusSelect({ leadId, status }: { leadId: string; status: L
         value={value}
         disabled={saving}
         onChange={(e) => change(e.target.value as LeadStatus)}
-        className="ml-2 rounded-md border border-input bg-background px-2 py-1 text-sm capitalize text-foreground"
+        className="ml-2 rounded-md border border-input bg-background px-2 py-1 text-base pointer-fine:text-sm capitalize text-foreground"
       >
         {LEAD_STATUSES.map((s) => (
           <option key={s} value={s}>

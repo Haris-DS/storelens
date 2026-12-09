@@ -53,7 +53,7 @@ export function AnalyticsPreview() {
           ))}
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
           <div className={PANEL}>
             <div className="mb-3 flex items-baseline justify-between gap-2">
               <h3 className="text-sm font-semibold">Conversion rate · last 28 days</h3>

@@ -2,6 +2,7 @@ import { isStaff } from '@storelens/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckCircle2, Receipt } from 'lucide-react';
+import { TableScroller } from '@storelens/ui';
 import { AppShell } from '@/components/app-shell';
 import { BillingPortalButton } from '@/components/account/billing-portal-button';
 import { PlanSummary } from '@/components/account/plan-summary';
@@ -61,7 +62,7 @@ export default async function BillingPage({
           seconds. Refresh if it hasn’t updated yet.
         </p>
       ) : null}
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_1fr]">
         {ws.overview ? (
           <PlanSummary
             ent={ws.overview.ent}
@@ -109,52 +110,56 @@ export default async function BillingPage({
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold tracking-tight">Payment history</h2>
-        <div className="glass mt-3 overflow-x-auto rounded-2xl">
+        <div className="glass mt-3 overflow-hidden rounded-2xl">
           {payments.length === 0 ? (
             <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
               <Receipt className="h-6 w-6" aria-hidden />
               No payments yet.
             </div>
           ) : (
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="px-5 py-3 font-medium">Date</th>
-                  <th className="px-5 py-3 font-medium">Description</th>
-                  <th className="px-5 py-3 text-right font-medium">Amount</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">
-                    <span className="sr-only">Invoice</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((p) => (
-                  <tr key={p.id} className="border-b border-border/60 last:border-0">
-                    <td className="px-5 py-3 text-muted-foreground">
-                      {p.createdAt.toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                    </td>
-                    <td className="px-5 py-3">{p.description ?? 'StoreLens subscription'}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">
-                      {formatPrice(p.amountCents, p.currency)}
-                    </td>
-                    <td className={`px-5 py-3 capitalize ${STATUS[p.status] ?? ''}`}>{p.status}</td>
-                    <td className="px-5 py-3 text-right">
-                      {p.receiptUrl ? (
-                        <a
-                          href={p.receiptUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-primary underline-offset-2 hover:underline"
-                        >
-                          Invoice
-                        </a>
-                      ) : null}
-                    </td>
+            <TableScroller label="Payment history table" hintClassName="px-5 pb-3">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                    <th className="px-5 py-3 font-medium">Date</th>
+                    <th className="px-5 py-3 font-medium">Description</th>
+                    <th className="px-5 py-3 text-right font-medium">Amount</th>
+                    <th className="px-5 py-3 font-medium">Status</th>
+                    <th className="px-5 py-3 font-medium">
+                      <span className="sr-only">Invoice</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {payments.map((p) => (
+                    <tr key={p.id} className="border-b border-border/60 last:border-0">
+                      <td className="px-5 py-3 text-muted-foreground">
+                        {p.createdAt.toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                      </td>
+                      <td className="px-5 py-3">{p.description ?? 'StoreLens subscription'}</td>
+                      <td className="px-5 py-3 text-right tabular-nums">
+                        {formatPrice(p.amountCents, p.currency)}
+                      </td>
+                      <td className={`px-5 py-3 capitalize ${STATUS[p.status] ?? ''}`}>
+                        {p.status}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {p.receiptUrl ? (
+                          <a
+                            href={p.receiptUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-primary underline-offset-2 hover:underline"
+                          >
+                            Invoice
+                          </a>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroller>
           )}
         </div>
       </section>

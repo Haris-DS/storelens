@@ -54,13 +54,13 @@ export function SiteFooter() {
           </AuditLink>
         </div>
         {COLUMNS.map((c) => (
-          <nav key={c.title} aria-label={c.title} className="flex flex-col gap-2.5">
-            <span className="font-heading text-lg text-foreground">{c.title}</span>
+          <nav key={c.title} aria-label={c.title} className="flex flex-col">
+            <span className="font-heading mb-1 text-lg text-foreground">{c.title}</span>
             {c.links.map(([href, label]) =>
               href === '/#audit' ? (
                 <AuditLink
                   key={href}
-                  className="text-muted-foreground transition-colors hover:text-foreground"
+                  className="py-2 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {label}
                 </AuditLink>
@@ -68,7 +68,7 @@ export function SiteFooter() {
                 <Link
                   key={href}
                   href={href}
-                  className="text-muted-foreground transition-colors hover:text-foreground"
+                  className="py-2 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {label}
                 </Link>
@@ -78,7 +78,7 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-border/60">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 pb-24 pt-5 text-xs text-muted-foreground sm:px-6 lg:pb-5 lg:pr-24">
           <p>© {new Date().getFullYear()} StoreLens</p>
           <p>Read-only audits · No install · Public pages only</p>
         </div>

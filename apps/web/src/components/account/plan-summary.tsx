@@ -98,7 +98,7 @@ export function PlanSummary({
           </Link>
         ) : null}
       </div>
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
         <UsageBar label="Audits this month" used={usage.audits} limit={ent.limits.auditsPerMonth} />
         <UsageBar label="Stores this month" used={usage.stores} limit={ent.limits.storesPerMonth} />
       </div>

@@ -101,15 +101,15 @@ export function TrustSection() {
 
         {/* Honest comparison */}
         <div className="glass rim mt-10 overflow-hidden rounded-3xl">
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b border-border px-5 py-4 sm:gap-x-10 sm:px-8">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 border-b border-border px-4 py-4 sm:gap-x-10 sm:px-8">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
-              <span className="font-heading text-xl">What sets the report apart</span>
+              <span className="font-heading text-lg sm:text-xl">What sets the report apart</span>
             </div>
-            <span className="font-heading w-20 text-center text-lg text-primary sm:w-28">
+            <span className="font-heading w-16 text-center text-base text-primary sm:w-28 sm:text-lg">
               StoreLens
             </span>
-            <span className="w-20 text-center text-xs text-muted-foreground sm:w-28">
+            <span className="w-16 text-center text-xs text-muted-foreground sm:w-28">
               Typical checklist
             </span>
           </div>
@@ -117,17 +117,17 @@ export function TrustSection() {
             {COMPARE.map(([label, us, them]) => (
               <li
                 key={label}
-                className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b border-border/60 px-5 py-3 text-sm last:border-0 sm:gap-x-10 sm:px-8"
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 border-b border-border/60 px-4 py-3 text-sm last:border-0 sm:gap-x-10 sm:px-8"
               >
                 <span>{label}</span>
-                <span className="flex w-20 justify-center sm:w-28">
+                <span className="flex w-16 justify-center sm:w-28">
                   {us ? (
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-success/15 text-success">
                       <Check className="h-3.5 w-3.5" aria-label="Yes" />
                     </span>
                   ) : null}
                 </span>
-                <span className="flex w-20 justify-center text-muted-foreground sm:w-28">
+                <span className="flex w-16 justify-center text-muted-foreground sm:w-28">
                   {them ? (
                     <Check className="h-4 w-4" aria-label="Yes" />
                   ) : (

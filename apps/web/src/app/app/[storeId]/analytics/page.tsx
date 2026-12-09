@@ -165,7 +165,8 @@ export default async function AnalyticsPage({
           </ChartCard>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        {/* Stacked: the Devices card holds a 5-column table that a half-width card cuts off. */}
+        <div className="grid gap-6">
           <ChartCard
             title="Purchase funnel"
             description="Share of sessions reaching each step"
@@ -200,7 +201,8 @@ export default async function AnalyticsPage({
           />
         </ChartCard>
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        {/* Tables stay full width: in a half-width card a 5-6 column table was cut mid-value. */}
+        <div className="grid gap-6">
           <ChartCard title="Top products" insight={s.insights.products}>
             <DataTable columns={productColumns} rows={s.products} rowKey={(r) => r.key} />
           </ChartCard>

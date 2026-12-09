@@ -52,7 +52,7 @@ export function ReportAi({ target }: { target: { auditId: string } | { shareToke
   return (
     <section
       id="ai-analyst"
-      className="glass rim scroll-mt-24 overflow-hidden rounded-3xl print:hidden"
+      className="glass rim scroll-mt-32 lg:scroll-mt-24 overflow-hidden rounded-3xl print:hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3">

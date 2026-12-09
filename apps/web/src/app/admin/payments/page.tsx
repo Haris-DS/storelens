@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { TableScroller } from '@storelens/ui';
 import { RefundButton } from '@/components/admin/forms';
 import { requireSuperAdmin } from '@/lib/admin';
 import { loadPaymentStats } from '@/lib/admin-billing';
@@ -84,7 +85,7 @@ export default async function AdminPaymentsPage({
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map(([l, v]) => (
           <div key={l} className="rounded-2xl border border-border bg-card p-4">
             <div className="text-xs text-muted-foreground">{l}</div>
@@ -115,83 +116,88 @@ export default async function AdminPaymentsPage({
         ))}
       </nav>
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-        <table className="w-full min-w-[820px] text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="px-4 py-2.5 font-medium">Date</th>
-              <th className="px-4 py-2.5 font-medium">Customer</th>
-              <th className="px-4 py-2.5 font-medium">Plan</th>
-              <th className="px-4 py-2.5 text-right font-medium">Amount</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
-              <th className="px-4 py-2.5 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.map((p) => (
-              <tr key={p.id} className="border-b border-border/60 last:border-0">
-                <td className="px-4 py-2.5 text-muted-foreground">
-                  {p.createdAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
-                </td>
-                <td className="px-4 py-2.5">
-                  {p.user ? (
-                    <Link href={`/admin/users/${p.user.id}`} className="hover:underline">
-                      {p.user.email}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">{p.stripeCustomerId ?? '—'}</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  {p.planId ? (plans.get(p.planId) ?? p.planId) : '—'}
-                  {p.interval ? (
-                    <span className="text-muted-foreground">
-                      {' '}
-                      · {p.interval === 'year' ? 'yearly' : 'monthly'}
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <TableScroller label="Payments table" hintClassName="px-4 pb-3">
+          <table className="w-full min-w-[820px] text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="px-4 py-2.5 font-medium">Date</th>
+                <th className="px-4 py-2.5 font-medium">Customer</th>
+                <th className="px-4 py-2.5 font-medium">Plan</th>
+                <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.id} className="border-b border-border/60 last:border-0">
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    {p.createdAt.toLocaleString('en-US', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {p.user ? (
+                      <Link href={`/admin/users/${p.user.id}`} className="hover:underline">
+                        {p.user.email}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">{p.stripeCustomerId ?? '—'}</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {p.planId ? (plans.get(p.planId) ?? p.planId) : '—'}
+                    {p.interval ? (
+                      <span className="text-muted-foreground">
+                        {' '}
+                        · {p.interval === 'year' ? 'yearly' : 'monthly'}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-medium tabular-nums">
+                    {formatPrice(p.amountCents, p.currency)}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${TONE[p.status] ?? ''}`}
+                    >
+                      {p.status}
                     </span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-2.5 text-right font-medium tabular-nums">
-                  {formatPrice(p.amountCents, p.currency)}
-                </td>
-                <td className="px-4 py-2.5">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${TONE[p.status] ?? ''}`}
-                  >
-                    {p.status}
-                  </span>
-                </td>
-                <td className="px-4 py-2.5 text-right">
-                  <span className="inline-flex items-center gap-3">
-                    {p.receiptUrl ? (
-                      <a
-                        href={p.receiptUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-primary hover:underline"
-                      >
-                        Invoice
-                      </a>
-                    ) : null}
-                    {p.status === 'succeeded' && mode !== 'off' ? (
-                      <RefundButton
-                        id={p.id}
-                        label={formatPrice(p.amountCents, p.currency) ?? ''}
-                      />
-                    ) : null}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {payments.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
-                  No payments {filter ? `with status “${filter}”` : 'yet'}.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <span className="inline-flex items-center gap-3">
+                      {p.receiptUrl ? (
+                        <a
+                          href={p.receiptUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-primary hover:underline"
+                        >
+                          Invoice
+                        </a>
+                      ) : null}
+                      {p.status === 'succeeded' && mode !== 'off' ? (
+                        <RefundButton
+                          id={p.id}
+                          label={formatPrice(p.amountCents, p.currency) ?? ''}
+                        />
+                      ) : null}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {payments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                    No payments {filter ? `with status “${filter}”` : 'yet'}.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </TableScroller>
       </div>
     </div>
   );
