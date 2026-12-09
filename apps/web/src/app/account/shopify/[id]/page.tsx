@@ -127,15 +127,15 @@ export default async function StoreControlPage({
                 Checks your Shopify settings against what shoppers in your target market expect.
               </p>
             </div>
-            <form className="flex items-center gap-2 text-sm">
-              <label htmlFor="mk" className="text-muted-foreground">
+            <form className="flex min-w-0 max-w-full items-center gap-2 text-sm">
+              <label htmlFor="mk" className="shrink-0 text-muted-foreground">
                 Market
               </label>
               <select
                 id="mk"
                 name="market"
                 defaultValue={market ?? ''}
-                className="h-9 rounded-lg border border-input bg-background/60 px-2 text-sm"
+                className="h-9 min-w-0 rounded-lg border border-input bg-background/60 px-2 text-base pointer-fine:text-sm"
               >
                 <option value="">Choose…</option>
                 {MARKET_REGIONS.map((r) => (
@@ -157,7 +157,7 @@ export default async function StoreControlPage({
             </p>
           ) : (
             <>
-              <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="mt-5 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   ['Store currency', settings.currency],
                   [

@@ -16,7 +16,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24">
+    <section id={id} className="scroll-mt-32 lg:scroll-mt-24">
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
       {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
       <div className="mt-4 space-y-3">{children}</div>

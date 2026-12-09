@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { cn } from '@storelens/ui';
+import { cn, TableScroller } from '@storelens/ui';
 import { ApprovalButtons } from '@/components/admin/approval-buttons';
 import { DeleteButton } from '@/components/admin/delete-button';
 import { EditLink } from '@/components/admin/edit-link';
@@ -103,7 +103,7 @@ export default async function AdminSignupsPage({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           { label: 'Waiting for approval', value: pending.length },
           { label: 'New accounts (7 days)', value: signups7d },
@@ -172,78 +172,80 @@ export default async function AdminSignupsPage({
             </Link>
           ))}
         </nav>
-        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-4 py-2.5 font-medium">When</th>
-                <th className="px-4 py-2.5 font-medium">Email</th>
-                <th className="px-4 py-2.5 font-medium">What happened</th>
-                <th className="px-4 py-2.5 font-medium">Account</th>
-                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((e) => {
-                const label = eventLabel(e.kind, e.method);
-                return (
-                  <tr key={e.id} className="border-b border-border/60 last:border-0">
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
-                      {when(e.createdAt)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {e.user ? (
-                        <Link href={`/admin/users/${e.user.id}`} className="hover:underline">
-                          {e.email}
-                        </Link>
-                      ) : (
-                        e.email
-                      )}
-                    </td>
-                    <td className={cn('px-4 py-2.5', label.tone)}>{label.text}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
-                      {e.user
-                        ? (STATUS[e.user.status] ?? e.user.status)
-                        : e.kind === 'signup'
-                          ? 'not confirmed yet'
-                          : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {e.user?.status === 'pending' ? (
-                          <ApprovalButtons userId={e.user.id} email={e.email} />
-                        ) : null}
-                        {/* Every row: edit the account (when there is one) and delete the log entry. */}
-                        <EditLink
-                          href={e.user ? `/admin/users/${e.user.id}` : null}
-                          what={e.email}
-                          disabledReason={
-                            e.kind === 'signup'
-                              ? 'No account to edit yet: the email has not been confirmed'
-                              : 'No account to edit: no account exists for this email'
-                          }
-                        />
-                        {owner ? (
-                          <DeleteButton
-                            url={`/api/admin/auth-events/${e.id}`}
-                            what={`this log entry for ${e.email} (the account itself is not deleted)`}
-                            compact
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <TableScroller label="Sign-ups and logins table" hintClassName="px-4 pb-3">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="px-4 py-2.5 font-medium">When</th>
+                  <th className="px-4 py-2.5 font-medium">Email</th>
+                  <th className="px-4 py-2.5 font-medium">What happened</th>
+                  <th className="px-4 py-2.5 font-medium">Account</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => {
+                  const label = eventLabel(e.kind, e.method);
+                  return (
+                    <tr key={e.id} className="border-b border-border/60 last:border-0">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
+                        {when(e.createdAt)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {e.user ? (
+                          <Link href={`/admin/users/${e.user.id}`} className="hover:underline">
+                            {e.email}
+                          </Link>
+                        ) : (
+                          e.email
+                        )}
+                      </td>
+                      <td className={cn('px-4 py-2.5', label.tone)}>{label.text}</td>
+                      <td className="px-4 py-2.5 text-muted-foreground">
+                        {e.user
+                          ? (STATUS[e.user.status] ?? e.user.status)
+                          : e.kind === 'signup'
+                            ? 'not confirmed yet'
+                            : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {e.user?.status === 'pending' ? (
+                            <ApprovalButtons userId={e.user.id} email={e.email} />
+                          ) : null}
+                          {/* Every row: edit the account (when there is one) and delete the log entry. */}
+                          <EditLink
+                            href={e.user ? `/admin/users/${e.user.id}` : null}
+                            what={e.email}
+                            disabledReason={
+                              e.kind === 'signup'
+                                ? 'No account to edit yet: the email has not been confirmed'
+                                : 'No account to edit: no account exists for this email'
+                            }
                           />
-                        ) : null}
-                      </div>
+                          {owner ? (
+                            <DeleteButton
+                              url={`/api/admin/auth-events/${e.id}`}
+                              what={`this log entry for ${e.email} (the account itself is not deleted)`}
+                              compact
+                            />
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {events.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                      No activity recorded yet. New sign-ups and sign-ins appear here from now on.
                     </td>
                   </tr>
-                );
-              })}
-              {events.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                    No activity recorded yet. New sign-ups and sign-ins appear here from now on.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
+                ) : null}
+              </tbody>
+            </table>
+          </TableScroller>
         </div>
         <p className="text-xs text-muted-foreground">
           Last 200 events, kept for 180 days. Passwords and IP addresses are never stored.

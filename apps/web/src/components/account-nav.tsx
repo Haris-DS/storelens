@@ -8,7 +8,7 @@ import { ChevronDown, LayoutDashboard, LogOut, Shield, UserRound } from 'lucide-
 type Me = { email: string; role: 'user' | 'admin' | 'superadmin' } | null;
 
 const linkCls =
-  'rounded-full px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground';
+  'whitespace-nowrap rounded-full px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground min-[360px]:px-3';
 
 /**
  * Header account area. Resolved in the browser from /api/auth/me so it is correct on every
@@ -51,7 +51,8 @@ export function AccountNav() {
   }, [open]);
 
   // Reserve space while loading so the header does not jump.
-  if (me === undefined) return <span className="inline-block h-9 w-[132px]" aria-hidden />;
+  // Below sm only "Sign in" shows, so reserve its width there (132px overflowed a 320px header).
+  if (me === undefined) return <span className="inline-block h-9 w-16 sm:w-[132px]" aria-hidden />;
 
   if (!me)
     return (
@@ -86,7 +87,7 @@ export function AccountNav() {
       {open ? (
         <div
           role="menu"
-          className="glass absolute right-0 top-11 z-40 w-60 rounded-2xl p-1.5 text-sm"
+          className="surface-menu fixed right-4 top-[4.25rem] z-40 w-60 rounded-2xl p-1.5 text-sm sm:absolute sm:right-0 sm:top-11"
         >
           <div className="truncate px-3 py-2 text-xs text-muted-foreground">
             Signed in as <span className="text-foreground">{me.email}</span>

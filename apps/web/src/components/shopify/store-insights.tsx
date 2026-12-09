@@ -72,7 +72,7 @@ export function StoreInsightsPanel({ insights }: { insights: StoreInsights }) {
   const bestHours = [...insights.byHour].sort((a, b) => b.orders - a.orders).slice(0, 6);
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <Stat
           icon={<Repeat className="h-3.5 w-3.5" aria-hidden />}
           label="Returning customers"
@@ -100,7 +100,7 @@ export function StoreInsightsPanel({ insights }: { insights: StoreInsights }) {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div>
           <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <Globe2 className="h-4 w-4 text-primary" aria-hidden /> Orders by country

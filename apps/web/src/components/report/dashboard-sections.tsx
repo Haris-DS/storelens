@@ -53,7 +53,7 @@ export function DashboardSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24" aria-labelledby={`${id}-title`}>
+    <section id={id} className="scroll-mt-32 lg:scroll-mt-24" aria-labelledby={`${id}-title`}>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-primary">
@@ -116,7 +116,11 @@ export function ReportHero({
   const scored = lenses.filter((l) => l.score != null && !l.locked);
   const weakest = [...scored].sort((a, b) => (a.score ?? 0) - (b.score ?? 0))[0];
   return (
-    <section id="overview" className="scroll-mt-24 space-y-4" aria-label="Audit overview">
+    <section
+      id="overview"
+      className="scroll-mt-32 lg:scroll-mt-24 space-y-4"
+      aria-label="Audit overview"
+    >
       <Panel className="relative overflow-hidden">
         <div
           className="pointer-events-none absolute inset-0 bg-grid opacity-60 [mask-image:radial-gradient(70%_60%_at_80%_0%,black,transparent)]"
@@ -206,7 +210,7 @@ export function ReportHero({
 function LensCard({ lens }: { lens: Lens }) {
   if (lens.locked)
     return (
-      <Panel className="flex flex-col justify-between border-dashed p-4">
+      <Panel className="flex min-w-0 flex-col justify-between border-dashed p-4">
         <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {lens.short}
         </span>
@@ -220,8 +224,8 @@ function LensCard({ lens }: { lens: Lens }) {
     );
   const v = scoreVerdict(lens.score);
   return (
-    <Panel className="p-4 transition-colors hover:border-foreground/20">
-      <div className="flex items-center justify-between gap-2">
+    <Panel className="min-w-0 p-4 transition-colors hover:border-foreground/20">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
         <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {lens.short}
         </span>
