@@ -8,7 +8,7 @@ import { cn } from '@storelens/ui';
 type Mode = 'client' | 'token';
 
 const input =
-  'h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
+  'h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-base pointer-fine:text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
 
 /**
  * Connect a store with the merchant's own Shopify app: Client ID + secret from the Dev
@@ -133,7 +133,7 @@ export function ConnectAppForm() {
           />
         </div>
         {mode === 'client' ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="app-client-id" className="block text-sm font-medium">
                 Client ID

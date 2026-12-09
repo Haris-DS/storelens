@@ -57,7 +57,8 @@ export function UpliftEditor({
     void send({ uplift: parsed.data });
   }
 
-  const field = 'rounded-md border border-input bg-background px-2 py-1 text-sm';
+  const field =
+    'rounded-md border border-input bg-background px-2 py-1 text-base pointer-fine:text-sm';
 
   return (
     <div className="w-full sm:w-auto">
@@ -75,7 +76,7 @@ export function UpliftEditor({
         </button>
       </div>
       {open ? (
-        <form onSubmit={submit} className="mt-2 grid gap-2 sm:grid-cols-2">
+        <form onSubmit={submit} className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <select
             value={metric}
             onChange={(e) => setMetric(e.target.value as UpliftRange['metric'])}

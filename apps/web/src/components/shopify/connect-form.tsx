@@ -34,7 +34,7 @@ export function ConnectShopifyForm() {
           value={shop}
           onChange={(e) => setShop(e.target.value)}
           placeholder="your-store.myshopify.com"
-          className="h-11 flex-1 rounded-xl border border-input bg-background/60 px-3.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
+          className="h-11 flex-1 rounded-xl border border-input bg-background/60 px-3.5 text-base pointer-fine:text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
         />
         <button
           type="submit"

@@ -7,7 +7,7 @@ import type { PlanFeatures, PlanLimits, UserStatus } from '@storelens/shared';
 import { FEATURE_LABELS } from '@storelens/shared';
 
 const INPUT =
-  'h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus:border-primary/60';
+  'h-9 w-full rounded-lg border border-input bg-card px-2.5 text-base pointer-fine:text-sm outline-none focus:border-primary/60';
 const LABEL = 'mb-1 block text-xs font-medium text-muted-foreground';
 
 async function send(url: string, method: string, body: unknown): Promise<string | null> {
@@ -165,7 +165,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Name">
           <input className={INPUT} value={v.name} onChange={set('name')} />
         </Field>
@@ -179,7 +179,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
       <Field label="Description">
         <input className={INPUT} value={v.description} onChange={set('description')} />
       </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(
           [
             ['monthly', 'Monthly price', 'e.g. 49.00', 'Removed = “Pricing coming soon”'],
@@ -207,7 +207,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
           </Field>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Audits / month" hint="Empty = unlimited">
           <input className={INPUT} inputMode="numeric" value={v.audits} onChange={set('audits')} />
         </Field>
@@ -225,7 +225,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
       </div>
       <fieldset>
         <legend className={LABEL}>Features</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(Object.keys(FEATURE_LABELS) as Array<keyof PlanFeatures>).map((k) => (
             <label key={k} className="flex items-center gap-2 text-sm">
               <input
@@ -239,7 +239,7 @@ export function PlanEditor({ plan }: { plan: PlanEditorValue }) {
           ))}
         </div>
       </fieldset>
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_1fr]">
         <fieldset>
           <legend className={LABEL}>Pricing card items</legend>
           <p className="mb-2 text-xs text-muted-foreground">
@@ -468,7 +468,7 @@ export function UserEditor({ user }: { user: UserEditorValue }) {
         Has a subscription (unchecked = free tier)
       </label>
       {hasSub && user.canEditBilling ? (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Plan">
             <select
               className={INPUT}
@@ -627,7 +627,7 @@ export function SettingsForm({
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Free trial for new accounts</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Trial plan">
             <select
               className={INPUT}
@@ -654,7 +654,7 @@ export function SettingsForm({
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Free tier (no current plan)</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Audits / month" hint="Empty = unlimited">
             <input
               className={INPUT}

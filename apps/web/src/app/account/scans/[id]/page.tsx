@@ -181,7 +181,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
 
       {summary ? (
         <div className="space-y-6">
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
               label="Products"
               value={summary.productCount.toLocaleString()}
@@ -246,7 +246,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
                 <p className="mb-3 text-xs text-muted-foreground">
                   Compared with the scan of {when(previousAt)}.
                 </p>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {CHANGE_GROUPS.filter((g) => diff[g.key].length > 0).map((g) => (
                     <div key={g.key}>
                       <h3 className="mb-1.5 text-sm font-semibold">
@@ -280,7 +280,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
             )}
           </section>
 
-          <section className="grid gap-5 lg:grid-cols-3">
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             <div className="glass rounded-2xl p-5">
               <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
                 <Tag className="h-4 w-4 text-primary" aria-hidden /> Price bands
@@ -299,7 +299,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
             </div>
           </section>
 
-          <section className="grid gap-5 lg:grid-cols-2">
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="glass rounded-2xl p-5">
               <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
                 <PackageX className="h-4 w-4 text-primary" aria-hidden /> Biggest discounts
@@ -351,7 +351,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
             </div>
           </section>
 
-          <section className="grid gap-5 lg:grid-cols-2">
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="glass rounded-2xl p-5">
               <h2 className="mb-3 text-sm font-semibold">Top tags</h2>
               <div className="flex flex-wrap gap-1.5">

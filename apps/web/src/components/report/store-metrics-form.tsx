@@ -68,7 +68,8 @@ export function StoreMetricsForm({ storeId, initial }: StoreMetricsFormProps) {
     }
   }
 
-  const field = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+  const field =
+    'w-full rounded-md border border-input bg-background px-3 py-2 text-base pointer-fine:text-sm';
 
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="store-metrics-form">

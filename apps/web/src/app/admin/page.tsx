@@ -94,7 +94,7 @@ export default async function AdminOverviewPage() {
       <WorkerStatus />
       <section className="space-y-3">
         <h2 className="text-sm font-semibold">Business</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {business
             .filter((st) => owner || !('owner' in st))
             .map((st) => (
@@ -142,7 +142,7 @@ export default async function AdminOverviewPage() {
       </section>
       <section className="space-y-3">
         <h2 className="text-sm font-semibold">Audit operations</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {stats.map((st) => (
             <Card key={st.label}>
               <CardContent className="p-4">

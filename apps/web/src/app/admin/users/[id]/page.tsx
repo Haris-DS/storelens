@@ -98,7 +98,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           })}
         </p>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="rounded-2xl border border-border bg-card p-5">
           {admin.role === 'superadmin' && user.role !== 'superadmin' && user.id !== admin.id ? (
             <div className="mb-5 border-b border-border pb-4">

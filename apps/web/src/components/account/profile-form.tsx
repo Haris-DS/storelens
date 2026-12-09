@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 const INPUT =
-  'h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
+  'h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 text-base pointer-fine:text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
 
 export function ProfileForm({
   initial,
@@ -52,7 +52,7 @@ export function ProfileForm({
   ];
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {fields.map(([k, label, type, ac]) => (
           <div key={k}>
             <label htmlFor={`p-${k}`} className="mb-1.5 block text-sm font-medium">

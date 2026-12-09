@@ -118,7 +118,7 @@ export default async function DashboardPage() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map(({ icon: Icon, label, value, sub }) => (
           <div key={label} className="glass rounded-2xl p-5">
             <div className="flex items-center justify-between">
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_1fr]">
         <section id="new-audit" className="glass scroll-mt-24 rounded-2xl p-5">
           <h2 className="text-lg font-semibold tracking-tight">Run an audit</h2>
           <p className="mt-1 text-sm text-muted-foreground">
