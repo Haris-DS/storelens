@@ -126,7 +126,8 @@ Nothing depends on GitHub resuming or replaying runs:
   killed mid-run with SIGKILL, every Redis job wiped, a transient failure — each audit finishes
   on the next run with one result set — and a job that failed before its audit started is
   re-created only after the pause.
-- `packages/db/test/migrations.test.ts`: the pending-migration check the worker runs on start.
+- `packages/db/test/migrations.test.ts`: the pending-migration check the worker runs on start, and
+  this migration giving up on a locked `Audit` table without changing it.
 
 ## Rollback
 
@@ -134,6 +135,16 @@ Revert the change. Older code ignores the two new columns, so they can stay; the
 migrate back. The 10-minute `STALLED` rule returns with the old code.
 
 The migration was checked on a copy of production's migration level: it adds both columns with
-a constant default (no table rewrite) and applies cleanly after `20261217000000_ai_usage`. It
-waits for any transaction holding the `Audit` table; a `lock_timeout` was tried and has no
-effect, because Prisma does not run the migration inside one transaction.
+a constant default (no table rewrite, no backfill) and applies cleanly after
+`20261217000000_ai_usage`. Prisma runs a migration's statements one by one, not in one
+transaction (checked with Prisma 7.10.1 on PostgreSQL 16: a later statement that failed left the
+earlier ones applied), so:
+
+- both columns are added by one `ALTER TABLE`, which applies completely or not at all;
+- it sets `lock_timeout` to 10 seconds first. That is a session setting, so it does apply to the
+  statement after it (checked the same way). If a long transaction holds the `Audit` table, the
+  migration gives up instead of waiting while every other query on the table queues behind it.
+  The deploy then fails and the previous deployment stays live, nothing has changed, and Prisma
+  records the migration as failed: mark it rolled back and deploy again
+  ([DEPLOY.md](../DEPLOY.md#deploying-a-change), "If a migration fails"). Until then the worker
+  takes no job (the migration is still pending).
