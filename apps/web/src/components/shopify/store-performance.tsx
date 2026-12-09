@@ -62,7 +62,7 @@ export function StorePerformance({
   ];
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="rounded-2xl border border-border/70 bg-background/40 p-4">
             <div className="text-xs uppercase tracking-wider text-muted-foreground">{c.label}</div>

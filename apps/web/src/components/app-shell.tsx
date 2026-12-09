@@ -63,8 +63,8 @@ export function AppShell({
     .map((p) => p[0]?.toUpperCase())
     .join('');
   return (
-    <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-10">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+    <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-10">
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
         <div className="glass hidden items-center gap-3 rounded-2xl p-3 lg:flex">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
             {initials || 'SL'}
