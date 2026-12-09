@@ -3,7 +3,7 @@
 import { ExternalLink, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { CatalogProduct } from '@storelens/shared';
-import { cn } from '@storelens/ui';
+import { cn, TableScroller } from '@storelens/ui';
 import { money } from './format';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc' | 'discount' | 'title';
@@ -44,7 +44,7 @@ export function ProductTable({ products, origin }: { products: CatalogProduct[];
   }, [products, q, sort, filter]);
 
   const control =
-    'h-9 rounded-full border border-input bg-background/60 px-3 text-sm outline-none focus:border-primary';
+    'h-9 rounded-full border border-input bg-background/60 px-3 text-base pointer-fine:text-sm outline-none focus:border-primary';
 
   return (
     <div className="space-y-3">
@@ -98,72 +98,74 @@ export function ProductTable({ products, origin }: { products: CatalogProduct[];
       <p className="text-xs text-muted-foreground">
         {rows.length.toLocaleString()} of {products.length.toLocaleString()} products
       </p>
-      <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 font-medium">Product</th>
-              <th className="px-3 py-2 font-medium">Type</th>
-              <th className="px-3 py-2 text-right font-medium">Price</th>
-              <th className="px-3 py-2 text-right font-medium">Was</th>
-              <th className="px-3 py-2 text-right font-medium">Variants</th>
-              <th className="px-3 py-2 font-medium">Stock</th>
-              <th className="px-3 py-2 font-medium">Published</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, shown).map((p) => (
-              <tr key={p.id} className="border-t border-border">
-                <td className="max-w-72 px-3 py-2">
-                  <a
-                    href={`${origin}/products/${p.handle}`}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="inline-flex items-center gap-1 hover:text-primary"
-                  >
-                    <span className="truncate">{p.title}</span>
-                    <ExternalLink className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
-                  </a>
-                  {p.vendor ? (
-                    <div className="truncate text-xs text-muted-foreground">{p.vendor}</div>
-                  ) : null}
-                </td>
-                <td className="max-w-40 truncate px-3 py-2 text-muted-foreground">
-                  {p.type || '—'}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">
-                  {money(p.price)}
-                  {p.priceMax > p.price ? (
-                    <span className="text-xs text-muted-foreground">–{money(p.priceMax)}</span>
-                  ) : null}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                  {p.compareAt ? (
-                    <>
-                      <s>{money(p.compareAt)}</s>{' '}
-                      <span className="text-xs font-medium text-primary">
-                        −{Math.round(off(p) * 100)}%
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{p.variants}</td>
-                <td className="px-3 py-2">
-                  {p.available ? (
-                    <span className="text-xs">In stock</span>
-                  ) : (
-                    <span className="text-xs text-destructive">Sold out</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
-                  {p.publishedAt ? p.publishedAt.slice(0, 10) : '—'}
-                </td>
+      <div className="overflow-hidden rounded-xl border border-border">
+        <TableScroller label="Products table" hintClassName="px-3 pb-3">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 font-medium">Product</th>
+                <th className="px-3 py-2 font-medium">Type</th>
+                <th className="px-3 py-2 text-right font-medium">Price</th>
+                <th className="px-3 py-2 text-right font-medium">Was</th>
+                <th className="px-3 py-2 text-right font-medium">Variants</th>
+                <th className="px-3 py-2 font-medium">Stock</th>
+                <th className="px-3 py-2 font-medium">Published</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.slice(0, shown).map((p) => (
+                <tr key={p.id} className="border-t border-border">
+                  <td className="max-w-72 px-3 py-2">
+                    <a
+                      href={`${origin}/products/${p.handle}`}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="inline-flex items-center gap-1 hover:text-primary"
+                    >
+                      <span className="truncate">{p.title}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
+                    </a>
+                    {p.vendor ? (
+                      <div className="truncate text-xs text-muted-foreground">{p.vendor}</div>
+                    ) : null}
+                  </td>
+                  <td className="max-w-40 truncate px-3 py-2 text-muted-foreground">
+                    {p.type || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {money(p.price)}
+                    {p.priceMax > p.price ? (
+                      <span className="text-xs text-muted-foreground">–{money(p.priceMax)}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                    {p.compareAt ? (
+                      <>
+                        <s>{money(p.compareAt)}</s>{' '}
+                        <span className="text-xs font-medium text-primary">
+                          −{Math.round(off(p) * 100)}%
+                        </span>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{p.variants}</td>
+                  <td className="px-3 py-2">
+                    {p.available ? (
+                      <span className="text-xs">In stock</span>
+                    ) : (
+                      <span className="text-xs text-destructive">Sold out</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
+                    {p.publishedAt ? p.publishedAt.slice(0, 10) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroller>
       </div>
       {shown < rows.length ? (
         <button

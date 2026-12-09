@@ -45,7 +45,7 @@ export function PixelsForm({ id, initial }: { id: string; initial: PixelConfig }
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {PIXEL_FIELDS.map((f) => (
           <div key={f.key}>
             <label htmlFor={`px-${f.key}`} className="mb-1.5 block text-sm font-medium">
@@ -57,7 +57,7 @@ export function PixelsForm({ id, initial }: { id: string; initial: PixelConfig }
               onChange={(e) => setV({ ...v, [f.key]: e.target.value })}
               placeholder={f.placeholder}
               aria-invalid={Boolean(fields[f.key])}
-              className="h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 font-mono text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 aria-[invalid=true]:border-destructive"
+              className="h-11 w-full rounded-xl border border-input bg-background/60 px-3.5 font-mono text-base pointer-fine:text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 aria-[invalid=true]:border-destructive"
             />
             <p
               className={`mt-1 text-xs ${fields[f.key] ? 'text-destructive' : 'text-muted-foreground'}`}

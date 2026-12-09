@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useId, useState, type FormEvent } from 'react';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-input bg-background/80 px-2.5 py-1.5 text-sm outline-none focus:border-primary';
+  'mt-1 w-full rounded-lg border border-input bg-background/80 px-2.5 py-1.5 text-base pointer-fine:text-sm outline-none focus:border-primary';
 
 /**
  * Contact form shown inside the website assistant. Visitors type their details here, not in the

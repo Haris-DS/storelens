@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { formatMoney, snapshotInUsd } from '@storelens/shared';
+import { TableScroller } from '@storelens/ui';
 import { requireSuperAdmin } from '@/lib/admin';
 import { formatPrice } from '@/lib/billing';
 import { db } from '@/lib/db';
@@ -92,7 +93,7 @@ export default async function AdminSubscribersPage({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {STATUSES.map((s) => (
           <Link
             key={s}
@@ -134,104 +135,108 @@ export default async function AdminSubscribersPage({
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-        <table className="w-full min-w-[980px] text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="px-4 py-2.5 font-medium">Subscriber</th>
-              <th className="px-4 py-2.5 font-medium">Plan</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
-              <th className="px-4 py-2.5 font-medium">Billing</th>
-              <th className="px-4 py-2.5 font-medium">Since</th>
-              <th className="px-4 py-2.5 font-medium">Renews / ends</th>
-              <th className="px-4 py-2.5 text-right font-medium">Store revenue (30d)</th>
-              <th className="px-4 py-2.5 text-right font-medium">Total paid</th>
-            </tr>
-          </thead>
-          <tbody>
-            {subs.map((s) => {
-              const name = [s.user.firstName, s.user.lastName].filter(Boolean).join(' ');
-              const price =
-                s.interval === 'year' ? s.plan.priceYearlyCents : s.plan.priceMonthlyCents;
-              return (
-                <tr key={s.id} className="border-b border-border/60 last:border-0">
-                  <td className="px-4 py-2.5">
-                    <Link
-                      href={`/admin/users/${s.user.id}`}
-                      className="font-medium hover:underline"
-                    >
-                      {name || s.user.email}
-                    </Link>
-                    {name ? (
-                      <div className="text-xs text-muted-foreground">{s.user.email}</div>
-                    ) : null}
-                    {s.user.storeUrl ? (
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <TableScroller label="Subscribers table" hintClassName="px-4 pb-3">
+          <table className="w-full min-w-[980px] text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="px-4 py-2.5 font-medium">Subscriber</th>
+                <th className="px-4 py-2.5 font-medium">Plan</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 font-medium">Billing</th>
+                <th className="px-4 py-2.5 font-medium">Since</th>
+                <th className="px-4 py-2.5 font-medium">Renews / ends</th>
+                <th className="px-4 py-2.5 text-right font-medium">Store revenue (30d)</th>
+                <th className="px-4 py-2.5 text-right font-medium">Total paid</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subs.map((s) => {
+                const name = [s.user.firstName, s.user.lastName].filter(Boolean).join(' ');
+                const price =
+                  s.interval === 'year' ? s.plan.priceYearlyCents : s.plan.priceMonthlyCents;
+                return (
+                  <tr key={s.id} className="border-b border-border/60 last:border-0">
+                    <td className="px-4 py-2.5">
+                      <Link
+                        href={`/admin/users/${s.user.id}`}
+                        className="font-medium hover:underline"
+                      >
+                        {name || s.user.email}
+                      </Link>
+                      {name ? (
+                        <div className="text-xs text-muted-foreground">{s.user.email}</div>
+                      ) : null}
+                      {s.user.storeUrl ? (
+                        <div className="text-xs text-muted-foreground">
+                          {s.user.storeUrl.replace(/^https?:\/\//, '')}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {s.plan.name}
                       <div className="text-xs text-muted-foreground">
-                        {s.user.storeUrl.replace(/^https?:\/\//, '')}
+                        {s.interval === 'year' ? 'Yearly' : 'Monthly'}
+                        {price != null ? ` · ${formatPrice(price, s.plan.currency)}` : ''}
                       </div>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {s.plan.name}
-                    <div className="text-xs text-muted-foreground">
-                      {s.interval === 'year' ? 'Yearly' : 'Monthly'}
-                      {price != null ? ` · ${formatPrice(price, s.plan.currency)}` : ''}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${TONE[s.status]}`}
-                    >
-                      {s.status.replace('_', ' ')}
-                    </span>
-                    {s.cancelAtPeriodEnd ? (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        Cancels at period end
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5 text-muted-foreground">
-                    {s.stripeSubscriptionId ? 'Card (Stripe)' : 'Manual / trial'}
-                  </td>
-                  <td className="px-4 py-2.5 text-muted-foreground">{day(s.currentPeriodStart)}</td>
-                  <td className="px-4 py-2.5 text-muted-foreground">
-                    {s.status === 'trialing'
-                      ? `Trial ends ${day(s.trialEndsAt)}`
-                      : day(s.currentPeriodEnd)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
-                    {(() => {
-                      const snaps = s.user.shopifyConnections
-                        .map((c) => snapshotOf(c.snapshot))
-                        .filter((x): x is NonNullable<typeof x> => x !== null);
-                      if (!snaps.length)
-                        return <span className="text-muted-foreground">not connected</span>;
-                      return snaps
-                        .map((x) => {
-                          const { snap, convertedFrom } = snapshotInUsd(x, rates);
-                          const text = formatMoney(snap.revenue, snap.currency, {
-                            maximumFractionDigits: 0,
-                          });
-                          return convertedFrom ? `≈ ${text}` : text;
-                        })
-                        .join(' + ');
-                    })()}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
-                    {paidBy.get(s.userId) ?? '—'}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${TONE[s.status]}`}
+                      >
+                        {s.status.replace('_', ' ')}
+                      </span>
+                      {s.cancelAtPeriodEnd ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          Cancels at period end
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      {s.stripeSubscriptionId ? 'Card (Stripe)' : 'Manual / trial'}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      {day(s.currentPeriodStart)}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      {s.status === 'trialing'
+                        ? `Trial ends ${day(s.trialEndsAt)}`
+                        : day(s.currentPeriodEnd)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {(() => {
+                        const snaps = s.user.shopifyConnections
+                          .map((c) => snapshotOf(c.snapshot))
+                          .filter((x): x is NonNullable<typeof x> => x !== null);
+                        if (!snaps.length)
+                          return <span className="text-muted-foreground">not connected</span>;
+                        return snaps
+                          .map((x) => {
+                            const { snap, convertedFrom } = snapshotInUsd(x, rates);
+                            const text = formatMoney(snap.revenue, snap.currency, {
+                              maximumFractionDigits: 0,
+                            });
+                            return convertedFrom ? `≈ ${text}` : text;
+                          })
+                          .join(' + ');
+                      })()}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {paidBy.get(s.userId) ?? '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+              {subs.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
+                    No subscribers match these filters.
                   </td>
                 </tr>
-              );
-            })}
-            {subs.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
-                  No subscribers match these filters.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+              ) : null}
+            </tbody>
+          </table>
+        </TableScroller>
       </div>
     </div>
   );
