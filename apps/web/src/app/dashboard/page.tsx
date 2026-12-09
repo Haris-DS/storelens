@@ -98,7 +98,6 @@ export default async function DashboardPage() {
     <AppShell
       active="dashboard"
       name={ws.profile.name}
-      email={user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(user.role)}
       title={`Welcome${ws.profile.firstName ? `, ${ws.profile.firstName}` : ''}`}

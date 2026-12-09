@@ -3,7 +3,8 @@
  * are decided on the server (`currentUser` in lib/auth.ts, `effectiveRole`); nothing here grants
  * anything, and a role badge is shown only for the role the server returned.
  *
- * The menu never shows the email address; it stays on the Account page.
+ * The header button and the menu never show the email address; it stays on the Account page.
+ * - Header button: the role for staff (ADMIN / SUPER ADMIN), else the name, else "Account".
  * - Main line: the person's name from our profile (first + last name, else full name); else
  *   @username, when the sign-in provider gave one (StoreLens has no username field); else
  *   "Your account".
@@ -31,6 +32,8 @@ export interface MenuAccount {
 
 /** Main line when there is neither a name nor a username. */
 export const NO_NAME_LABEL = 'Your account';
+/** Header button text for a customer without a name. */
+export const TRIGGER_FALLBACK_LABEL = 'Account';
 
 const MAX_NAME = 120;
 // Letters, digits, dot, underscore and hyphen; starts and ends with a letter or digit; at most 39
@@ -137,6 +140,15 @@ export function menuAccount(user: unknown): MenuAccount | null {
     name: typeof u.name === 'string' ? u.name : null,
     username: typeof u.username === 'string' ? u.username : null,
   };
+}
+
+/**
+ * Text on the header account button: the role for staff ("Admin", "Super admin", shown in upper
+ * case), from the role the server returned; otherwise the person's name; otherwise "Account".
+ * Never a username or an email address.
+ */
+export function triggerLabel(account: { role: AccountRole; name?: string | null }): string {
+  return roleBadge(account.role) ?? displayName(account.name) ?? TRIGGER_FALLBACK_LABEL;
 }
 
 /** Badge text for staff roles, as the admin console names them; null for customers. */

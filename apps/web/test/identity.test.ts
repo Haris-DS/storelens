@@ -10,6 +10,7 @@ import {
   NO_NAME_LABEL,
   profileName,
   roleBadge,
+  triggerLabel,
   usernameFromMetadata,
 } from '@/lib/identity';
 
@@ -20,7 +21,13 @@ function menuFor(apiUser: Record<string, unknown>) {
   const me = menuAccount(apiUser);
   if (!me) throw new Error('signed in users always get a menu');
   const identity = accountIdentity(me);
-  return { me, identity, badge: roleBadge(me.role), adminLink: me.role !== 'user' };
+  return {
+    me,
+    identity,
+    trigger: triggerLabel(me),
+    badge: roleBadge(me.role),
+    adminLink: me.role !== 'user',
+  };
 }
 
 describe('accountIdentity: name, then username; never the email', () => {
@@ -124,6 +131,9 @@ describe('header menu for every role and identity combination', () => {
     { role: 'admin', badge: 'Admin', adminLink: true },
     { role: 'superadmin', badge: 'Super admin', adminLink: true },
   ];
+  // Header button: staff see their role; customers their name, else "Account" (never @username).
+  const triggerFor = (role: string, name: string | null) =>
+    role === 'superadmin' ? 'Super admin' : role === 'admin' ? 'Admin' : (name ?? 'Account');
 
   for (const r of roles)
     for (const i of identities)
@@ -132,6 +142,7 @@ describe('header menu for every role and identity combination', () => {
         expect(view.identity.primary).toBe(i.primary);
         expect(view.identity.secondary).toBe(i.secondary);
         expect(view.badge).toBe(r.badge);
+        expect(view.trigger).toBe(triggerFor(r.role, i.name));
         expect(view.adminLink).toBe(r.adminLink);
         // The email is not kept, and nothing the menu renders contains it.
         expect(view.me).not.toHaveProperty('email');
@@ -175,6 +186,64 @@ describe('the account menu component never reads the email', () => {
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).toContain('menuAccount(d.user)');
     expect(code).not.toMatch(/email/i);
+  });
+});
+
+describe('the workspace sidebar card never gets the email', () => {
+  const read = (rel: string) =>
+    readFileSync(path.resolve(import.meta.dirname, '../src', rel), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+
+  it('app-shell.tsx has no email reference outside comments', () => {
+    const code = read('components/app-shell.tsx');
+    expect(code).toContain('displayName(name)');
+    expect(code).not.toMatch(/email/i);
+  });
+
+  it.each([
+    'app/dashboard/page.tsx',
+    'app/account/page.tsx',
+    'app/account/billing/page.tsx',
+    'app/account/password/page.tsx',
+    'app/account/scans/page.tsx',
+    'app/account/scans/[id]/page.tsx',
+    'app/account/shopify/page.tsx',
+    'app/account/shopify/[id]/page.tsx',
+  ])('%s passes no email to AppShell', (rel) => {
+    const code = read(rel);
+    const start = code.indexOf('<AppShell');
+    expect(start).toBeGreaterThan(-1);
+    expect(code.slice(start, code.indexOf('>', start))).not.toMatch(/email/i);
+  });
+});
+
+describe('triggerLabel: the header account button', () => {
+  it('staff see their role, from the server role only', () => {
+    expect(triggerLabel({ role: 'superadmin', name: 'Jordan Lee' })).toBe('Super admin');
+    expect(triggerLabel({ role: 'admin', name: 'Jordan Lee' })).toBe('Admin');
+    expect(triggerLabel({ role: 'admin', name: null })).toBe('Admin');
+  });
+
+  it('customers see their name, else "Account"', () => {
+    expect(triggerLabel({ role: 'user', name: 'Jordan Lee' })).toBe('Jordan Lee');
+    for (const name of [null, undefined, '', '  ', 'undefined', 'null'])
+      expect(triggerLabel({ role: 'user', name })).toBe('Account');
+  });
+
+  it('never shows an email address, even one typed as the name', () => {
+    expect(triggerLabel({ role: 'user', name: EMAIL })).toBe('Account');
+    expect(triggerLabel({ role: 'user', name: `Jordan ${EMAIL}` })).toBe('Account');
+  });
+
+  it('a role claimed in profile metadata does not change it (menuAccount keeps the server role)', () => {
+    const me = menuAccount({
+      email: EMAIL,
+      role: 'user',
+      name: 'Spoof',
+      user_metadata: { role: 'superadmin' },
+    });
+    expect(me && triggerLabel(me)).toBe('Spoof');
   });
 });
 

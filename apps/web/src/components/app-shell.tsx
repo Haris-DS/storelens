@@ -12,6 +12,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { cn } from '@storelens/ui';
+import { displayName, initialsOf, NO_NAME_LABEL } from '@/lib/identity';
 
 export type ShellSection = 'dashboard' | 'stores' | 'scans' | 'billing' | 'profile' | 'security';
 
@@ -38,7 +39,6 @@ const NAV: Array<{
 export function AppShell({
   active,
   name,
-  email,
   planLabel,
   isAdmin,
   title,
@@ -48,7 +48,6 @@ export function AppShell({
 }: {
   active: ShellSection;
   name: string | null;
-  email: string;
   planLabel: string;
   isAdmin: boolean;
   title: string;
@@ -56,21 +55,18 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const initials = (name ?? email)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('');
+  // Same rule as the header menu: the name, else "Your account"; never the email address.
+  const shownName = displayName(name);
+  const initials = initialsOf(shownName);
   return (
     <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-10">
       <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
         <div className="glass hidden items-center gap-3 rounded-2xl p-3 lg:flex">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-            {initials || 'SL'}
+            {initials || <UserRound className="h-5 w-5" aria-hidden />}
           </span>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">{name ?? email}</div>
+            <div className="truncate text-sm font-semibold">{shownName ?? NO_NAME_LABEL}</div>
             <div className="truncate text-xs text-muted-foreground">{planLabel}</div>
           </div>
         </div>

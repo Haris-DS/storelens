@@ -5,7 +5,14 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, LogOut, Shield, UserRound } from 'lucide-react';
 import { cn } from '@storelens/ui';
-import { accountIdentity, menuAccount, roleBadge, type MenuAccount } from '@/lib/identity';
+import {
+  accountIdentity,
+  menuAccount,
+  roleBadge,
+  TRIGGER_FALLBACK_LABEL,
+  triggerLabel,
+  type MenuAccount,
+} from '@/lib/identity';
 
 /** Initials in a circle, or a person icon when no letter is usable. Decorative: the name is text. */
 function Avatar({ initials, large = false }: { initials: string; large?: boolean }) {
@@ -87,8 +94,10 @@ export function AccountNav() {
 
   const identity = accountIdentity(me);
   const named = identity.source !== 'none';
-  // The badge follows the role the server returned (effective role), never profile metadata.
+  // The badge and the button text follow the role the server returned (effective role), never
+  // profile metadata. Staff see their role on the button; customers see their name.
   const badge = roleBadge(me.role);
+  const label = triggerLabel(me);
 
   return (
     <div className="relative" ref={menuRef}>
@@ -97,11 +106,18 @@ export function AccountNav() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={named ? `Account menu for ${identity.primary}` : 'Account menu'}
+        aria-label={label === TRIGGER_FALLBACK_LABEL ? 'Account menu' : `Account menu: ${label}`}
         className="btn-ghost inline-flex h-9 items-center gap-2 rounded-full pl-1.5 pr-1.5 text-sm sm:pr-3"
       >
         <Avatar initials={identity.initials} />
-        <span className="hidden max-w-[140px] truncate sm:inline">{identity.primary}</span>
+        <span
+          className={cn(
+            'hidden max-w-[140px] truncate sm:inline',
+            badge && 'text-xs font-semibold uppercase tracking-wide text-primary',
+          )}
+        >
+          {label}
+        </span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
       </button>
       {open ? (
