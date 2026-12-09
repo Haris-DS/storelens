@@ -4,8 +4,30 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, LogOut, Shield, UserRound } from 'lucide-react';
+import { cn } from '@storelens/ui';
+import { accountIdentity, roleBadge, type AccountRole } from '@/lib/identity';
 
-type Me = { email: string; role: 'user' | 'admin' | 'superadmin' } | null;
+type Me = {
+  email: string;
+  role: AccountRole;
+  name?: string | null;
+  username?: string | null;
+} | null;
+
+/** Initials in a circle, or a person icon when no letter is usable. Decorative: the name is text. */
+function Avatar({ initials, large = false }: { initials: string; large?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-flex shrink-0 select-none items-center justify-center rounded-full bg-primary font-bold leading-none text-primary-foreground',
+        large ? 'h-9 w-9 text-xs' : 'h-6 w-6 text-[10px]',
+      )}
+    >
+      {initials || <UserRound className={large ? 'h-4 w-4' : 'h-3.5 w-3.5'} />}
+    </span>
+  );
+}
 
 const linkCls =
   'whitespace-nowrap rounded-full px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground min-[360px]:px-3';
@@ -69,6 +91,10 @@ export function AccountNav() {
       </div>
     );
 
+  const identity = accountIdentity(me);
+  // The badge follows the role the server returned (effective role), never profile metadata.
+  const badge = roleBadge(me.role);
+
   return (
     <div className="relative" ref={menuRef}>
       <button
@@ -76,48 +102,66 @@ export function AccountNav() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="btn-ghost inline-flex h-9 items-center gap-2 rounded-full pl-1.5 pr-3 text-sm"
+        aria-label={`Account menu for ${identity.primary}`}
+        className="btn-ghost inline-flex h-9 items-center gap-2 rounded-full pl-1.5 pr-1.5 text-sm sm:pr-3"
       >
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold uppercase text-primary-foreground">
-          {me.email.charAt(0)}
-        </span>
-        <span className="hidden max-w-[140px] truncate sm:inline">{me.email}</span>
+        <Avatar initials={identity.initials} />
+        <span className="hidden max-w-[140px] truncate sm:inline">{identity.primary}</span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
       </button>
       {open ? (
-        <div
-          role="menu"
-          className="surface-menu fixed right-4 top-[4.25rem] z-40 w-60 rounded-2xl p-1.5 text-sm sm:absolute sm:right-0 sm:top-11"
-        >
-          <div className="truncate px-3 py-2 text-xs text-muted-foreground">
-            Signed in as <span className="text-foreground">{me.email}</span>
+        <div className="surface-menu fixed right-4 top-[4.25rem] z-40 w-72 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 text-sm sm:absolute sm:right-0 sm:top-11">
+          {/* Name, then the role badge, then the username (or email). */}
+          <div className="mb-1 flex items-center gap-3 border-b border-border px-3 pb-3 pt-2">
+            <Avatar initials={identity.initials} large />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold text-foreground" title={identity.primary}>
+                <span className="sr-only">Signed in as </span>
+                {identity.primary}
+              </p>
+              {badge ? (
+                <span className="mt-1 inline-flex rounded-full bg-primary/15 px-1.5 py-1 text-[10px] font-semibold uppercase leading-none tracking-wide text-primary">
+                  {badge}
+                </span>
+              ) : null}
+              {identity.secondary ? (
+                <p
+                  className="mt-0.5 truncate text-xs text-muted-foreground"
+                  title={identity.secondary}
+                >
+                  {identity.secondary}
+                </p>
+              ) : null}
+            </div>
           </div>
-          {[
-            { href: '/dashboard', label: 'My audits', icon: LayoutDashboard },
-            { href: '/account', label: 'Account & plan', icon: UserRound },
-            ...(me.role !== 'user'
-              ? [{ href: '/admin', label: 'Admin console', icon: Shield }]
-              : []),
-          ].map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-muted"
-            >
-              <Icon className="h-4 w-4 text-primary" aria-hidden /> {label}
-            </Link>
-          ))}
-          <form action="/auth/signout" method="post">
-            <button
-              type="submit"
-              role="menuitem"
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-muted"
-            >
-              <LogOut className="h-4 w-4 text-muted-foreground" aria-hidden /> Sign out
-            </button>
-          </form>
+          <div role="menu" aria-label="Account">
+            {[
+              { href: '/dashboard', label: 'My audits', icon: LayoutDashboard },
+              { href: '/account', label: 'Account & plan', icon: UserRound },
+              ...(me.role !== 'user'
+                ? [{ href: '/admin', label: 'Admin console', icon: Shield }]
+                : []),
+            ].map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-muted"
+              >
+                <Icon className="h-4 w-4 text-primary" aria-hidden /> {label}
+              </Link>
+            ))}
+            <form action="/auth/signout" method="post">
+              <button
+                type="submit"
+                role="menuitem"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-muted"
+              >
+                <LogOut className="h-4 w-4 text-muted-foreground" aria-hidden /> Sign out
+              </button>
+            </form>
+          </div>
         </div>
       ) : null}
     </div>
