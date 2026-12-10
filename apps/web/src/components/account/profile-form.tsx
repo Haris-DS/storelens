@@ -10,9 +10,12 @@ const INPUT =
 export function ProfileForm({
   initial,
   email,
+  storeUrlOptional = false,
 }: {
   initial: { firstName: string; lastName: string; phone: string; storeUrl: string };
   email: string;
+  /** Staff own no store: their store URL may be left empty (the server enforces the rule). */
+  storeUrlOptional?: boolean;
 }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
@@ -48,7 +51,7 @@ export function ProfileForm({
     ['firstName', 'First name', 'text', 'given-name'],
     ['lastName', 'Last name', 'text', 'family-name'],
     ['phone', 'Phone number', 'tel', 'tel'],
-    ['storeUrl', 'Store URL', 'url', 'url'],
+    ['storeUrl', storeUrlOptional ? 'Store URL (optional)' : 'Store URL', 'url', 'url'],
   ];
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
