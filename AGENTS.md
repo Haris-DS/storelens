@@ -21,13 +21,28 @@ The owner approves every merge and every production deploy.
 6. **Review the changes before merging**: the owner reads the diff and the check results.
 7. **Merge only after the required checks pass** ("Lint, typecheck, test", "End-to-end (web +
    worker + fixture store)" and "Secret scan (gitleaks)") and the owner has approved that pull
-   request. Agents never merge, and never turn on auto-merge, on their own.
+   request, or the pull request falls under the owner's auto-merge policy below. Otherwise agents
+   never merge, and never turn on auto-merge, on their own.
 
-GitHub does not enforce this yet: `main` has no branch protection or ruleset, so a direct push would
-still succeed (see [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards)). Until the owner turns
-the ruleset on, the guards are this file, review and a local hook: `pnpm install` points
-`core.hooksPath` at `.githooks`, whose `pre-push` hook refuses pushes to `main`. Never bypass it
-(`--no-verify`) and never change `core.hooksPath`.
+GitHub enforces the merge gate: the "Protect main" ruleset requires a pull request, the three checks
+above on a branch that is up to date with `main`, and resolved review threads, and blocks force
+pushes and deletion. Its bypass list is empty, so it applies to the owner's account and to agents
+(see [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards)). The local `pre-push` hook still
+refuses pushes to `main`: `pnpm install` points `core.hooksPath` at `.githooks`. Never bypass it
+(`--no-verify`), never change `core.hooksPath`, and never weaken or disable the ruleset.
+
+**Auto-merge policy (owner, 2026-12-11).** While the ruleset is active, an agent may turn on GitHub
+auto-merge for a routine, isolated, low-risk pull request: copy or documentation, UI presentation
+without authorization changes, detection or test fixes that weaken no check or score, small
+frontend performance fixes, and worker robustness fixes whose failure behavior is tested. Update
+the branch by merging `main` into it (never force-push), confirm the checks are green with no
+unresolved threads or unexpected files, merge one pull request at a time, record the merge commit
+and wait for the checks on `main` to pass before the next. The owner still approves, and an agent
+never auto-merges: authentication or authorization, RLS or tenant isolation, permissions,
+migrations or schema, production data, audit imports or Storage, sharing and privacy, billing,
+secrets, infrastructure, and anything destructive. A change to the worker or `packages/checks`
+runs in production as soon as it reaches `main` (the worker workflow checks out `main`), so it
+also needs the owner's go-ahead. Deploys always need the owner's approval.
 
 ## Production safety
 
