@@ -157,7 +157,7 @@ export default function HomePage() {
     }));
 
   const stats = [
-    { value: `${ALL_CHECKS.length}+`, label: 'Checks per audit', icon: ListChecks },
+    { value: `${ALL_CHECKS.length}`, label: 'Checks in the audit library', icon: ListChecks },
     { value: '5', label: 'Lenses: CRO, UX, speed, SEO, analytics', icon: ScanSearch },
     { value: '2', label: 'Devices: real mobile + desktop', icon: MonitorSmartphone },
     { value: '0', label: 'Installs or admin access', icon: Lock },
@@ -317,7 +317,7 @@ export default function HomePage() {
             eyebrow="What we analyze"
             title={
               <>
-                Five lenses, {ALL_CHECKS.length}+ checks,{' '}
+                Five lenses, {ALL_CHECKS.length} checks,{' '}
                 <span className="text-glow">one priority list</span>
               </>
             }

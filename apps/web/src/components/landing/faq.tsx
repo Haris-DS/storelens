@@ -8,7 +8,7 @@ const STORE_CHECKS = ALL_CHECKS.length - PAGE_CHECKS;
 const FAQ: Array<[string, string]> = [
   [
     'What does StoreLens actually check?',
-    `A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run ${STORE_CHECKS} conversion, trust, UX, speed and order-value checks (plus ${PAGE_CHECKS} page checks when you paste a specific page, which is reported first), read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.`,
+    `A real browser visits your homepage, a collection, a product page and the cart on mobile and desktop. We run up to ${STORE_CHECKS} checks on conversion, trust, UX, speed, order value and tracking readiness (a few apply only to Shopify stores, and tracking readiness is reported but not scored), plus ${PAGE_CHECKS} page checks when you paste a specific page, which is reported first, read SEO and tracking signals from the pages, and measure Core Web Vitals with Google PageSpeed Insights.`,
   ],
   [
     'Do you need access to my Shopify admin?',
