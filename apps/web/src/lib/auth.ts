@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import {
   effectiveRole,
+  isStaff,
   normalizeStoreUrl,
   type UserRole,
   type UserStatus,
@@ -129,7 +130,12 @@ export async function syncUser(
     const rank = { user: 0, admin: 1, superadmin: 2 } as const;
     if (envRole && rank[envRole] > rank[existing.role]) patch.role = envRole;
     if (existing.email !== lower) patch.email = lower;
+    const storedRole = (patch.role as UserRole | undefined) ?? existing.role;
     for (const k of ['name', 'firstName', 'lastName', 'phone', 'storeUrl'] as const) {
+      // Staff own no store and may clear their store URL on the account page, so our database
+      // is the only source for it: auth metadata that is stale (its update failed) or edited
+      // by the user never refills it. Checked on the stored role, so suspension changes nothing.
+      if (k === 'storeUrl' && isStaff(storedRole)) continue;
       const v = profile[k];
       if (v && !existing[k]) patch[k] = v;
     }

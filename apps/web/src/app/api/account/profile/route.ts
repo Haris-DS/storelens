@@ -40,8 +40,9 @@ export function PUT(req: Request): Promise<Response> {
         storeUrl,
       },
     });
-    // Keep the auth profile in step (best effort; our database is the source of truth). A
-    // cleared store URL is cleared there too, so the sign-in sync does not copy it back.
+    // Keep the auth profile in step (best effort; our database is the source of truth). If this
+    // fails, nothing comes back: the sign-in sync fills only empty fields, never a staff store
+    // URL (see syncUser), and customers cannot save an empty one.
     const supabase = await createServerSupabase();
     await supabase?.auth
       .updateUser({

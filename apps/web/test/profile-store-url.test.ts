@@ -111,6 +111,42 @@ describe('PUT /api/account/profile', () => {
     },
   );
 
+  it('keeps the database change when the auth-metadata update returns an error', async () => {
+    signIn('superadmin');
+    deps.updateUser.mockResolvedValueOnce({ data: {}, error: { message: 'unavailable' } } as never);
+    const res = await save(body);
+    expect(res.status).toBe(200);
+    expect(deps.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ storeUrl: null }) }),
+    );
+  });
+
+  it('keeps the database change when the auth-metadata update throws', async () => {
+    signIn('admin');
+    deps.updateUser.mockRejectedValueOnce(new Error('network down'));
+    const res = await save(body);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, storeUrl: null });
+    expect(deps.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes only the profile fields, and only for the signed-in account', async () => {
+    signIn('superadmin');
+    await save({ ...body, email: 'other@example.com', id: 'u-other', status: 'active' });
+    expect(deps.update).toHaveBeenCalledTimes(1);
+    const [arg] = deps.update.mock.calls[0] as unknown as [
+      { where: unknown; data: Record<string, unknown> },
+    ];
+    expect(arg.where).toEqual({ id: 'u-superadmin' });
+    expect(Object.keys(arg.data).sort()).toEqual([
+      'firstName',
+      'lastName',
+      'name',
+      'phone',
+      'storeUrl',
+    ]);
+  });
+
   it('saves a super admin profile with no storeUrl field at all', async () => {
     signIn('superadmin');
     const { storeUrl: _omit, ...withoutStoreUrl } = body;
