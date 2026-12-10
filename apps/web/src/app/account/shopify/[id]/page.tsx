@@ -79,7 +79,6 @@ export default async function StoreControlPage({
     <AppShell
       active="stores"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title={c.shopName ?? c.shopDomain}

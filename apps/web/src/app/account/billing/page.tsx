@@ -44,7 +44,6 @@ export default async function BillingPage({
     <AppShell
       active="billing"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Plan & billing"

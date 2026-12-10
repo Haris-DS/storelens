@@ -40,7 +40,6 @@ export default async function ScansPage() {
     <AppShell
       active="scans"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Store scans"
