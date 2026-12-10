@@ -10,6 +10,7 @@ import {
 import { getSignupSetting, startSignupTrial } from './billing';
 import { db } from './db';
 import { bootstrapRole } from './env';
+import { profileName, usernameFromMetadata } from './identity';
 import { createServerSupabase } from './supabase';
 
 /** Authenticated user as seen by route handlers and server components. */
@@ -25,6 +26,13 @@ export interface CurrentUser {
   status: UserStatus;
   /** True when this call created the account (first confirmed sign-in). */
   created?: boolean;
+  /** Display only: the person's name from our profile (first + last name, else full name). */
+  name?: string | null;
+  /**
+   * Display only: a username from the sign-in provider's metadata, when it set one. Metadata is
+   * user-editable, so this never decides access.
+   */
+  username?: string | null;
 }
 
 /**
@@ -39,9 +47,10 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
-  return syncUser(user.id, user.email, user.user_metadata, {
+  const synced = await syncUser(user.id, user.email, user.user_metadata, {
     emailConfirmed: Boolean(user.email_confirmed_at),
   });
+  return { ...synced, username: usernameFromMetadata(user.user_metadata) };
 });
 
 /** Profile fields saved in Supabase user metadata at sign-up. */
@@ -149,6 +158,7 @@ export async function syncUser(
     role: effectiveRole(role, status),
     status,
     created: !existing,
+    name: profileName({ ...user, ...patch }),
   };
 }
 

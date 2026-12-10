@@ -15,7 +15,6 @@ export default async function AccountPage() {
     <AppShell
       active="profile"
       name={p.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Profile"

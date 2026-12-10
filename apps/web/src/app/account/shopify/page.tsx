@@ -54,7 +54,6 @@ export default async function ShopifyPage({
     <AppShell
       active="stores"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Store performance"
