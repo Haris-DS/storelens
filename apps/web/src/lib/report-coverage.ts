@@ -7,6 +7,7 @@
  * Pure. `buildReportData` applies it, so the signed-in report, the share link and the PDF all
  * show the same words.
  */
+import { PsiResultSchema, type PsiResult } from '@storelens/shared';
 import { z } from 'zod';
 
 /** Why an audit has no PageSpeed data. */
@@ -19,10 +20,24 @@ export interface ReportCoverage {
   speed: { gap: SpeedGap; text: string } | null;
 }
 
-/** Lenient on purpose: an older or odd step list hides these notes, it never breaks a report. */
-const StoredStepsSchema = z.array(
-  z.object({ key: z.string(), status: z.string(), message: z.string().optional() }),
-);
+/**
+ * One stored pipeline step, read leniently and on its own: a malformed step is dropped without
+ * taking the valid ones with it, and an odd step list hides these notes, it never breaks a report.
+ */
+const StoredStepSchema = z.object({
+  key: z.string(),
+  status: z.string(),
+  message: z.string().nullish(),
+});
+type StoredStep = z.infer<typeof StoredStepSchema>;
+
+function readSteps(value: unknown): StoredStep[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((step) => {
+    const parsed = StoredStepSchema.safeParse(step);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 /** The worker's capture step message: "6 page views" or "6 page views, 1 skipped". */
 const CAPTURE_MESSAGE = /^(\d+) page views?(?:, (\d+) skipped)?$/;
@@ -59,7 +74,7 @@ export function readCoverage(input: {
   psi: unknown;
   speedScored: boolean;
 }): ReportCoverage {
-  const steps = StoredStepsSchema.safeParse(input.steps).data ?? [];
+  const steps = readSteps(input.steps);
   return {
     pageViews: readPageViews(steps.find((s) => s.key === 'capture')),
     speed: readSpeed(
@@ -69,8 +84,6 @@ export function readCoverage(input: {
     ),
   };
 }
-
-type StoredStep = z.infer<typeof StoredStepsSchema>[number];
 
 function readPageViews(step: StoredStep | undefined): ReportCoverage['pageViews'] {
   if (step?.status !== 'done') return null;
@@ -92,6 +105,9 @@ function readSpeed(
   psi: unknown,
   scored: boolean,
 ): ReportCoverage['speed'] {
+  // Stored measurements win over a step record that says otherwise: never claim data is missing
+  // when the audit has some.
+  if (hasMeasurements(psi)) return null;
   let gap: SpeedGap | null = null;
   if (step?.status === 'skipped') gap = SKIPPED_PERFORMANCE[step.message ?? ''] ?? 'not_collected';
   else if (psi === null) gap = 'not_collected';
@@ -103,6 +119,36 @@ function readSpeed(
       ? `The PageSpeed checks could not be verified because ${CAUSE[gap]}.`
       : `Speed was not scored because ${CAUSE[gap]}.`,
   };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/**
+ * Whether `Audit.psi` holds at least one real PageSpeed measurement. It is stored as a PsiBundle
+ * (home and product page, mobile and desktop); each run is checked on its own against the
+ * persisted result shape, so one unreadable run does not hide the others.
+ */
+function hasMeasurements(psi: unknown): boolean {
+  if (!isRecord(psi)) return false;
+  return (['home', 'product'] as const).some((page) => {
+    const runs = psi[page];
+    return (
+      isRecord(runs) &&
+      (['mobile', 'desktop'] as const).some((strategy) =>
+        isMeasured(PsiResultSchema.safeParse(runs[strategy]).data),
+      )
+    );
+  });
+}
+
+function isMeasured(run: PsiResult | undefined): boolean {
+  if (!run) return false;
+  return (
+    run.performanceScore !== null ||
+    Object.values(run.lab).some((v) => v != null) ||
+    (run.field !== null && [run.field.lcpMs, run.field.cls, run.field.inpMs].some((v) => v != null))
+  );
 }
 
 /** The reason a PageSpeed check shows when the audit had no PageSpeed data. */

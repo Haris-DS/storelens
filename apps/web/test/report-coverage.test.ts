@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_CHECKS, CheckContext } from '@storelens/checks';
 import { buildLenses } from '@storelens/analytics';
+import { PsiBundleSchema, type PsiResult } from '@storelens/shared';
 import { buildReportData, type AuditRowLike, type FindingRowLike } from '@/lib/report-data';
 import {
   explainSpeedChecks,
@@ -46,6 +47,65 @@ const PSI_CHECK_IDS = [
   'global.third_party_cost',
   'global.unused_javascript',
 ];
+
+/** A stored PageSpeed run as the worker persists it (shape: PsiResultSchema). */
+function storedRun(
+  strategy: 'mobile' | 'desktop',
+  url: string,
+  lab: Partial<PsiResult['lab']> = {},
+): PsiResult {
+  return {
+    strategy,
+    url,
+    finalUrl: url,
+    fetchedAt: '2026-12-11T15:25:40.120Z',
+    performanceScore: strategy === 'mobile' ? 38 : 71,
+    lab: {
+      lcpMs: 5200,
+      cls: 0.12,
+      tbtMs: 640,
+      fcpMs: 2100,
+      speedIndexMs: 6100,
+      ttfbMs: 820,
+      totalByteWeight: 9_400_000,
+      thirdPartyCount: 51,
+      thirdPartyBlockingMs: 410,
+      renderBlockingMs: 900,
+      unusedJsBytes: 1_200_000,
+      imageSavingsBytes: 2_300_000,
+      bootupMs: 2600,
+      ...lab,
+    },
+    field:
+      strategy === 'mobile'
+        ? { lcpMs: 3400, cls: 0.08, inpMs: 260, overallCategory: 'AVERAGE', scope: 'origin' }
+        : null,
+  };
+}
+
+/** A realistic stored `Audit.psi`: home on both strategies, product on mobile only. */
+const STORED_PSI = PsiBundleSchema.parse({
+  home: {
+    mobile: storedRun('mobile', 'https://reference-store.example/'),
+    desktop: storedRun('desktop', 'https://reference-store.example/'),
+  },
+  product: {
+    mobile: storedRun('mobile', 'https://reference-store.example/products/sample'),
+    desktop: null,
+  },
+});
+
+const NO_METRICS: PsiResult['lab'] = {
+  lcpMs: null,
+  cls: null,
+  tbtMs: null,
+  fcpMs: null,
+  speedIndexMs: null,
+  ttfbMs: null,
+  totalByteWeight: null,
+  thirdPartyCount: null,
+  thirdPartyBlockingMs: null,
+};
 
 describe('readCoverage', () => {
   it('reads the reference audit: page views and the missing PageSpeed configuration', () => {
@@ -134,6 +194,90 @@ describe('readCoverage', () => {
       speedScored: false,
     });
     expect(c.pageViews?.text).toBe('1 page view captured · 1 page view skipped');
+  });
+});
+
+describe('readCoverage with stored PageSpeed results', () => {
+  it('trusts stored measurements over a stale "skipped" performance step', () => {
+    for (const speedScored of [false, true]) {
+      const c = readCoverage({ steps: REFERENCE_STEPS, psi: STORED_PSI, speedScored });
+      expect(c.speed).toBeNull();
+      // The capture record is unaffected.
+      expect(c.pageViews?.text).toBe('6 page views captured · 1 page view skipped');
+    }
+  });
+
+  it('counts one measured run even when the other runs are missing or unreadable', () => {
+    const psi = {
+      home: { mobile: { strategy: 'mobile', url: 'not a url' }, desktop: null },
+      product: { mobile: null, desktop: storedRun('desktop', 'https://reference-store.example/p') },
+    };
+    expect(readCoverage({ steps: REFERENCE_STEPS, psi, speedScored: false }).speed).toBeNull();
+  });
+
+  it('keeps the recorded gap when the stored result holds no measurement', () => {
+    const empty = {
+      home: { mobile: null, desktop: null },
+      product: { mobile: null, desktop: null },
+    };
+    const blank = {
+      ...empty,
+      home: {
+        mobile: {
+          ...storedRun('mobile', 'https://reference-store.example/'),
+          performanceScore: null,
+          lab: NO_METRICS,
+          field: null,
+        },
+        desktop: null,
+      },
+    };
+    const unreadable = { home: { mobile: { lcpMs: 5200 } }, product: 'n/a' };
+    for (const psi of [empty, blank, unreadable, 'not json', 42])
+      expect(readCoverage({ steps: REFERENCE_STEPS, psi, speedScored: false }).speed?.gap).toBe(
+        'not_configured',
+      );
+  });
+
+  it('keeps the existing answers for null and unloaded PageSpeed data', () => {
+    expect(readCoverage({ steps: [], psi: null, speedScored: false }).speed?.gap).toBe(
+      'not_collected',
+    );
+    expect(readCoverage({ steps: [], psi: undefined, speedScored: false }).speed).toBeNull();
+    expect(readCoverage({ steps: PSI_STEPS, psi: STORED_PSI, speedScored: true }).speed).toBeNull();
+  });
+});
+
+describe('readCoverage with mixed step records', () => {
+  it('keeps the capture count and the PageSpeed reason when unrelated steps are malformed', () => {
+    const steps = [
+      42,
+      null,
+      'validate_url',
+      { key: 'validate_url' },
+      { key: 'detect_platform', status: 7 },
+      { key: 'discover_pages', status: 'done', message: ['collection'] },
+      step('capture', 'done', '6 page views, 1 skipped'),
+      step('performance', 'skipped', 'PageSpeed Insights not configured'),
+      { key: 'persist', status: 'done', message: null },
+    ];
+    expect(readCoverage({ steps, psi: null, speedScored: false })).toEqual({
+      pageViews: { captured: 6, skipped: 1, text: '6 page views captured · 1 page view skipped' },
+      speed: {
+        gap: 'not_configured',
+        text: 'Speed was not scored because StoreLens had no PageSpeed configuration when this audit ran.',
+      },
+    });
+  });
+
+  it('drops only the malformed step itself', () => {
+    const steps = [
+      { key: 'capture', status: 'done', message: 6 },
+      step('performance', 'skipped', 'PageSpeed Insights not configured'),
+    ];
+    const c = readCoverage({ steps, psi: null, speedScored: false });
+    expect(c.pageViews).toBeNull();
+    expect(c.speed?.gap).toBe('not_configured');
   });
 });
 
@@ -345,6 +489,16 @@ describe('buildReportData coverage', () => {
     expect(data.coverage.speed).toBeNull();
     expect(data.coverage.pageViews?.text).toBe('8 page views captured');
     expect(data.findings[0]?.summary).toBe('Mobile LCP is 2.1s (lab).');
+  });
+
+  it('leaves the PageSpeed checks alone when real measurements were stored', () => {
+    const data = buildReportData({ ...reference, psi: STORED_PSI }, 'owner');
+    expect(data.coverage.speed).toBeNull();
+    expect(data.coverage.pageViews?.text).toBe('6 page views captured · 1 page view skipped');
+    for (const f of data.findings.filter((f) => PSI_CHECK_IDS.includes(f.checkId)))
+      expect(f.summary).toBe(PSI_MISSING_SUMMARY);
+    expect(data.audit.overallScore).toBe(41);
+    expect(buildLenses(data.categoryScores, null).find((l) => l.key === 'cro')?.score).toBe(39);
   });
 
   it('gives an older audit without recorded steps the generic wording and no page totals', () => {
