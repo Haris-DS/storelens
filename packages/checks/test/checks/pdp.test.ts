@@ -17,6 +17,7 @@ import crossSell from '../../src/checks/pdp/pdp.cross_sell';
 import bundle from '../../src/checks/pdp/pdp.bundle_or_volume_discount';
 import urgency from '../../src/checks/pdp/pdp.urgency_honest';
 import { contextFor, productPage, SHOPIFY_PLATFORM } from '../../src/testing/index';
+import { findAddToCartButtons, primaryAddToCart } from '../../src/lib/shopify';
 import { evaluate, expectEvidence } from '../helpers';
 
 const product = (overrides: Partial<ProductSummary> = {}): ProductSummary => ({
@@ -40,6 +41,34 @@ const product = (overrides: Partial<ProductSummary> = {}): ProductSummary => ({
 
 const mobile = { devices: ['mobile'] as const };
 
+describe('add-to-cart detection', () => {
+  it('returns the submit button, never the product form that contains it', async () => {
+    const ctx = await contextFor(productPage(), 'product', { ...mobile });
+    const page = ctx.page('product', 'mobile');
+    if (!page) throw new Error('no product page');
+    expect(findAddToCartButtons(page).map((b) => [b.tag, b.text])).toEqual([
+      ['button', 'Add to cart'],
+    ]);
+    expect(primaryAddToCart(page)?.tag).toBe('button');
+  });
+  it('ignores the Shop Pay Installments form above the button (Dawn)', async () => {
+    const ctx = await contextFor(productPage({ installmentsForm: true }), 'product', {
+      ...mobile,
+    });
+    const page = ctx.page('product', 'mobile');
+    if (!page) throw new Error('no product page');
+    const buttons = findAddToCartButtons(page);
+    expect(buttons.some((b) => b.tag === 'form')).toBe(false);
+    expect(primaryAddToCart(page)?.text).toBe('Add to cart');
+  });
+  it('still finds a labelled button outside any product form', async () => {
+    const ctx = await contextFor(productPage({ stickyAtc: true }), 'product', { ...mobile });
+    const page = ctx.page('product', 'mobile');
+    if (!page) throw new Error('no product page');
+    expect(findAddToCartButtons(page).map((b) => b.text)).toEqual(['Add to cart', 'Add to cart']);
+  });
+});
+
 describe('pdp.atc_above_fold_mobile', () => {
   it('passes when the button is in the first screen', async () => {
     const ctx = await contextFor(productPage({ galleryHeight: 260 }), 'product', { ...mobile });
@@ -54,6 +83,18 @@ describe('pdp.atc_above_fold_mobile', () => {
     const res = evaluate(atcAboveFold, fail);
     expect(res.status).toBe('fail');
     expect(res.summary).toMatch(/screens below/);
+  });
+  it('judges the real button, not the Shop Pay Installments form above it', async () => {
+    // The installments form (posts to /cart/add, no button) is in the first screen; the real
+    // button is below it. It used to be taken for the button, giving a false pass.
+    const ctx = await contextFor(
+      productPage({ installmentsForm: true, galleryHeight: 520, variants: 'radios' }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(atcAboveFold, ctx);
+    expect(res.status).toBe('warning');
+    expect(res.evidence[0]?.text).toBe('Add to cart');
   });
   it('ignores the sticky bar when judging the primary button', async () => {
     const ctx = await contextFor(productPage({ galleryHeight: 1400, stickyAtc: true }), 'product', {

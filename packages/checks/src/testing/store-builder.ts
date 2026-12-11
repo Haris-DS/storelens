@@ -141,6 +141,11 @@ export interface ProductPageOptions extends StoreChromeOptions {
   countdown?: boolean;
   giftOption?: boolean;
   soldOut?: boolean;
+  /**
+   * Render Dawn's Shop Pay Installments form (`form#product-form-installment-…`, posting to
+   * `/cart/add` but holding no button) between the price and the real product form.
+   */
+  installmentsForm?: boolean;
 }
 
 export function productPage(options: ProductPageOptions = {}): string {
@@ -169,6 +174,7 @@ export function productPage(options: ProductPageOptions = {}): string {
     countdown = false,
     giftOption = false,
     soldOut = false,
+    installmentsForm = false,
     ...chrome
   } = options;
 
@@ -226,6 +232,7 @@ export function productPage(options: ProductPageOptions = {}): string {
     </div>
     ${urgency ? `<p class="inventory inventory--low">${urgency}</p>` : ''}
     ${countdown ? '<div class="countdown-timer" data-countdown="true">Sale ends in <span class="timer">02:14:09</span></div>' : ''}
+    ${installmentsForm ? '<form method="post" action="/cart/add" id="product-form-installment-template" class="installment caption-large"><input type="hidden" name="id" value="123"><p class="shopify-installments">Pay in 4 interest-free installments of $12.25 with Shop Pay</p></form>' : ''}
     <product-form>
       <form method="post" action="/cart/add" id="product-form-template" class="form">
         <input type="hidden" name="id" value="123">
@@ -362,6 +369,11 @@ export interface CartPageOptions extends StoreChromeOptions {
   discountField?: 'none' | 'prominent' | 'collapsed';
   items?: number;
   asDrawer?: boolean;
+  /**
+   * Lay the cart out as Dawn does: items and footer in separate page-template sections, the
+   * footer as `#shopify-section-template--…__cart-footer > #main-cart-footer`.
+   */
+  dawnSections?: boolean;
 }
 
 export function cartPage(options: CartPageOptions = {}): string {
@@ -373,12 +385,20 @@ export function cartPage(options: CartPageOptions = {}): string {
     discountField = 'none',
     items = 1,
     asDrawer = false,
+    dawnSections = false,
     ...chrome
   } = options;
 
   const lines = Array.from({ length: items }, (_, i) => {
     return `<tr class="cart-item"><td class="cart-item__media"><div class="media" style="width:80px;height:80px;background:#ddd"></div></td><td class="cart-item__details"><a href="/products/item-${i + 1}">Everyday Blue Hoodie</a><div class="price">$49.00</div></td><td class="cart-item__quantity"><input type="number" name="updates[]" value="1" min="0" aria-label="Quantity" style="width:56px;height:44px"></td></tr>`;
   }).join('\n');
+
+  const footer = `<div class="cart__footer">
+    <div class="totals"><span class="totals__subtotal">Subtotal</span> <span class="totals__subtotal-value price">$49.00</span></div>
+    ${totalsNote ? `<p class="tax-note rte">${totalsNote}</p>` : ''}
+    <button type="submit" name="checkout"${dawnSections ? ' form="cart"' : ''} class="btn-primary cart__checkout-button">Check out</button>
+    ${expressCheckout ? '<div class="additional-checkout-buttons" data-shopify="dynamic-checkout-cart"><button type="button" class="shopify-payment-button__button">Buy with Shop Pay</button></div>' : ''}
+  </div>`;
 
   const inner = `
 <style>
@@ -394,17 +414,14 @@ export function cartPage(options: CartPageOptions = {}): string {
 </style>
 <h1 class="cart__title">Your cart</h1>
 ${freeShippingBar ? '<div class="free-shipping-bar shipping-progress"><p>You are $21.00 away from free shipping!</p><div class="progress"><div class="progress__fill"></div></div></div>' : ''}
+${dawnSections ? '<div id="shopify-section-template--1__cart-items" class="shopify-section">' : ''}
 <form action="/cart" method="post" id="cart">
   <table class="cart-items"><tbody>${lines}</tbody></table>
   ${discountField === 'prominent' ? '<div class="discount-field"><input type="text" name="discount" placeholder="Discount code" aria-label="Discount code"><button type="button">Apply</button></div>' : ''}
   ${discountField === 'collapsed' ? '<details class="discount-field--collapsed"><summary>Have a discount code?</summary><div class="discount-field"><input type="text" name="discount" placeholder="Discount code" aria-label="Discount code"><button type="button">Apply</button></div></details>' : ''}
-  <div class="cart__footer">
-    <div class="totals"><span class="totals__subtotal">Subtotal</span> <span class="totals__subtotal-value price">$49.00</span></div>
-    ${totalsNote ? `<p class="tax-note rte">${totalsNote}</p>` : ''}
-    <button type="submit" name="checkout" class="btn-primary cart__checkout-button">Check out</button>
-    ${expressCheckout ? '<div class="additional-checkout-buttons" data-shopify="dynamic-checkout-cart"><button type="button" class="shopify-payment-button__button">Buy with Shop Pay</button></div>' : ''}
-  </div>
+  ${dawnSections ? '' : footer}
 </form>
+${dawnSections ? `</div>\n<div id="shopify-section-template--1__cart-footer" class="shopify-section cart__footer-wrapper"><div id="main-cart-footer" class="page-width">${footer}</div></div>` : ''}
 ${upsell ? '<section class="cart-upsell cart-recommendations"><h3>You may also like</h3><div class="grid"><div class="card"><div class="media"></div><div class="body"><a href="/products/beanie">Wool Beanie</a><div class="price">$19.00</div><button type="button" class="btn-secondary">Add</button></div></div></div></section>' : ''}
 `;
   const content = asDrawer

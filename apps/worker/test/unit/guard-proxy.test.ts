@@ -11,10 +11,12 @@ import { BlockedAddressError, DnsGuard } from '../../src/net/ssrf';
  * succeeds therefore proves the proxy connected to the vetted address, not to a fresh lookup.
  */
 class NamedGuard extends DnsGuard {
-  override resolve(hostname: string): Promise<string[]> {
-    return ['shop.invalid', 'tls.invalid'].includes(hostname.toLowerCase())
-      ? Promise.resolve(['127.0.0.1'])
-      : Promise.reject(new BlockedAddressError(hostname, ['127.0.0.1']));
+  override async resolve(hostname: string): Promise<string[]> {
+    const host = hostname.toLowerCase();
+    // Slow answers, so a test can drop its connection while the host is being checked.
+    if (host.startsWith('slow')) await new Promise((r) => setTimeout(r, 300));
+    if (['shop.invalid', 'tls.invalid', 'slow.invalid'].includes(host)) return ['127.0.0.1'];
+    throw new BlockedAddressError(hostname, ['127.0.0.1']);
   }
 }
 
@@ -25,6 +27,8 @@ let origin: Server;
 let originPort: number;
 let echo: net.Server;
 let echoPort: number;
+let raw: net.Server;
+let rawPort: number;
 const seen: Array<{ url: string | undefined; headers: IncomingMessage['headers'] }> = [];
 
 const listen = (server: Server | net.Server) =>
@@ -41,6 +45,23 @@ beforeAll(async () => {
   originPort = await listen(origin);
   echo = net.createServer((socket) => socket.pipe(socket));
   echoPort = await listen(echo);
+  // A store that writes its own status line, including ones Node's HTTP server never writes.
+  raw = net.createServer((socket) => {
+    let request = '';
+    socket.on('data', (chunk: Buffer) => {
+      request += chunk.toString('latin1');
+      if (!request.includes('\r\n\r\n')) return;
+      const path = request.split(' ')[1] ?? '';
+      const statusLine = path.startsWith('/control')
+        ? 'HTTP/1.1 200 O\x01K'
+        : path.startsWith('/low')
+          ? 'HTTP/1.1 099 Early'
+          : 'HTTP/1.1 200 OK';
+      socket.end(`${statusLine}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`, 'latin1');
+    });
+    socket.on('error', () => socket.destroy());
+  });
+  rawPort = await listen(raw);
   proxy = await startGuardProxy(new NamedGuard(), log);
   proxyPort = Number(new URL(proxy.server).port);
 });
@@ -49,6 +70,7 @@ afterAll(async () => {
   await proxy?.close();
   await new Promise((r) => origin?.close(r));
   await new Promise((r) => echo?.close(r));
+  await new Promise((r) => raw?.close(r));
 });
 
 /** A plain-HTTP request in absolute form, the way a browser sends it to a proxy. */
@@ -146,5 +168,42 @@ describe('guard proxy', () => {
       req.end();
     });
     expect(res).toBe(400);
+  });
+  // Each test below then checks that the proxy still serves requests: a handler that threw
+  // would have ended the test run (and, in production, the worker) instead.
+  it('drops the reason phrase of a status line it would not write back', async () => {
+    const res = await viaProxy(`http://shop.invalid:${rawPort}/control`);
+    expect([200, 502]).toContain(res.status);
+    if (res.status === 200) expect(res.body).toBe('ok');
+    expect((await viaProxy(`http://shop.invalid:${originPort}/after`)).status).toBe(201);
+  });
+
+  it('answers 502 to a status code it cannot forward', async () => {
+    const res = await viaProxy(`http://shop.invalid:${rawPort}/low`);
+    expect(res.status).toBe(502);
+    expect((await viaProxy(`http://shop.invalid:${originPort}/after`)).status).toBe(201);
+  });
+
+  it('still forwards an ordinary response from the same store', async () => {
+    const res = await viaProxy(`http://shop.invalid:${rawPort}/plain`);
+    expect(res.status).toBe(200);
+    expect(res.body).toBe('ok');
+  });
+
+  it('keeps working when the browser drops a tunnel while the host is checked', async () => {
+    for (const host of ['slow.invalid', 'slow-refused.invalid']) {
+      const socket = net.connect(proxyPort, '127.0.0.1');
+      socket.on('error', () => {});
+      await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
+      socket.write(`CONNECT ${host}:${echoPort} HTTP/1.1\r\nHost: ${host}:${echoPort}\r\n\r\n`);
+      await new Promise((r) => setTimeout(r, 50));
+      socket.resetAndDestroy();
+      // Let the slow check finish after the connection is gone.
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    const { status, socket } = await connect(`tls.invalid:${echoPort}`);
+    socket.destroy();
+    expect(status).toBe('HTTP/1.1 200 Connection Established');
+    expect((await viaProxy(`http://shop.invalid:${originPort}/after`)).status).toBe(201);
   });
 });

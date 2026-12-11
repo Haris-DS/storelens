@@ -116,16 +116,22 @@ export const PhoneSchema = z
   .max(24, 'Phone number is too long')
   .regex(/^\+?[0-9][0-9 ()./-]{5,22}$/, 'Use digits, spaces and an optional leading +');
 
+/** The store a customer signs up with (and audits most). */
+export const StoreUrlSchema = z
+  .string()
+  .trim()
+  .min(4, 'Enter your store URL')
+  .max(300)
+  .regex(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i, 'Enter a valid store URL');
+
+/** Message for a customer profile saved without a store URL. */
+export const STORE_URL_REQUIRED_MESSAGE = 'Enter your store URL';
+
 export const ProfileSchema = z.object({
   firstName: z.string().trim().min(1, 'Enter your first name').max(60),
   lastName: z.string().trim().min(1, 'Enter your last name').max(60),
   phone: PhoneSchema,
-  storeUrl: z
-    .string()
-    .trim()
-    .min(4, 'Enter your store URL')
-    .max(300)
-    .regex(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i, 'Enter a valid store URL'),
+  storeUrl: StoreUrlSchema,
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
@@ -135,8 +141,18 @@ export const SignupInputSchema = ProfileSchema.extend({
   next: z.string().max(500).refine(isSafeRedirectPath).optional(),
 });
 
-/** Profile edits from the account page (same rules as sign-up). */
-export const ProfileUpdateSchema = ProfileSchema;
+/**
+ * Profile edits from the account page: the sign-up rules, except that the store URL may be
+ * empty or left out (it arrives as `undefined`). Whether this account may save without one is
+ * decided on the server from its role: staff run the platform and need no store, customers do.
+ */
+export const ProfileUpdateSchema = ProfileSchema.extend({
+  storeUrl: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    StoreUrlSchema.optional(),
+  ),
+});
+export type ProfileUpdate = z.infer<typeof ProfileUpdateSchema>;
 
 export const PasswordResetRequestSchema = z.object({ email: z.email().max(254) });
 
