@@ -14,7 +14,6 @@ export default async function AccountPasswordPage() {
     <AppShell
       active="security"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Security"

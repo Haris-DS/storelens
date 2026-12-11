@@ -15,7 +15,6 @@ export default async function AccountPage() {
     <AppShell
       active="profile"
       name={p.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title="Profile"
@@ -30,6 +29,7 @@ export default async function AccountPage() {
       <section className="glass max-w-3xl rounded-2xl p-6">
         <ProfileForm
           email={ws.user.email}
+          storeUrlOptional={isStaff(ws.user.role)}
           initial={{
             firstName: p.firstName ?? '',
             lastName: p.lastName ?? '',
