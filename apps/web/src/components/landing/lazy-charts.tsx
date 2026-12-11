@@ -1,8 +1,8 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RankedBarsProps, TrendChartProps } from '@storelens/ui';
+import { lazyComponent } from '../lazy-component';
 
 /**
  * The landing page's sample-analytics charts, loaded on demand (issue #64).
@@ -13,24 +13,25 @@ import type { RankedBarsProps, TrendChartProps } from '@storelens/ui';
  * size. The library is downloaded only when the section comes within a screen or two of the
  * viewport, which keeps it off the critical path of the first load.
  */
-// A chunk that fails to load (offline, a deploy in between) leaves the empty box, not an error page.
+// Until the chunk arrives, and if it fails to load (offline, a deploy in between), the reserved
+// empty box stays: no error page.
 const Nothing = () => null;
-const LazyTrendChart = dynamic(
-  (): Promise<ComponentType<TrendChartProps>> =>
+const LazyTrendChart = lazyComponent<TrendChartProps>(
+  () =>
     import('@storelens/ui/charts').then(
       (m) => m.TrendChart,
       () => Nothing,
     ),
-  { ssr: false },
-);
-const LazyRankedBars = dynamic(
-  (): Promise<ComponentType<RankedBarsProps>> =>
+  Nothing,
+).Component;
+const LazyRankedBars = lazyComponent<RankedBarsProps>(
+  () =>
     import('@storelens/ui/charts').then(
       (m) => m.RankedBars,
       () => Nothing,
     ),
-  { ssr: false },
-);
+  Nothing,
+).Component;
 
 /** How far below the viewport a chart starts loading. */
 const PRELOAD_MARGIN = '800px 0px';
@@ -42,7 +43,13 @@ const PRELOAD_MARGIN = '800px 0px';
 const TREND_LEGEND_PX = 24;
 const TREND_DEFAULT_HEIGHT = 240;
 
-/** Renders `children` once the box is near the viewport; until then an empty box of `minHeight`. */
+/**
+ * Renders `children` once the box is near the viewport, or once the visitor presses Tab; until
+ * then an empty box of `minHeight`.
+ *
+ * The Tab trigger is for keyboard users: Recharts makes each chart a tab stop, and moving focus can
+ * jump past a box that is not near the viewport yet, which would skip the charts on the first pass.
+ */
 function NearViewport({ minHeight, children }: { minHeight: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -51,15 +58,19 @@ function NearViewport({ minHeight, children }: { minHeight: number; children: Re
     if (!el || near) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          observer.disconnect();
-        }
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
       },
       { rootMargin: PRELOAD_MARGIN },
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') setNear(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [near]);
   // The reserved height matches the chart, so nothing moves when it appears.
   return (
