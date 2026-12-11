@@ -137,7 +137,8 @@ function lcFirst(s: string): string {
   return s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }
 
-function testFor(o: Opportunity): TestIdea | null {
+/** The A/B test that would prove a fix, or null for fixes that are measured before and after. */
+export function testIdeaFor(o: Opportunity): TestIdea | null {
   const m = METRIC_BY_CATEGORY[o.finding.category];
   if (!m) return null;
   // Keep the hypothesis readable: the core change only, not the guide's elaboration.
@@ -227,7 +228,7 @@ export function buildCroStrategy(input: {
   ];
 
   const tests = [...byLevel.P0, ...byLevel.P1, ...byLevel.P2]
-    .map(testFor)
+    .map(testIdeaFor)
     .filter((t): t is TestIdea => t !== null)
     .slice(0, 5);
 

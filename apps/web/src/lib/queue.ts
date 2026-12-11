@@ -6,6 +6,7 @@ import {
   type AuditJobData,
   type MaintenanceJobData,
   type PdfJobData,
+  type ReportDocument,
 } from '@storelens/shared';
 import { env } from './env';
 import { afterResponse } from './observability';
@@ -118,8 +119,16 @@ export async function enqueueAudit(auditId: string): Promise<string | undefined>
   return job.id;
 }
 
-export async function enqueuePdf(auditId: string): Promise<string | undefined> {
-  const job = await queues().pdf.add('pdf', { auditId }, { jobId: `pdf-${auditId}-${Date.now()}` });
+/** Queue a render of one document of the report pack (default: the full report). */
+export async function enqueuePdf(
+  auditId: string,
+  document: ReportDocument = 'audit',
+): Promise<string | undefined> {
+  const job = await queues().pdf.add(
+    'pdf',
+    { auditId, document },
+    { jobId: `pdf-${auditId}-${document}-${Date.now()}` },
+  );
   await wakeWorker();
   return job.id;
 }

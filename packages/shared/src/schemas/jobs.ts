@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ReportDocumentSchema } from '../report-documents';
 
 /** BullMQ queue names. */
 export const QUEUE_NAMES = {
@@ -15,6 +16,8 @@ export type AuditJobData = z.infer<typeof AuditJobDataSchema>;
 
 export const PdfJobDataSchema = z.object({
   auditId: z.string().min(1),
+  /** Which document of the report pack to render; jobs queued before the pack mean the full report. */
+  document: ReportDocumentSchema.default('audit'),
 });
 export type PdfJobData = z.infer<typeof PdfJobDataSchema>;
 
