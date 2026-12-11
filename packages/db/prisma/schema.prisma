@@ -135,6 +135,14 @@ enum PdfStatus {
   failed
 }
 
+/// Companion documents of the report pack (the full report stays on Audit.pdf*).
+enum ReportDocumentType {
+  roadmap
+  findings
+  experiments
+  technical
+}
+
 // Phase 2 (docs/plans/phase-2.md)
 
 enum AuditKind {
@@ -267,6 +275,8 @@ model Store {
   platform          Platform       @default(unknown)
   shopifyShopDomain String?
   themeName         String?
+  /// Display name set by an admin; overrides the name read from the store's metadata on covers.
+  brandName         String?
   /// DetectedApp[] (see @storelens/shared PlatformInfo)
   detectedApps      Json           @default("[]")
   currency          String?
@@ -338,6 +348,8 @@ model Audit {
   isLimited      Boolean @default(false)
   /// PlatformInfo snapshot taken during this audit.
   platformInfo   Json?
+  /// StoreBrand (@storelens/shared): the store's declared name and stored logo, for report covers.
+  brand          Json?
   /// PsiBundle (normalized PageSpeed Insights results).
   psi            Json?
 
@@ -384,6 +396,7 @@ model Audit {
   productRows ProductAuditRow[]
   leads       Lead[]
   llmCalls    LlmCall[]
+  documents   AuditDocument[]
 
   @@index([storeId, createdAt])
   @@index([ipHash, createdAt])
@@ -391,6 +404,24 @@ model Audit {
   @@index([status, createdAt])
   @@index([expiresAt])
   @@index([parentAuditId])
+}
+
+/// One PDF of the report pack per audit and document type, so a type never serves another's file.
+model AuditDocument {
+  id          String             @id @default(cuid())
+  auditId     String
+  type        ReportDocumentType
+  status      PdfStatus
+  storageKey  String?
+  url         String?
+  requestedAt DateTime?
+  renderedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, type])
 }
 
 model AuditPage {
