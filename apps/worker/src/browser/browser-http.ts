@@ -137,6 +137,53 @@ export class BrowserHttpClient {
     }
   }
 
+  /**
+   * Binary GET (a logo image) through the audit browser, so the same SSRF rules apply: a
+   * same-origin `fetch()` inside a page of the file's origin. Returns null for anything but a
+   * 2xx response within `maxBytes`.
+   */
+  async fetchBytes(
+    url: string,
+    options: { timeoutMs?: number; maxBytes: number },
+  ): Promise<{ contentType: string | null; bytes: Buffer } | null> {
+    const parsed = new URL(url);
+    if (!isAllowedScheme(parsed))
+      throw new HttpError(`Refusing non-http(s) URL ${url}`, 'BAD_SCHEME');
+    const timeoutMs = options.timeoutMs ?? 15_000;
+    const page = await this.page();
+    if (safeOrigin(page.url()) !== parsed.origin) {
+      await page
+        .goto(`${parsed.origin}/`, { waitUntil: 'domcontentloaded', timeout: timeoutMs })
+        .catch((error: unknown) => {
+          throw new HttpError(`Could not open ${parsed.origin} to fetch ${url}`, 'NETWORK', error);
+        });
+    }
+    const result = await page.evaluate(
+      async ({ target, limit, timeout }) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
+        try {
+          const res = await fetch(target, { redirect: 'follow', signal: controller.signal });
+          if (!res.ok) return null;
+          const buffer = await res.arrayBuffer();
+          if (buffer.byteLength === 0 || buffer.byteLength > limit) return null;
+          const view = new Uint8Array(buffer);
+          let binary = '';
+          for (let i = 0; i < view.length; i += 0x8000)
+            binary += String.fromCharCode(...view.subarray(i, i + 0x8000));
+          return { contentType: res.headers.get('content-type'), base64: btoa(binary) };
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      },
+      { target: url, limit: options.maxBytes, timeout: timeoutMs },
+    );
+    if (!result) return null;
+    return { contentType: result.contentType, bytes: Buffer.from(result.base64, 'base64') };
+  }
+
   async close(): Promise<void> {
     const page = await this.pagePromise?.catch(() => undefined);
     await page?.close().catch(() => undefined);
