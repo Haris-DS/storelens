@@ -34,7 +34,9 @@ refuses pushes to `main`: `pnpm install` points `core.hooksPath` at `.githooks`.
 **Auto-merge policy (owner, 2026-12-11).** While the ruleset is active, an agent may turn on GitHub
 auto-merge for a routine, isolated, low-risk pull request: copy or documentation, UI presentation
 without authorization changes, detection or test fixes that weaken no check or score, small
-frontend performance fixes, and worker robustness fixes whose failure behavior is tested. Update
+frontend performance fixes, and worker robustness fixes whose failure behavior is tested. Detection
+and worker fixes also need the owner's go-ahead first (see below), and a pull request that the owner
+or its issue says not to merge is never auto-merged. Update
 the branch by merging `main` into it (never force-push), confirm the checks are green with no
 unresolved threads or unexpected files, merge one pull request at a time, record the merge commit
 and wait for the checks on `main` to pass before the next. The owner still approves, and an agent
