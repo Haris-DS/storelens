@@ -99,16 +99,17 @@ test.describe('audit flow', () => {
       }),
     ).toBeVisible();
 
-    // Print layout: expanded fix steps, report-ready marker for the PDF job.
+    // Print layout: report-ready marker for the PDF job, the report title, and each shown
+    // problem with its recommended action.
     await page.goto(`/r/${token}/print`);
     await expect(
       page.getByRole('main').locator('[data-report-ready="true"]').first(),
     ).toBeVisible();
     await expect(
-      page
-        .getByRole('main')
-        .getByText(/What (to|we’ll) change:/)
-        .first(),
+      page.getByRole('heading', { level: 1, name: 'eCommerce Store Intelligence Report' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Recommended action', { exact: true }).first(),
     ).toBeVisible();
   });
 

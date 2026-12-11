@@ -1,0 +1,1010 @@
+/*
+ * StoreLens printed report (A4). Loaded only by the /r/[token]/print route.
+ *
+ * Palette: ink and graphite neutrals; Lime Deep (brand) marks what works; one ember hue marks
+ * problems (dark = not met / critical, light = partly met); hatching marks checks that could not
+ * be verified, so "unknown" never looks like a failure. Typeface: Inter (the brand face).
+ */
+
+@page {
+  size: A4;
+  margin: 22mm 18mm 20mm 18mm;
+  /* The site theme can set color-scheme: dark on <html>; page margins must stay paper white. */
+  background: #ffffff;
+
+  @top-left {
+    content: 'eCommerce Store Intelligence Report';
+    font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #767c86;
+    vertical-align: bottom;
+    padding-bottom: 6mm;
+  }
+  @bottom-left {
+    content: 'StoreLens';
+    font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #767c86;
+    vertical-align: top;
+    padding-top: 6mm;
+  }
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #474c55;
+    vertical-align: top;
+    padding-top: 6mm;
+  }
+}
+
+/* The cover carries no running header or footer. */
+@page :first {
+  @top-left {
+    content: none;
+  }
+  @top-right {
+    content: none;
+  }
+  @bottom-left {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+}
+
+html,
+body {
+  background: #e7e8ea !important;
+}
+
+html {
+  color-scheme: light !important;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+}
+
+header.site,
+footer.site {
+  display: none !important;
+}
+
+.pr-doc {
+  --pr-ink: #0b0c0e;
+  --pr-graphite: #474c55;
+  --pr-slate: #767c86;
+  --pr-rule: #dde0e4;
+  --pr-wash: #f3f4f2;
+  --pr-lime: #417a00;
+  --pr-lime-wash: #eef4e6;
+  --pr-ember-900: #8c1f13;
+  --pr-ember-600: #c2442b;
+  --pr-ember-300: #eba58f;
+  --pr-ember-wash: #fbefea;
+  --pr-hatch: repeating-linear-gradient(135deg, #a9aeb6 0 0.7px, #ffffff 0.7px 3.4px);
+  --pr-rail: 36mm;
+  /* Brand mark colours (the mark reads these theme variables). */
+  --foreground: #0b0c0e;
+  --primary: #417a00;
+  --pr-gap: 7mm;
+
+  box-sizing: border-box;
+  width: 210mm;
+  margin: 10mm auto;
+  padding: 22mm 18mm 20mm;
+  background: #ffffff;
+  color: var(--pr-ink);
+  color-scheme: light;
+  font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  .pr-doc {
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.pr-doc *,
+.pr-doc *::before,
+.pr-doc *::after {
+  box-sizing: border-box;
+}
+
+/* Zero-specificity resets (:where) so every component class below can set its own spacing. */
+:where(.pr-doc) :where(p, ul, ol, dl, dd, figure, h1, h2, h3, h4) {
+  margin: 0;
+}
+
+:where(.pr-doc) :where(p) {
+  orphans: 3;
+  widows: 3;
+}
+
+:where(.pr-doc) :where(a) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--pr-rule);
+  text-underline-offset: 2px;
+}
+
+.pr-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-url {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: var(--pr-slate);
+  font-size: 10.5px;
+}
+
+.pr-muted {
+  color: var(--pr-slate);
+}
+
+.pr-small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Cover */
+
+.pr-cover {
+  display: flex;
+  flex-direction: column;
+  /* Fills the first page; grows (rather than overlapping page 2) if a store's data is long. */
+  min-height: 250mm;
+  break-after: page;
+}
+
+.pr-brand {
+  display: flex;
+  align-items: center;
+  gap: 2.5mm;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pr-cover-date {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--pr-graphite);
+  text-align: right;
+}
+
+.pr-cover-title {
+  margin-top: 28mm;
+  max-width: 150mm;
+  font-size: 44px;
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.pr-cover-store {
+  margin-top: 12mm;
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.pr-cover-address {
+  margin-top: 2.5mm;
+  font-size: 11.5px;
+  color: var(--pr-graphite);
+  overflow-wrap: anywhere;
+}
+
+.pr-cover-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 6mm;
+  margin-top: 6mm;
+  padding-top: 4mm;
+  border-top: 1px solid var(--pr-ink);
+}
+
+.pr-cover-facts dt {
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+.pr-cover-facts dd {
+  margin-top: 0.5mm;
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pr-cover-score {
+  display: grid;
+  grid-template-columns: 52mm 1fr;
+  gap: var(--pr-gap);
+  align-items: end;
+  margin-top: 14mm;
+}
+
+.pr-score-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5mm;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-score-figure strong {
+  font-size: 64px;
+  line-height: 0.9;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.pr-score-figure .pr-score-none {
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.pr-score-figure span {
+  font-size: 13px;
+  color: var(--pr-slate);
+}
+
+.pr-score-band {
+  margin-top: 2mm;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pr-cover-statement {
+  max-width: 120mm;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--pr-ink);
+}
+
+.pr-cover-coverage {
+  margin-top: 2mm;
+  font-size: 11px;
+  color: var(--pr-graphite);
+}
+
+.pr-cover-ledger {
+  margin-top: auto;
+}
+
+.pr-cover-foot {
+  margin-top: 8mm;
+  padding-top: 3mm;
+  border-top: 1px solid var(--pr-rule);
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Ledger: one cell per check */
+
+.pr-ledger {
+  display: grid;
+  gap: 1.6mm;
+}
+
+.pr-ledger-row {
+  display: grid;
+  grid-template-columns: var(--pr-rail) 1fr 18mm;
+  gap: var(--pr-gap);
+  align-items: center;
+}
+
+.pr-ledger-label {
+  font-size: 11px;
+  color: var(--pr-graphite);
+}
+
+.pr-ledger-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9mm;
+}
+
+.pr-cell {
+  display: inline-block;
+  width: 3.6mm;
+  height: 3.6mm;
+  border-radius: 0.5mm;
+}
+
+.pr-cell--fail {
+  background: var(--pr-ember-900);
+}
+.pr-cell--warning {
+  background: var(--pr-ember-300);
+}
+.pr-cell--pass {
+  background: var(--pr-lime);
+}
+.pr-cell--not_detectable {
+  background: var(--pr-hatch);
+  box-shadow: inset 0 0 0 0.6px #a9aeb6;
+}
+
+.pr-ledger-score {
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-graphite);
+}
+
+.pr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5mm 5mm;
+  margin-top: 3mm;
+  font-size: 10.5px;
+  color: var(--pr-graphite);
+}
+
+.pr-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+}
+
+.pr-key .pr-cell {
+  width: 2.8mm;
+  height: 2.8mm;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Sections */
+
+.pr-section {
+  break-before: page;
+}
+
+.pr-section-head {
+  display: grid;
+  grid-template-columns: var(--pr-rail) 1fr;
+  gap: var(--pr-gap);
+  align-items: baseline;
+  padding-top: 3mm;
+  border-top: 1.5px solid var(--pr-ink);
+  break-after: avoid;
+}
+
+.pr-section-num {
+  font-size: 28px;
+  font-weight: 400;
+  color: var(--pr-slate);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.pr-section-title {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.pr-lede {
+  margin: 4mm 0 0 calc(var(--pr-rail) + var(--pr-gap));
+  max-width: 125mm;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--pr-graphite);
+}
+
+.pr-block {
+  margin-top: 9mm;
+}
+
+.pr-block-head {
+  display: grid;
+  grid-template-columns: var(--pr-rail) 1fr;
+  gap: var(--pr-gap);
+  align-items: baseline;
+  padding-bottom: 2mm;
+  border-bottom: 1px solid var(--pr-rule);
+  break-after: avoid;
+}
+
+.pr-block-head h3 {
+  grid-column: 2;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pr-block-head .pr-block-meta {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 11px;
+  color: var(--pr-slate);
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-block-body {
+  margin-top: 3mm;
+}
+
+.pr-block-intro {
+  margin: 2.5mm 0 0 calc(var(--pr-rail) + var(--pr-gap));
+  max-width: 125mm;
+  font-size: 11.5px;
+  color: var(--pr-graphite);
+  break-after: avoid;
+}
+
+/*
+ * Rail layout: label in the left rail, content on the right. Block layout (not grid) so a long
+ * field can continue on the next page; Chrome does not split a grid row across pages.
+ */
+.pr-field {
+  position: relative;
+  margin-top: 3.5mm;
+  padding-left: calc(var(--pr-rail) + var(--pr-gap));
+}
+
+.pr-field > .pr-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pr-rail);
+}
+
+.pr-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--pr-graphite);
+  line-height: 1.6;
+}
+
+.pr-prose {
+  max-width: 128mm;
+}
+
+.pr-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+
+/* Half-width columns have no room for the label rail. */
+.pr-two .pr-block-head {
+  grid-template-columns: 1fr;
+}
+
+.pr-two .pr-block-head h3 {
+  grid-column: 1;
+}
+
+.pr-two .pr-block-intro {
+  margin-left: 0;
+}
+
+/*
+ * Keep a heading with what follows: the invisible ::after reserves space below the heading, so
+ * a heading with less than that room left on the page moves to the next page instead of being
+ * stranded at the foot. The negative margin cancels the space on screen and on paper.
+ */
+.pr-keep {
+  break-inside: avoid;
+}
+
+.pr-keep::after {
+  content: '';
+  display: block;
+  height: 32mm;
+  margin-bottom: -32mm;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Executive summary */
+
+.pr-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8mm;
+  border-top: 1px solid var(--pr-ink);
+  border-bottom: 1px solid var(--pr-rule);
+  break-inside: avoid;
+}
+
+.pr-figure {
+  padding: 3mm 4mm 3.5mm 0;
+}
+
+.pr-figure + .pr-figure {
+  padding-left: 4mm;
+  border-left: 1px solid var(--pr-rule);
+}
+
+.pr-figure dt {
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+.pr-figure dd {
+  margin-top: 1mm;
+  font-size: 26px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-figure dd small {
+  margin-left: 1mm;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--pr-slate);
+}
+
+.pr-figure .pr-figure-none {
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.pr-figure .pr-figure-note {
+  display: block;
+  margin-top: 1mm;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--pr-graphite);
+}
+
+.pr-list {
+  list-style: none;
+  padding: 0;
+}
+
+.pr-list > li {
+  display: grid;
+  grid-template-columns: 16mm 1fr;
+  gap: 3mm;
+  padding: 2.2mm 0;
+  border-bottom: 1px solid var(--pr-rule);
+  break-inside: avoid;
+}
+
+.pr-list > li:first-child {
+  border-top: 1px solid var(--pr-rule);
+}
+
+.pr-list-title {
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pr-list-meta {
+  margin-top: 0.5mm;
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+.pr-after-list {
+  margin-top: 2.5mm;
+  font-size: 11px;
+}
+
+.pr-bullets {
+  margin: 0;
+  padding-left: 4.5mm;
+  list-style: disc;
+}
+
+.pr-bullets > li::marker {
+  color: var(--pr-slate);
+}
+
+.pr-bullets > li + li {
+  margin-top: 1.2mm;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Chips */
+
+.pr-sev {
+  display: inline-block;
+  padding: 0.4mm 1.6mm;
+  border-radius: 0.6mm;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.pr-sev--critical {
+  background: var(--pr-ember-900);
+  color: #ffffff;
+}
+.pr-sev--high {
+  background: var(--pr-ember-600);
+  color: #ffffff;
+}
+.pr-sev--medium {
+  box-shadow: inset 0 0 0 1px var(--pr-ember-600);
+  color: var(--pr-ember-900);
+}
+.pr-sev--low {
+  box-shadow: inset 0 0 0 1px #a9aeb6;
+  color: var(--pr-graphite);
+}
+.pr-sev--met {
+  box-shadow: inset 0 0 0 1px var(--pr-lime);
+  color: var(--pr-lime);
+}
+
+.pr-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4mm;
+  white-space: nowrap;
+}
+
+.pr-outcome .pr-cell {
+  width: 2.6mm;
+  height: 2.6mm;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Tables */
+
+.pr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pr-table thead {
+  display: table-header-group;
+}
+
+.pr-table th {
+  padding: 1.6mm 2.5mm 1.6mm 0;
+  border-bottom: 1px solid var(--pr-ink);
+  font-weight: 500;
+  font-size: 10.5px;
+  color: var(--pr-graphite);
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.pr-table td {
+  padding: 1.8mm 2.5mm 1.8mm 0;
+  border-bottom: 1px solid var(--pr-rule);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.pr-table tr {
+  break-inside: avoid;
+}
+
+.pr-table .pr-right {
+  text-align: right;
+  padding-right: 0;
+}
+
+.pr-table-title {
+  font-weight: 500;
+  color: var(--pr-ink);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Charts */
+
+.pr-bar {
+  position: relative;
+  display: flex;
+  height: 3.4mm;
+  background: var(--pr-wash);
+  border-radius: 0.4mm;
+  overflow: hidden;
+}
+
+.pr-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.pr-bar--empty {
+  background: var(--pr-hatch);
+  box-shadow: inset 0 0 0 0.6px #a9aeb6;
+}
+
+.pr-fill-ink {
+  background: var(--pr-graphite);
+}
+.pr-fill-fail {
+  background: var(--pr-ember-900);
+}
+.pr-fill-warning {
+  background: var(--pr-ember-300);
+}
+.pr-fill-pass {
+  background: var(--pr-lime);
+}
+.pr-fill-nd {
+  background: var(--pr-hatch);
+}
+.pr-fill-verified {
+  background: #9aa0a8;
+}
+
+.pr-dist {
+  display: flex;
+  height: 7mm;
+  border-radius: 0.5mm;
+  overflow: hidden;
+}
+
+.pr-dist > span {
+  height: 100%;
+}
+
+.pr-dist-key {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4mm;
+  margin-top: 3mm;
+}
+
+.pr-dist-key div {
+  display: grid;
+  grid-template-columns: 3mm 1fr;
+  gap: 1.6mm;
+  align-items: start;
+  font-size: 10.5px;
+  color: var(--pr-graphite);
+}
+
+.pr-dist-key strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--pr-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-dist-key .pr-cell {
+  margin-top: 1.4mm;
+  width: 3mm;
+  height: 3mm;
+}
+
+.pr-chart {
+  break-inside: avoid;
+}
+
+.pr-chart-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pr-chart-note {
+  margin-top: 1mm;
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+.pr-hbar {
+  display: grid;
+  grid-template-columns: 24mm 1fr 14mm;
+  gap: 3mm;
+  align-items: center;
+  margin-top: 2.2mm;
+  font-size: 11px;
+}
+
+.pr-hbar .pr-num {
+  text-align: right;
+  color: var(--pr-graphite);
+}
+
+.pr-score-cell {
+  display: grid;
+  grid-template-columns: 1fr 9mm;
+  gap: 2.5mm;
+  align-items: center;
+  min-width: 42mm;
+}
+
+.pr-score-cell .pr-num {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Findings */
+
+.pr-finding {
+  margin-top: 6mm;
+  padding-top: 4mm;
+  border-top: 1px solid var(--pr-rule);
+}
+
+/* The block heading's rule already separates the first finding. */
+.pr-block-body > .pr-finding:first-child {
+  margin-top: 0;
+  padding-top: 1mm;
+  border-top: 0;
+}
+
+.pr-finding-head {
+  display: grid;
+  grid-template-columns: var(--pr-rail) 1fr;
+  gap: var(--pr-gap);
+  break-inside: avoid;
+  break-after: avoid;
+}
+
+.pr-finding-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 5mm;
+  margin-top: 1.8mm;
+  font-size: 10.5px;
+}
+
+.pr-finding-facts > div {
+  display: flex;
+  gap: 1.4mm;
+  align-items: baseline;
+}
+
+.pr-finding-facts dt {
+  color: var(--pr-slate);
+}
+
+.pr-finding-facts dd {
+  color: var(--pr-ink);
+}
+
+.pr-finding-title {
+  font-size: 14.5px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.pr-finding-summary {
+  margin-top: 2mm;
+  max-width: 128mm;
+}
+
+/* A long evidence field may continue on the next page; its lines and images stay whole. */
+.pr-finding .pr-field {
+  break-inside: auto;
+}
+
+.pr-finding .pr-field > p,
+.pr-finding .pr-field > .pr-prose,
+.pr-evidence-line {
+  break-inside: avoid;
+}
+
+.pr-block--page {
+  break-before: page;
+}
+
+.pr-evidence > * + * {
+  margin-top: 2mm;
+}
+
+.pr-evidence-line {
+  font-size: 11.5px;
+}
+
+.pr-evidence-line q {
+  font-style: italic;
+  quotes: '\201C' '\201D';
+}
+
+.pr-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3mm 4mm;
+}
+
+.pr-shot {
+  flex: 0 1 calc(50% - 2mm);
+  break-inside: avoid;
+}
+
+.pr-shot img {
+  display: block;
+  max-width: 100%;
+  max-height: 46mm;
+  margin: 0 auto 0 0;
+  object-fit: contain;
+  border: 1px solid var(--pr-rule);
+  background: var(--pr-wash);
+}
+
+.pr-shot figcaption {
+  margin-top: 1mm;
+  font-size: 10px;
+  color: var(--pr-slate);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Evidence: captured pages */
+
+.pr-thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4mm;
+  margin-top: 4mm;
+  break-inside: avoid;
+}
+
+.pr-thumbs figure {
+  break-inside: avoid;
+}
+
+.pr-thumbs img {
+  display: block;
+  width: 100%;
+  height: 62mm;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--pr-rule);
+  background: var(--pr-wash);
+}
+
+.pr-thumbs figcaption {
+  margin-top: 1.2mm;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--pr-graphite);
+}
+
+.pr-notice {
+  margin-top: 5mm;
+  padding: 3mm 4mm;
+  border-left: 2px solid var(--pr-slate);
+  background: var(--pr-wash);
+  font-size: 11.5px;
+  color: var(--pr-graphite);
+  break-inside: avoid;
+}
+
+.pr-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pr-graphite);
+}
+
+.pr-end {
+  margin-top: 10mm;
+  padding-top: 3mm;
+  border-top: 1px solid var(--pr-ink);
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
