@@ -24,6 +24,9 @@ export interface StoreInfo {
 /** Attribute the extractor writes on kept elements (mirrors DEFAULT_EXTRACT_OPTIONS.idxAttribute). */
 export const IDX_ATTR = 'data-sl-idx';
 
+/** Id of a Shopify Online Store 2.0 page-template section (`shopify-section-template--<n>__<name>`). */
+const TEMPLATE_SECTION_ID_RE = /^shopify-section-template--/;
+
 /** Layout containers whose concatenated text should not be matched as a single message. */
 export const CONTAINER_TAGS: ReadonlySet<string> = new Set([
   'html',
@@ -245,20 +248,30 @@ export class PageView {
    * than the page's main content. Page-specific checks use this to ignore sitewide messaging.
    */
   inChrome(el: ElementSnapshot): boolean {
-    const chromeLike = (a: ElementSnapshot) =>
+    const chromeByTag = (a: ElementSnapshot) =>
       a.tag === 'footer' ||
       a.tag === 'header' ||
       a.tag === 'nav' ||
       a.role === 'contentinfo' ||
       a.role === 'banner' ||
-      a.role === 'navigation' ||
+      a.role === 'navigation';
+    const chromeByName = (a: ElementSnapshot) =>
       a.classes.some((c) =>
         /^(site-)?(footer|header|announcement|announcement-bar|utility-bar|top-bar)\b|footer__|header__|announcement/i.test(
           c,
         ),
       ) ||
       (a.id !== undefined && /footer|header|announcement/i.test(a.id));
-    return chromeLike(el) || this.ancestorsOf(el).some(chromeLike);
+    // Element first, then its ancestors, nearest first.
+    const chain = [el, ...this.ancestorsOf(el)];
+    // Shopify renders the page template's sections as `shopify-section-template--…`; the site
+    // header, footer and announcement bar come from section groups outside them. At or inside a
+    // template section, a header/footer-like id or class names page content, such as Dawn's cart
+    // footer (`#shopify-section-template--…__cart-footer > #main-cart-footer`), not site chrome.
+    const section = chain.findIndex((a) => a.id !== undefined && TEMPLATE_SECTION_ID_RE.test(a.id));
+    return chain.some(
+      (a, i) => chromeByTag(a) || ((section === -1 || i > section) && chromeByName(a)),
+    );
   }
 
   /** Build an evidence item pointing at an element on this page. */
