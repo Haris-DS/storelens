@@ -105,7 +105,7 @@ export async function startGuardProxy(guard: DnsGuard, log: Logger): Promise<Gua
   };
 
   const server = http.createServer((req, res) => {
-    void (async () => {
+    (async () => {
       let target: URL;
       try {
         target = new URL(req.url ?? '');
@@ -123,6 +123,8 @@ export async function startGuardProxy(guard: DnsGuard, log: Logger): Promise<Gua
         req.socket.destroy();
         return;
       }
+      // The browser closed the connection during the check: don't contact the store.
+      if (req.socket.destroyed) return;
       const upstream = http.request({
         host: target.hostname.replace(/^\[|\]$/g, ''),
         port: target.port ? Number(target.port) : 80,
@@ -135,11 +137,18 @@ export async function startGuardProxy(guard: DnsGuard, log: Logger): Promise<Gua
       });
       upstream.on('socket', track);
       upstream.on('response', (response) => {
-        res.writeHead(
-          response.statusCode ?? 502,
-          response.statusMessage,
-          forwardable(response.rawHeaders),
-        );
+        // The store's reason phrase is not forwarded (Node writes the standard one for the
+        // code), and a response Node refuses to write back, such as a status code outside
+        // 100-999, becomes a 502. An error thrown here would reach no handler.
+        try {
+          res.writeHead(response.statusCode ?? 502, forwardable(response.rawHeaders));
+        } catch {
+          response.destroy();
+          upstream.destroy();
+          if (res.headersSent) res.destroy();
+          else res.writeHead(502, 'Bad Gateway').end();
+          return;
+        }
         response.pipe(res);
       });
       upstream.on('error', () => {
@@ -148,41 +157,61 @@ export async function startGuardProxy(guard: DnsGuard, log: Logger): Promise<Gua
       });
       res.on('close', () => upstream.destroy());
       req.pipe(upstream);
-    })();
+    })().catch((error: unknown) => {
+      // One broken request must never stop the worker: drop this connection only.
+      log.debug(
+        { err: error instanceof Error ? error.message : String(error) },
+        'proxy request failed',
+      );
+      req.socket.destroy();
+    });
   });
 
   server.on('connection', track);
 
   server.on('connect', (req: http.IncomingMessage, client: Duplex, head: Buffer) => {
-    void (async () => {
+    // Node's server stops handling errors on this socket before it emits 'connect', so listen
+    // now, not after the DNS check: a browser that drops the connection during the check would
+    // otherwise raise an error nothing handles.
+    let upstream: net.Socket | undefined;
+    client.on('error', () => upstream?.destroy());
+    client.on('close', () => upstream?.destroy());
+    (async () => {
       const target = parseAuthority(req.url ?? '');
       const addresses = target ? await vet(target.hostname) : null;
+      if (client.destroyed) return;
       if (!target || !addresses) {
         client.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
         return;
       }
       let connected = false;
-      const upstream = net.connect({
+      const tunnel = net.connect({
         host: target.hostname,
         port: target.port,
         lookup: pinnedLookup(addresses),
       });
-      track(upstream);
-      upstream.once('connect', () => {
+      upstream = tunnel;
+      track(tunnel);
+      tunnel.once('connect', () => {
         connected = true;
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-        if (head.length > 0) upstream.write(head);
-        upstream.pipe(client);
-        client.pipe(upstream);
+        if (head.length > 0) tunnel.write(head);
+        tunnel.pipe(client);
+        client.pipe(tunnel);
       });
-      upstream.on('error', () => {
+      tunnel.on('error', () => {
         if (connected) client.destroy();
         else
           client.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
       });
-      client.on('error', () => upstream.destroy());
-      client.on('close', () => upstream.destroy());
-    })();
+    })().catch((error: unknown) => {
+      log.debug(
+        { err: error instanceof Error ? error.message : String(error) },
+        'proxy tunnel failed',
+      );
+      upstream?.destroy();
+      client.destroy();
+    });
   });
 
   // WebSockets are blocked by the context's route filter; refuse any upgrade that gets here.
