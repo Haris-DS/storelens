@@ -3,7 +3,7 @@
 import { Bot, Loader2, MessageSquare, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '@storelens/ui';
-import { ChatPanel } from './chat-panel';
+import { ChatPanel, preloadChatPanel } from './lazy-chat-panel';
 
 interface Brief {
   headline: string;
@@ -85,6 +85,8 @@ export function ReportAi({ target }: { target: { auditId: string } | { shareToke
           <button
             type="button"
             onClick={() => setChatOpen((o) => !o)}
+            onPointerEnter={preloadChatPanel}
+            onFocus={preloadChatPanel}
             aria-expanded={chatOpen}
             className="btn-ghost inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium"
           >

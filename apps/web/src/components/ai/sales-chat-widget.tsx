@@ -3,7 +3,7 @@
 import { MessageCircle, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { ChatPanel } from './chat-panel';
+import { ChatPanel, preloadChatPanel } from './lazy-chat-panel';
 
 const HIDDEN = [/^\/admin/, /^\/audits\//, /^\/r\//, /^\/account/, /^\/dashboard/, /^\/app/];
 
@@ -54,6 +54,8 @@ export function SalesChatWidget() {
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
+          onPointerEnter={preloadChatPanel}
+          onFocus={preloadChatPanel}
           aria-expanded={open}
           aria-label={open ? 'Close assistant' : 'Chat with the StoreLens assistant'}
           className="btn-glow inline-flex h-14 w-14 items-center justify-center rounded-full shadow-xl"
