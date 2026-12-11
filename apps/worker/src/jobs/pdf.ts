@@ -51,14 +51,15 @@ export async function runPdfJob(input: RunPdfJobInput): Promise<void> {
       .waitForSelector('[data-report-ready="true"]', { timeout: 30_000 })
       .catch(() => undefined);
     await page.emulateMedia({ media: 'print' });
+    // Page size, margins, running header and "Page n of N" come from the print stylesheet's
+    // @page rules (apps/web/src/components/report/print/print-report.css), so the PDF matches
+    // the browser's own "Save as PDF". Tagged with an outline so readers can navigate sections.
     const pdf = await page.pdf({
       format: 'A4',
       printBackground: true,
-      margin: { top: '14mm', right: '12mm', bottom: '16mm', left: '12mm' },
-      displayHeaderFooter: true,
-      headerTemplate: '<div></div>',
-      footerTemplate:
-        '<div style="width:100%;font-size:9px;color:#888;padding:0 12mm;display:flex;justify-content:space-between"><span>StoreLens conversion audit</span><span class="pageNumber"></span>/<span class="totalPages"></span></div>',
+      preferCSSPageSize: true,
+      tagged: true,
+      outline: true,
     });
     const stored = await storage.put(
       auditAssetKey(audit.id, 'pdf', 'report'),
