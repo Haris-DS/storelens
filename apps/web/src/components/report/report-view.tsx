@@ -167,6 +167,7 @@ export function ReportView({
           summary={summary}
           print={print}
           compact={restricted}
+          coverage={data.coverage}
           banner={
             <>
               {audit.isLimited ? (

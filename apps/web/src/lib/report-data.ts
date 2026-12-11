@@ -1,4 +1,5 @@
 import { buildJourney, type Journey, type PageRowLike } from './journey';
+import { explainSpeedChecks, readCoverage, type ReportCoverage } from './report-coverage';
 import { parseJsonColumnOr } from '@storelens/db';
 import { adapterFor } from '@storelens/platform';
 import {
@@ -80,6 +81,8 @@ export interface ReportData {
   entryPage: EntryPageReport | null;
   /** Mystery-shopper walk-through of the captured pages, with measurement set-up. */
   journey: Journey;
+  /** What the audit recorded about its page views and PageSpeed data (coverage summary). */
+  coverage: ReportCoverage;
 }
 
 export type EntryPageKind = 'landing' | 'product' | 'collection';
@@ -153,6 +156,10 @@ export interface AuditRowLike {
   /** The page the merchant pasted (null = homepage audit). */
   entryUrl?: string | null;
   categoryScores: unknown;
+  /** Stored pipeline steps (`Audit.steps`): the source of the coverage summary. */
+  steps?: unknown;
+  /** Stored PageSpeed result (`Audit.psi`); only whether it is null is read. */
+  psi?: unknown;
   store: {
     id: string;
     url: string;
@@ -355,8 +362,18 @@ export function buildReportData(
   // matters, where, the evidence and the impact, and can hire our CRO developer for the fix.
   // The steps are removed from the data itself, not just hidden in the UI.
   const fixesHidden = viewer !== 'admin' && options.showFixes !== true;
-  const allFindings = audit.findings
-    .map((row) => toFindingView(row, usd?.metrics ?? null, audit.store.platform, convertedFrom))
+  const categoryScores = parseJsonColumnOr(CategoryScoresSchema, audit.categoryScores, null);
+  const coverage = readCoverage({
+    steps: audit.steps,
+    psi: audit.psi,
+    speedScored: categoryScores?.speed?.score != null,
+  });
+  const allFindings = explainSpeedChecks(
+    audit.findings.map((row) =>
+      toFindingView(row, usd?.metrics ?? null, audit.store.platform, convertedFrom),
+    ),
+    coverage.speed,
+  )
     .map((f) =>
       fixesHidden
         ? { ...f, fixGuide: { ...f.fixGuide, steps: [], freeOption: '', appOption: '' } }
@@ -410,7 +427,7 @@ export function buildReportData(
       platform: audit.store.platform,
       themeName: audit.store.themeName,
     },
-    categoryScores: parseJsonColumnOr(CategoryScoresSchema, audit.categoryScores, null),
+    categoryScores,
     findings: visible,
     quickWins: restricted ? [] : selectQuickWins(findings, 5),
     aovOpportunities: restricted ? [] : selectAovOpportunities(findings, 5),
@@ -433,6 +450,7 @@ export function buildReportData(
       allFindings: findings,
       visibleFindings: visible,
     }),
+    coverage,
     features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
     entryPage:
       entryUrl && entryKind
