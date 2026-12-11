@@ -148,6 +148,83 @@ async function tryReuseCachedAudit(
   return true;
 }
 
+/** An audit's market choice: everything its market advice (on the web and in the PDF) reads. */
+export interface MarketChoice {
+  targetMarket: string | null;
+  additionalMarkets: string[];
+  marketShares: Prisma.JsonValue | null | undefined;
+}
+
+/** Shares compared per market: Postgres stores JSON keys in its own order. */
+function sharesKey(shares: Prisma.JsonValue | null | undefined): string {
+  if (!shares || typeof shares !== 'object' || Array.isArray(shares))
+    return JSON.stringify(shares ?? null);
+  return JSON.stringify(Object.entries(shares).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/**
+ * Whether a new market choice changes what the report says. Additional markets keep their
+ * order, because the report lists them as given. Pure (exported for tests).
+ */
+export function marketChoiceChanged(stored: MarketChoice, next: MarketChoice): boolean {
+  return (
+    stored.targetMarket !== next.targetMarket ||
+    stored.additionalMarkets.join() !== next.additionalMarkets.join() ||
+    sharesKey(stored.marketShares) !== sharesKey(next.marketShares)
+  );
+}
+
+/**
+ * The hosted PDF back to "not created yet", so the report offers a new render. The stored file
+ * is kept (removed with the audit's other files); only the status and link are cleared.
+ */
+const PDF_NOT_CREATED = {
+  pdfStatus: null,
+  pdfKey: null,
+  pdfUrl: null,
+  pdfRequestedAt: null,
+} as const satisfies Prisma.AuditUpdateManyMutationInput;
+
+/**
+ * A reused audit adopts the requester's market choice: the market only changes the advice
+ * shown, not what was crawled. When the choice really changes, a ready hosted PDF still shows the
+ * old market, so it is reset in the same transaction. A queued render needs nothing: the worker
+ * renders the report as it is when the job runs. A render already in progress is left to finish
+ * (only the worker can tell which market it read).
+ */
+async function adoptMarketChoice(
+  cached: { id: string } & MarketChoice,
+  choice: {
+    targetMarket: string;
+    additionalMarkets: string[];
+    marketShares?: Record<string, number>;
+  },
+): Promise<void> {
+  const prisma = db();
+  const { targetMarket, additionalMarkets, marketShares } = choice;
+  const setMarket = prisma.audit.update({
+    where: { id: cached.id },
+    data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
+  });
+  // Shares left out of the request keep their stored value.
+  const changed = marketChoiceChanged(cached, {
+    targetMarket,
+    additionalMarkets,
+    marketShares: marketShares ?? cached.marketShares,
+  });
+  if (!changed) {
+    await setMarket;
+    return;
+  }
+  await prisma.$transaction([
+    setMarket,
+    prisma.audit.updateMany({
+      where: { id: cached.id, pdfStatus: 'ready' },
+      data: PDF_NOT_CREATED,
+    }),
+  ]);
+}
+
 /**
  * Create (or reuse) an audit: normalize the URL, apply the anonymous rate limit (ADR-005),
  * honour the 24h cache (PRD §2.3), persist Store + Audit, set the claim cookie, and enqueue.
@@ -203,19 +280,22 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
       orderBy: { createdAt: 'desc' },
       // A popular store may be audited by several visitors a day; look past the newest one.
       take: 10,
-      select: { id: true, claimTokenHash: true, userId: true },
+      select: {
+        id: true,
+        claimTokenHash: true,
+        userId: true,
+        targetMarket: true,
+        additionalMarkets: true,
+        marketShares: true,
+      },
     });
     const withClaims = await Promise.all(
       recent.map(async (a) => ({ ...a, holdsClaim: await hasValidClaim(a.id, a.claimTokenHash) })),
     );
     const pick = pickCachedAudit(withClaims, params.userId);
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
-      // The market only changes the advice shown, so a cached audit adopts the new choice.
       if (targetMarket)
-        await prisma.audit.update({
-          where: { id: pick.audit.id },
-          data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
-        });
+        await adoptMarketChoice(pick.audit, { targetMarket, additionalMarkets, marketShares });
       return { auditId: pick.audit.id, cached: true };
     }
   }
