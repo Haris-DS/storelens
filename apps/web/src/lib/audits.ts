@@ -175,8 +175,17 @@ export function marketChoiceChanged(stored: MarketChoice, next: MarketChoice): b
 }
 
 /**
- * The hosted PDF back to "not created yet", so the report offers a new render. The stored file
- * is kept (removed with the audit's other files); only the status and link are cleared.
+ * PDF states a market change makes stale: a ready file shows the old market, and a render in
+ * progress may already have read it. A queued render is left alone: the worker reads the report
+ * when the job starts, so it shows the new market.
+ */
+const STALE_ON_MARKET_CHANGE: Array<'ready' | 'rendering'> = ['ready', 'rendering'];
+
+/**
+ * The full report's hosted PDF back to "not created yet", so the report offers a new render.
+ * Clearing `pdfRequestedAt` also withdraws the request a running render works for, so the worker
+ * will not mark that render ready. The stored file is kept (removed with the audit's other
+ * files); only the status and link are cleared.
  */
 const PDF_NOT_CREATED = {
   pdfStatus: null,
@@ -187,10 +196,11 @@ const PDF_NOT_CREATED = {
 
 /**
  * A reused audit adopts the requester's market choice: the market only changes the advice
- * shown, not what was crawled. When the choice really changes, a ready hosted PDF still shows the
- * old market, so it is reset in the same transaction. A queued render needs nothing: the worker
- * renders the report as it is when the job runs. A render already in progress is left to finish
- * (only the worker can tell which market it read).
+ * shown, not what was crawled. When the choice really changes, every hosted PDF of the report
+ * pack that is ready or rendering goes back to "not created yet", in the same transaction as the
+ * market: the full report's fields on the Audit row are cleared, and a companion document's
+ * status row is removed (its status cannot be empty). Stored files are never deleted. An
+ * unchanged choice keeps every PDF.
  */
 async function adoptMarketChoice(
   cached: { id: string } & MarketChoice,
@@ -219,8 +229,11 @@ async function adoptMarketChoice(
   await prisma.$transaction([
     setMarket,
     prisma.audit.updateMany({
-      where: { id: cached.id, pdfStatus: 'ready' },
+      where: { id: cached.id, pdfStatus: { in: STALE_ON_MARKET_CHANGE } },
       data: PDF_NOT_CREATED,
+    }),
+    prisma.auditDocument.deleteMany({
+      where: { auditId: cached.id, status: { in: STALE_ON_MARKET_CHANGE } },
     }),
   ]);
 }

@@ -1,25 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { COMPANION_DOCUMENTS, REPORT_DOCUMENTS, type ReportDocument } from '@storelens/shared';
 
 /**
- * Regression: a reused (cached) audit adopts a new market choice, so a hosted PDF rendered for
- * the old market must not keep being served. Synthetic rows only, on an in-memory audit table.
+ * Regression: a reused (cached) audit adopts a new market choice, so the hosted PDFs of its
+ * report pack (the full report and its four companions) rendered for the old market must not
+ * keep being served. Synthetic rows only, on in-memory Audit and AuditDocument tables.
  */
 
 vi.mock('server-only', () => ({}));
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), flush: vi.fn(async () => true) }));
 
-type Row = Record<string, unknown> & { id: string };
-type Args = {
-  where?: Record<string, unknown>;
-  data?: Record<string, unknown>;
-  select?: Record<string, boolean>;
-};
+type Row = Record<string, unknown>;
+type Where = Record<string, unknown>;
 
 const deps = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown> & { id: string }>,
+  audits: [] as Array<Record<string, unknown>>,
+  documents: [] as Array<Record<string, unknown>>,
   writes: [] as string[],
   transactions: 0,
-  enqueuePdf: vi.fn(async (_id: string) => 'pdf-job'),
+  enqueuePdf: vi.fn(async (_id: string, _document?: string, _requestedAt?: Date) => 'pdf-job'),
   enqueueAudit: vi.fn(async (_id: string) => 'audit-job'),
   enqueueAuditAssetCleanup: vi.fn(async (_ids: string[]) => undefined),
 }));
@@ -33,34 +32,63 @@ function lazy<T>(run: () => T) {
     },
   };
 }
-const matches = (row: Row, where: Record<string, unknown> = {}) =>
-  Object.entries(where).every(([k, v]) => row[k] === v);
-const project = (row: Row, select?: Record<string, boolean>) =>
+
+/** Equality, `{ in: [...] }` and the (auditId, type) compound key: what these queries use. */
+function matches(row: Row, where: Where = {}): boolean {
+  return Object.entries(where).every(([k, v]) => {
+    if (k === 'auditId_type') return matches(row, v as Where);
+    if (v && typeof v === 'object' && 'in' in v) return (v.in as unknown[]).includes(row[k]);
+    return row[k] === v;
+  });
+}
+const project = (row: Row, select?: Record<string, unknown>) =>
   select ? Object.fromEntries(Object.keys(select).map((k) => [k, row[k]])) : { ...row };
+
+function table(rows: () => Row[], name: string) {
+  return {
+    findUnique: async ({ where, select }: { where: Where; select?: Row }) => {
+      const row = rows().find((r) => matches(r, where));
+      return row ? project(row, select) : null;
+    },
+    update: ({ where, data }: { where: Where; data: Row }) =>
+      lazy(() => {
+        const row = rows().find((r) => matches(r, where));
+        if (!row) throw new Error('Record to update not found.');
+        Object.assign(row, data);
+        deps.writes.push(`${name}.update`);
+        return { ...row };
+      }),
+    updateMany: ({ where, data }: { where: Where; data: Row }) =>
+      lazy(() => {
+        const hit = rows().filter((r) => matches(r, where));
+        for (const row of hit) Object.assign(row, data);
+        deps.writes.push(`${name}.updateMany`);
+        return { count: hit.length };
+      }),
+  };
+}
 
 const fakeDb = {
   audit: {
+    ...table(() => deps.audits, 'audit'),
     count: async () => 0,
     // The cache lookup: every row stands in for a recent, finished audit of the same store page.
-    findMany: async ({ select }: Args) => deps.rows.map((r) => project(r, select)),
-    findUnique: async ({ where, select }: Args) => {
-      const row = deps.rows.find((r) => matches(r, where));
-      return row ? project(row, select) : null;
+    findMany: async ({ select }: { select?: Row }) => deps.audits.map((r) => project(r, select)),
+  },
+  auditDocument: {
+    ...table(() => deps.documents, 'auditDocument'),
+    upsert: async ({ where, create, update }: { where: Where; create: Row; update: Row }) => {
+      const row = deps.documents.find((r) => matches(r, where));
+      if (row) return Object.assign(row, update);
+      deps.documents.push({ ...create });
+      return create;
     },
-    update: ({ where, data }: Args) =>
+    deleteMany: ({ where }: { where: Where }) =>
       lazy(() => {
-        const row = deps.rows.find((r) => matches(r, where));
-        if (!row) throw new Error('Record to update not found.');
-        Object.assign(row, data);
-        deps.writes.push(`update:${Object.keys(data ?? {}).join(',')}`);
-        return { ...row };
-      }),
-    updateMany: ({ where, data }: Args) =>
-      lazy(() => {
-        const hit = deps.rows.filter((r) => matches(r, where));
-        for (const row of hit) Object.assign(row, data);
-        deps.writes.push(`updateMany:${Object.keys(data ?? {}).join(',')}`);
-        return { count: hit.length };
+        const before = deps.documents.length;
+        deps.documents = deps.documents.filter((r) => !matches(r, where));
+        deps.writes.push('auditDocument.deleteMany');
+        return { count: before - deps.documents.length };
       }),
   },
   $transaction: async (ops: Array<{ run: () => unknown }>) => {
@@ -93,16 +121,19 @@ const { createAudit, marketChoiceChanged } = await import('@/lib/audits');
 const pdfRoute = await import('@/app/api/audits/[id]/pdf/route');
 
 const AUDIT_ID = 'audit-cached-1';
-const STALE_URL = 'https://storage.example.com/audits/audit-cached-1/report-abc.pdf';
-const readyPdf = {
-  pdfStatus: 'ready',
-  pdfKey: 'audits/audit-cached-1/report-abc.pdf',
-  pdfUrl: STALE_URL,
-  pdfRequestedAt: new Date('2026-12-11T09:00:00Z'),
-};
+const REQUESTED = new Date('2026-12-11T09:00:00Z');
+const fileUrl = (document: ReportDocument) =>
+  `https://storage.example.com/audits/${AUDIT_ID}/k-${document}/Example-Store-${document}.pdf`;
 
-function seed(overrides: Record<string, unknown> = {}): Row {
-  const row: Row = {
+type PdfStatus = 'queued' | 'rendering' | 'ready' | 'failed';
+
+/** A finished US audit of a synthetic store, with each document's hosted PDF in `status`. */
+function seed(
+  status: Partial<Record<ReportDocument, PdfStatus>> = {},
+  market: Row = {},
+): { audit: Row } {
+  const full = status.audit;
+  const audit: Row = {
     id: AUDIT_ID,
     userId: 'u-owner',
     claimTokenHash: null,
@@ -110,12 +141,25 @@ function seed(overrides: Record<string, unknown> = {}): Row {
     targetMarket: 'US',
     additionalMarkets: [],
     marketShares: null,
-    ...readyPdf,
-    ...overrides,
+    pdfStatus: full ?? null,
+    pdfKey: full === 'ready' ? `audits/${AUDIT_ID}/k-audit/report.pdf` : null,
+    pdfUrl: full === 'ready' ? fileUrl('audit') : null,
+    pdfRequestedAt: full ? REQUESTED : null,
+    ...market,
   };
-  deps.rows = [row];
-  return row;
+  deps.audits = [audit];
+  deps.documents = COMPANION_DOCUMENTS.filter((type) => status[type]).map((type) => ({
+    auditId: AUDIT_ID,
+    type,
+    status: status[type],
+    storageKey: status[type] === 'ready' ? `audits/${AUDIT_ID}/k-${type}/${type}.pdf` : null,
+    url: status[type] === 'ready' ? fileUrl(type) : null,
+    requestedAt: REQUESTED,
+  }));
+  return { audit };
 }
+const allFive = (status: PdfStatus) =>
+  Object.fromEntries(REPORT_DOCUMENTS.map((d) => [d, status])) as Record<ReportDocument, PdfStatus>;
 
 /** The owner resubmits the same store from the audit form. */
 const resubmit = (market: {
@@ -131,19 +175,17 @@ const resubmit = (market: {
   });
 
 const ctx = { params: Promise.resolve({ id: AUDIT_ID }) };
-const pdfGet = async () => (await pdfRoute.GET(new Request('http://localhost/x'), ctx)).json();
-const pdfPost = () => pdfRoute.POST(new Request('http://localhost/x', { method: 'POST' }), ctx);
-
-const pdfFields = (row: Row) => ({
-  pdfStatus: row.pdfStatus,
-  pdfKey: row.pdfKey,
-  pdfUrl: row.pdfUrl,
-  pdfRequestedAt: row.pdfRequestedAt,
-});
-const NOT_CREATED = { pdfStatus: null, pdfKey: null, pdfUrl: null, pdfRequestedAt: null };
+const pdfUrl = (document: ReportDocument) =>
+  `http://localhost:3000/api/audits/${AUDIT_ID}/pdf?type=${document}`;
+const pdfGet = async (document: ReportDocument) =>
+  (await pdfRoute.GET(new Request(pdfUrl(document)), ctx)).json();
+const pdfPost = (document: ReportDocument) =>
+  pdfRoute.POST(new Request(pdfUrl(document), { method: 'POST' }), ctx);
+const everyGet = () => Promise.all(REPORT_DOCUMENTS.map((d) => pdfGet(d)));
 
 beforeEach(() => {
-  deps.rows = [];
+  deps.audits = [];
+  deps.documents = [];
   deps.writes = [];
   deps.transactions = 0;
   deps.enqueuePdf.mockClear();
@@ -178,87 +220,145 @@ describe('marketChoiceChanged', () => {
   });
 });
 
-describe('createAudit reusing a cached audit with another market', () => {
-  it('resets a ready hosted PDF, so a new one can be created for the new market', async () => {
-    const row = seed();
-    expect(await pdfGet()).toEqual({ status: 'ready', url: STALE_URL });
+describe('createAudit: a cached audit whose market changes', () => {
+  it('takes all five hosted PDFs back to "not created", so each can be created again', async () => {
+    const { audit } = seed(allFive('ready'));
+    expect(await everyGet()).toEqual(
+      REPORT_DOCUMENTS.map((type) => ({ type, status: 'ready', url: fileUrl(type) })),
+    );
 
     const result = await resubmit({ targetMarket: 'GB' });
 
     expect(result).toEqual({ auditId: AUDIT_ID, cached: true });
-    expect(row.targetMarket).toBe('GB');
-    expect(pdfFields(row)).toEqual(NOT_CREATED);
+    expect(audit.targetMarket).toBe('GB');
+    expect(audit).toMatchObject({
+      pdfStatus: null,
+      pdfKey: null,
+      pdfUrl: null,
+      pdfRequestedAt: null,
+    });
+    expect(deps.documents).toEqual([]);
     // Market and PDF reset are written together.
     expect(deps.transactions).toBe(1);
-    // The stored file is never deleted: no cleanup job, no new audit.
+    // Stored files are never deleted: no cleanup job, and no new audit either.
     expect(deps.enqueueAuditAssetCleanup).not.toHaveBeenCalled();
     expect(deps.enqueueAudit).not.toHaveBeenCalled();
 
-    // The stale link is no longer served, and the owner can create a PDF again.
-    expect(await pdfGet()).toEqual({ status: null, url: null });
-    const post = await pdfPost();
-    expect(post.status).toBe(202);
-    expect(await post.json()).toEqual({ status: 'queued', url: null });
-    expect(deps.enqueuePdf).toHaveBeenCalledWith(AUDIT_ID);
-    expect(row.pdfStatus).toBe('queued');
+    // No stale link is served any more...
+    expect(await everyGet()).toEqual(
+      REPORT_DOCUMENTS.map((type) => ({ type, status: null, url: null })),
+    );
+    // ...and the owner can create every document again, each job carrying its request.
+    for (const document of REPORT_DOCUMENTS) {
+      const post = await pdfPost(document);
+      expect(post.status).toBe(202);
+      expect(await post.json()).toEqual({ type: document, status: 'queued', url: null });
+    }
+    expect(deps.enqueuePdf).toHaveBeenCalledTimes(5);
+    for (const [id, document, requestedAt] of deps.enqueuePdf.mock.calls) {
+      expect(id).toBe(AUDIT_ID);
+      const row =
+        document === 'audit'
+          ? { requestedAt: audit.pdfRequestedAt, status: audit.pdfStatus }
+          : deps.documents.find((d) => d.type === document);
+      expect(row).toMatchObject({ status: 'queued' });
+      expect(requestedAt).toBeInstanceOf(Date);
+      expect(row?.requestedAt).toBe(requestedAt);
+    }
   });
 
-  it('resets a ready PDF when only the other markets or their shares change', async () => {
-    const row = seed({ additionalMarkets: ['GB'], marketShares: { US: 70, GB: 30 } });
+  it('withdraws renders in progress: they may have read the old market', async () => {
+    const { audit } = seed({ audit: 'rendering', roadmap: 'rendering', findings: 'ready' });
+    await resubmit({ targetMarket: 'GB' });
+    // A cleared request means the worker will not mark those renders ready (worker tests).
+    expect(audit).toMatchObject({ pdfStatus: null, pdfRequestedAt: null });
+    expect(deps.documents).toEqual([]);
+    expect(await everyGet()).toEqual(
+      REPORT_DOCUMENTS.map((type) => ({ type, status: null, url: null })),
+    );
+  });
+
+  it('leaves queued and failed renders alone: a queued job reads the new market when it runs', async () => {
+    const { audit } = seed({
+      audit: 'queued',
+      roadmap: 'queued',
+      findings: 'failed',
+      experiments: 'ready',
+    });
+    await resubmit({ targetMarket: 'GB' });
+    expect(audit).toMatchObject({ pdfStatus: 'queued', pdfRequestedAt: REQUESTED });
+    expect(deps.documents.map((d) => [d.type, d.status, d.requestedAt])).toEqual([
+      ['roadmap', 'queued', REQUESTED],
+      ['findings', 'failed', REQUESTED],
+    ]);
+    expect(await everyGet()).toEqual([
+      { type: 'audit', status: 'queued', url: null },
+      { type: 'roadmap', status: 'queued', url: null },
+      { type: 'findings', status: 'failed', url: null },
+      { type: 'experiments', status: null, url: null },
+      { type: 'technical', status: null, url: null },
+    ]);
+  });
+
+  it('resets when only the other markets or their shares change', async () => {
+    seed(allFive('ready'), { additionalMarkets: ['GB'], marketShares: { US: 70, GB: 30 } });
     await resubmit({
       targetMarket: 'US',
       additionalMarkets: ['GB'],
       marketShares: { US: 50, GB: 50 },
     });
-    expect(row.marketShares).toEqual({ US: 50, GB: 50 });
-    expect(pdfFields(row)).toEqual(NOT_CREATED);
+    expect(deps.audits[0]).toMatchObject({ marketShares: { US: 50, GB: 50 }, pdfStatus: null });
+    expect(deps.documents).toEqual([]);
 
-    seed({ additionalMarkets: ['GB'] });
+    seed(allFive('ready'), { additionalMarkets: ['GB'] });
     await resubmit({ targetMarket: 'US', additionalMarkets: ['GB', 'DE'] });
-    expect(pdfFields(deps.rows[0]!)).toEqual(NOT_CREATED);
+    expect(deps.audits[0]).toMatchObject({ pdfStatus: null });
+    expect(deps.documents).toEqual([]);
   });
+});
 
-  it('keeps the PDF when the same market is chosen again (no needless re-render)', async () => {
-    const row = seed({ additionalMarkets: ['GB'], marketShares: { GB: 30, US: 70 } });
+describe('createAudit: a cached audit rerun with the same market', () => {
+  it('keeps all five ready PDFs (no reset, no re-render)', async () => {
+    const { audit } = seed(allFive('ready'), {
+      additionalMarkets: ['GB'],
+      marketShares: { GB: 30, US: 70 },
+    });
+    const before = structuredClone({ audit, documents: deps.documents });
     await resubmit({
       targetMarket: 'US',
       additionalMarkets: ['GB'],
       marketShares: { US: 70, GB: 30 },
     });
-    expect(pdfFields(row)).toEqual(readyPdf);
+    expect({ audit, documents: deps.documents }).toEqual(before);
     expect(deps.transactions).toBe(0);
-    expect(await pdfGet()).toEqual({ status: 'ready', url: STALE_URL });
+    expect(await everyGet()).toEqual(
+      REPORT_DOCUMENTS.map((type) => ({ type, status: 'ready', url: fileUrl(type) })),
+    );
+    // Asking again hands back the same files instead of rendering.
+    for (const document of REPORT_DOCUMENTS)
+      expect(await (await pdfPost(document)).json()).toEqual({
+        type: document,
+        status: 'ready',
+        url: fileUrl(document),
+      });
+    expect(deps.enqueuePdf).not.toHaveBeenCalled();
   });
 
-  it('keeps the PDF when the shares are left out (the stored shares still apply)', async () => {
-    const row = seed({ additionalMarkets: ['GB'], marketShares: { US: 70, GB: 30 } });
+  it('keeps the PDFs when the shares are left out (the stored shares still apply)', async () => {
+    const { audit } = seed(allFive('ready'), {
+      additionalMarkets: ['GB'],
+      marketShares: { US: 70, GB: 30 },
+    });
     await resubmit({ targetMarket: 'US', additionalMarkets: ['GB'] });
-    expect(row.marketShares).toEqual({ US: 70, GB: 30 });
-    expect(pdfFields(row)).toEqual(readyPdf);
+    expect(audit).toMatchObject({ marketShares: { US: 70, GB: 30 }, pdfStatus: 'ready' });
+    expect(deps.documents).toHaveLength(4);
   });
 
   it('changes nothing when the request names no market', async () => {
-    const row = seed();
+    const { audit } = seed(allFive('ready'));
     await resubmit({});
-    expect(row.targetMarket).toBe('US');
-    expect(pdfFields(row)).toEqual(readyPdf);
+    expect(audit).toMatchObject({ targetMarket: 'US', pdfStatus: 'ready' });
+    expect(deps.documents).toHaveLength(4);
     expect(deps.writes).toEqual([]);
-  });
-
-  it('leaves a queued render alone: the worker renders the report as it is when the job runs', async () => {
-    const queued = { pdfStatus: 'queued', pdfKey: null, pdfUrl: null };
-    const row = seed(queued);
-    await resubmit({ targetMarket: 'GB' });
-    expect(row.targetMarket).toBe('GB');
-    expect(row).toMatchObject(queued);
-    expect(await pdfGet()).toEqual({ status: 'queued', url: null });
-  });
-
-  it('leaves a failed render alone (its old link is never served)', async () => {
-    const failed = { pdfStatus: 'failed', pdfUrl: STALE_URL };
-    const row = seed(failed);
-    await resubmit({ targetMarket: 'GB' });
-    expect(row).toMatchObject(failed);
-    expect(await pdfGet()).toEqual({ status: 'failed', url: null });
   });
 });
