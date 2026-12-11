@@ -26,6 +26,13 @@ import {
   type RevenueEstimate,
 } from '@storelens/shared';
 import { z } from 'zod';
+import {
+  COMPANION_DOCUMENTS,
+  readStoreBrand,
+  resolveStoreName,
+  type CompanionDocument,
+  type StoreNameSource,
+} from '@storelens/shared';
 
 export type ViewerRole = 'owner' | 'admin' | 'creator' | 'share' | 'none';
 
@@ -49,6 +56,10 @@ export interface ReportData {
     targetMarket: string | null;
     /** The page the merchant pasted, or null for a homepage audit. */
     entryUrl: string | null;
+    /** When the audit's browser captured the pages (the evidence date). */
+    capturedAt: Date | null;
+    /** Hosted PDFs of the companion documents, one per type (the full report is pdfStatus/pdfUrl). */
+    documents: Record<CompanionDocument, { status: string | null; url: string | null }>;
   };
   store: {
     id: string;
@@ -57,6 +68,8 @@ export interface ReportData {
     platform: Platform;
     themeName: string | null;
   };
+  /** Name and logo for report covers: an admin override, the store's own metadata, or the domain. */
+  brand: ReportBrand;
   categoryScores: CategoryScores | null;
   findings: FindingView[];
   quickWins: FindingView[];
@@ -83,6 +96,13 @@ export interface ReportData {
   journey: Journey;
   /** What the audit recorded about its page views and PageSpeed data (coverage summary). */
   coverage: ReportCoverage;
+}
+
+export interface ReportBrand {
+  name: string;
+  source: StoreNameSource;
+  /** Storage key of the audit's stored logo copy, or null (name-only cover). */
+  logoKey: string | null;
 }
 
 export type EntryPageKind = 'landing' | 'product' | 'collection';
@@ -160,12 +180,19 @@ export interface AuditRowLike {
   steps?: unknown;
   /** Stored PageSpeed result (`Audit.psi`); only whether it is null is read. */
   psi?: unknown;
+  startedAt?: Date | null;
+  /** StoreBrand read at audit time (`Audit.brand`). */
+  brand?: unknown;
+  /** Hosted companion PDFs (`AuditDocument` rows). */
+  documents?: Array<{ type: string; status: string; url: string | null }>;
   store: {
     id: string;
     url: string;
     domain: string;
     platform: Platform;
     themeName: string | null;
+    /** Admin override of the store's display name. */
+    brandName?: string | null;
     metrics?: StoreMetricsView | null;
   };
   findings: FindingRowLike[];
@@ -419,6 +446,8 @@ export function buildReportData(
       userId: audit.userId,
       targetMarket: audit.targetMarket ?? null,
       entryUrl,
+      capturedAt: audit.startedAt ?? null,
+      documents: companionDocuments(audit.documents ?? [], gated),
     },
     store: {
       id: audit.store.id,
@@ -427,6 +456,7 @@ export function buildReportData(
       platform: audit.store.platform,
       themeName: audit.store.themeName,
     },
+    brand: reportBrand(audit),
     categoryScores,
     findings: visible,
     quickWins: restricted ? [] : selectQuickWins(findings, 5),
@@ -474,4 +504,31 @@ export function buildReportData(
           }
         : null,
   };
+}
+
+/** Pure: the cover's store name and logo for an audit row. */
+export function reportBrand(audit: Pick<AuditRowLike, 'brand' | 'store'>): ReportBrand {
+  const brand = readStoreBrand(audit.brand);
+  const name = resolveStoreName({
+    override: audit.store.brandName,
+    brand,
+    domain: audit.store.domain,
+  });
+  return { ...name, logoKey: brand?.logo?.key ?? null };
+}
+
+/** Pure: each companion document's hosted PDF; gated viewers get no links (as for the full report). */
+function companionDocuments(
+  rows: Array<{ type: string; status: string; url: string | null }>,
+  gated: boolean,
+): ReportData['audit']['documents'] {
+  const out = {} as ReportData['audit']['documents'];
+  for (const type of COMPANION_DOCUMENTS) {
+    const row = rows.find((r) => r.type === type);
+    out[type] = {
+      status: row?.status ?? null,
+      url: !gated && row?.status === 'ready' ? row.url : null,
+    };
+  }
+  return out;
 }

@@ -7,7 +7,11 @@ import {
   MIN_CATEGORY_COVERAGE,
   WARNING_PASS_CREDIT,
 } from '@storelens/shared';
-import { BrandMark } from '@/components/brand';
+import {
+  COMPANION_DOCUMENTS,
+  REPORT_DOCUMENT_PURPOSE,
+  REPORT_DOCUMENT_TITLES,
+} from '@storelens/shared';
 import type { CaptureInsights } from '@/lib/audience';
 import {
   BASIS_EXPLANATION,
@@ -22,8 +26,8 @@ import {
   type PrintModel,
 } from '@/lib/print-report';
 import type { ReportData } from '@/lib/report-data';
+import { buildReportPack, type ReportPack } from '@/lib/report-pack';
 import { buildIssueItems, sortIssues, type IssueItem } from '@/lib/report-model';
-import { proofPlanFor } from '@/lib/strategy';
 import {
   CoverageChart,
   DistributionChart,
@@ -33,7 +37,8 @@ import {
   ScoreBar,
   SeverityChart,
 } from './print-charts';
-import { FindingEntry, NotVerifiedTable, WorkingTable } from './print-finding';
+import { PackCover } from './print-cover';
+import { FindingEntry, NotVerifiedTable, packRefs, WorkingTable } from './print-finding';
 
 /**
  * The printed / PDF report. Presentation only: it reads the same report data as the web report
@@ -43,13 +48,17 @@ export function PrintReport({
   data,
   insights,
   shareUrl,
+  logoSrc,
 }: {
   data: ReportData;
   insights: CaptureInsights | null;
   /** Online version of the report (the share link), when the viewer may see it. */
   shareUrl: string | null;
+  /** The store's stored logo as a data URI, or null for a name-only cover. */
+  logoSrc: string | null;
 }) {
   const m = buildPrintModel(data, insights);
+  const pack = buildReportPack(m);
   const showHypotheses =
     !m.restricted && insights !== null && (data.features.demographics || data.features.markets);
   const sections = [
@@ -64,16 +73,15 @@ export function PrintReport({
   const num = (key: string) => sections.indexOf(key) + 1;
 
   return (
-    <div className="pr-doc" data-report-ready="true">
-      {/* Running header: the store's domain on every page after the cover. */}
-      <style>{`@page { @top-right { content: ${cssString(m.store.name)}; font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif; font-size: 7.5pt; color: #767c86; vertical-align: bottom; padding-bottom: 6mm; } } @page :first { @top-right { content: none; } }`}</style>
-      <Cover m={m} />
+    <div className="pr-doc" data-report-ready="true" data-report-document="audit">
+      <RunningHeader title={REPORT_DOCUMENT_TITLES.audit} store={m.store.name} />
+      <Cover m={m} logoSrc={logoSrc} />
       <Summary m={m} n={num('summary')} />
       <Scores m={m} n={num('scores')} />
-      <Findings m={m} n={num('findings')} />
-      <EvidenceSection m={m} n={num('evidence')} />
+      <Findings m={m} n={num('findings')} pack={pack} />
+      <EvidenceSection m={m} n={num('evidence')} pack={pack} />
       {showHypotheses ? <Hypotheses m={m} n={num('hypotheses')} /> : null}
-      {m.restricted ? null : <Roadmap m={m} n={num('roadmap')} />}
+      {m.restricted ? null : <Roadmap n={num('roadmap')} pack={pack} />}
       <About m={m} n={num('about')} shareUrl={shareUrl} />
     </div>
   );
@@ -82,7 +90,15 @@ export function PrintReport({
 // ---------------------------------------------------------------------------------------------
 // Building blocks
 
-function Section({
+/** Running header on every page after the cover: the document title left, the store right. */
+export function RunningHeader({ title, store }: { title: string; store: string }) {
+  const box = `font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif; font-size: 7.5pt; color: #767c86; vertical-align: bottom; padding-bottom: 6mm;`;
+  return (
+    <style>{`@page { @top-left { content: ${cssString(title)}; ${box} } @top-right { content: ${cssString(store)}; ${box} } } @page :first { @top-left { content: none; } @top-right { content: none; } }`}</style>
+  );
+}
+
+export function Section({
   n,
   title,
   lede,
@@ -109,7 +125,7 @@ function Section({
   );
 }
 
-function Block({
+export function Block({
   title,
   meta,
   intro,
@@ -138,7 +154,7 @@ function Block({
 }
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function coverageSentence(m: PrintModel): string {
   const d = m.distribution;
@@ -165,17 +181,22 @@ function recordedCoverage(m: PrintModel): string {
 // ---------------------------------------------------------------------------------------------
 // Cover
 
-function Cover({ m }: { m: PrintModel }) {
+function Cover({ m, logoSrc }: { m: PrintModel; logoSrc: string | null }) {
   const scores = Object.fromEntries(m.rows.map((r) => [r.key, r.score]));
   return (
-    <section className="pr-cover" aria-label="Cover">
-      <div className="pr-brand">
-        <BrandMark size={24} />
-        StoreLens
-      </div>
-      <h1 className="pr-cover-title">{REPORT_TITLE}</h1>
-      <p className="pr-cover-store">{m.store.name}</p>
-      <p className="pr-cover-address">{m.store.url}</p>
+    <PackCover
+      brand={m.data.brand}
+      logoSrc={logoSrc}
+      title={REPORT_TITLE}
+      domain={m.store.domain}
+      reportDate={m.date}
+      capturedDate={m.capturedDate}
+      note="Prepared by StoreLens from the store’s public pages. Findings marked “Likely” and all audience and market statements are interpretations to verify, not measured facts."
+    >
+      {m.store.url !== `https://${m.store.domain}` &&
+      m.store.url !== `https://www.${m.store.domain}` ? (
+        <p className="pr-cover-address">Audited page: {m.store.url}</p>
+      ) : null}
       <dl className="pr-cover-facts">
         <div>
           <dt>Platform</dt>
@@ -200,10 +221,6 @@ function Cover({ m }: { m: PrintModel }) {
               'Not specified'
             )}
           </dd>
-        </div>
-        <div>
-          <dt>Audit date</dt>
-          <dd>{m.date}</dd>
         </div>
       </dl>
 
@@ -236,12 +253,8 @@ function Cover({ m }: { m: PrintModel }) {
           Each square is one check, grouped by area. Scores on the right.
         </p>
         <Ledger rows={m.ledger} scores={scores} />
-        <p className="pr-cover-foot">
-          Prepared by StoreLens from the store’s public pages. Findings marked “Likely” and all
-          audience and market statements are interpretations to verify, not measured facts.
-        </p>
       </div>
-    </section>
+    </PackCover>
   );
 }
 
@@ -523,7 +536,7 @@ function Scores({ m, n }: { m: PrintModel; n: number }) {
 // ---------------------------------------------------------------------------------------------
 // 3 Findings
 
-function Findings({ m, n }: { m: PrintModel; n: number }) {
+function Findings({ m, n, pack }: { m: PrintModel; n: number; pack: ReportPack }) {
   const entry = m.data.entryPage;
   const entryProblems = entry
     ? sortIssues(buildIssueItems(entry.findings)).filter((i) => i.severity !== null)
@@ -590,7 +603,9 @@ function Findings({ m, n }: { m: PrintModel; n: number }) {
               </p>
             </>
           ) : (
-            entryProblems.map((i) => <FindingEntry key={i.finding.id} item={i} />)
+            entryProblems.map((i) => (
+              <FindingEntry key={i.finding.id} item={i} refs={packRefs(pack, i.finding.id)} />
+            ))
           )}
         </Block>
       ) : null}
@@ -614,7 +629,9 @@ function Findings({ m, n }: { m: PrintModel; n: number }) {
           ) : g.key === 'working' ? (
             <WorkingTable items={g.items} />
           ) : (
-            g.items.map((i) => <FindingEntry key={i.finding.id} item={i} />)
+            g.items.map((i) => (
+              <FindingEntry key={i.finding.id} item={i} refs={packRefs(pack, i.finding.id)} />
+            ))
           )}
         </Block>
       ))}
@@ -649,7 +666,7 @@ const PIXEL_STATUS: Record<string, string> = {
   missing: 'Not detected',
 };
 
-function EvidenceSection({ m, n }: { m: PrintModel; n: number }) {
+function EvidenceSection({ m, n, pack }: { m: PrintModel; n: number; pack: ReportPack }) {
   const steps = m.data.journey.steps;
   const shots = steps.flatMap((s) => (s.screenshot ? [{ ...s, shotUrl: s.screenshot.url }] : []));
   const pixels = m.insights?.pixels ?? null;
@@ -673,8 +690,9 @@ function EvidenceSection({ m, n }: { m: PrintModel; n: number }) {
             <table className="pr-table">
               <thead>
                 <tr>
-                  <th style={{ width: '22%' }}>Step</th>
-                  <th style={{ width: '11%' }}>Device</th>
+                  <th style={{ width: '7%' }}>Ref</th>
+                  <th style={{ width: '20%' }}>Step</th>
+                  <th style={{ width: '10%' }}>Device</th>
                   <th>Address</th>
                   <th className="pr-right" style={{ width: '14%' }}>
                     Load time
@@ -685,8 +703,11 @@ function EvidenceSection({ m, n }: { m: PrintModel; n: number }) {
                 </tr>
               </thead>
               <tbody>
-                {steps.map((s) => (
+                {steps.map((s, idx) => (
                   <tr key={`${s.key}-${s.device}`}>
+                    <td>
+                      <span className="pr-ref">{pack.evidence[idx]?.ref}</span>
+                    </td>
                     <td className="pr-table-title">{s.label}</td>
                     <td>{s.device === 'mobile' ? 'Mobile' : 'Desktop'}</td>
                     <td className="pr-url">{s.url}</td>
@@ -1035,83 +1056,57 @@ function Hypotheses({ m, n }: { m: PrintModel; n: number }) {
 // ---------------------------------------------------------------------------------------------
 // 6 Roadmap
 
-function Roadmap({ m, n }: { m: PrintModel; n: number }) {
+function Roadmap({ n, pack }: { n: number; pack: ReportPack }) {
   return (
     <Section
       n={n}
       id="roadmap"
       title="Roadmap"
-      lede="The problems above in the order to tackle them. No dates are given: the order is the plan, and timing depends on the team’s capacity."
+      lede="The problems above as a 30–60–90 day plan, in the same phases and with the same R numbers as the 30–60–90 Day Growth Roadmap. Phases follow each change’s priority; timing depends on the team’s capacity."
     >
-      {m.horizons.map((h, idx) => (
+      {pack.phases.map((p) => (
         <Block
-          key={h.key}
-          title={`${idx + 1}. ${h.title}`}
-          meta={plural(h.items.length, 'change')}
-          intro={h.intro}
+          key={p.key}
+          title={`${p.days}: ${p.title}`}
+          meta={plural(p.items.length, 'change')}
+          intro={p.intro}
         >
-          {h.items.length === 0 ? (
+          {p.items.length === 0 ? (
             <p className="pr-muted" style={{ marginLeft: 'calc(var(--pr-rail) + var(--pr-gap))' }}>
               Nothing at this level.
             </p>
           ) : (
-            <table className="pr-table">
-              <thead>
-                <tr>
-                  <th style={{ width: '40%' }}>Change</th>
-                  <th style={{ width: '17%' }}>Area</th>
-                  <th style={{ width: '10%' }}>Effort</th>
-                  <th>How to confirm it worked</th>
-                </tr>
-              </thead>
-              <tbody>
-                {h.items.map((o) => {
-                  const proof = proofPlanFor(o.finding.category);
-                  return (
-                    <tr key={o.finding.id}>
-                      <td>
-                        <div className="pr-table-title">
-                          {o.finding.personalizedTitle ?? o.finding.title}
-                        </div>
-                        <div className="pr-muted" style={{ marginTop: '0.6mm' }}>
-                          {o.finding.fixGuide.what}
-                        </div>
-                      </td>
-                      <td>{categoryName(o.finding.category)}</td>
-                      <td className="pr-num">{o.finding.effort} of 5</td>
-                      <td>
-                        {proof
-                          ? `A/B test on ${proof.metric.toLowerCase()}; guardrail: ${proof.guardrail.toLowerCase()}.`
-                          : 'Fix, then compare before and after.'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <RoadmapTable items={p.items} />
           )}
         </Block>
       ))}
 
-      {m.strategy.tests.length > 0 ? (
+      {pack.experiments.length > 0 ? (
         <Block
           title="Tests to validate the biggest changes"
-          intro="Hypotheses to prove with a split test before rolling a change out."
+          intro="Hypotheses to prove with a split test before rolling a change out. The Experimentation Backlog adds guardrails and the decision rule for each."
         >
           <table className="pr-table">
             <thead>
               <tr>
+                <th style={{ width: '8%' }}>Ref</th>
                 <th style={{ width: '46%' }}>Hypothesis</th>
-                <th style={{ width: '27%' }}>Primary metric</th>
-                <th>Guardrail</th>
+                <th style={{ width: '24%' }}>Primary metric</th>
+                <th>Linked to</th>
               </tr>
             </thead>
             <tbody>
-              {m.strategy.tests.map((t) => (
-                <tr key={t.findingId}>
-                  <td>{t.hypothesis}</td>
-                  <td>{t.primaryMetric}</td>
-                  <td>{t.guardrail}</td>
+              {pack.experiments.slice(0, 5).map((x) => (
+                <tr key={x.ref}>
+                  <td>
+                    <span className="pr-ref">{x.ref}</span>
+                  </td>
+                  <td>{x.hypothesis}</td>
+                  <td>{x.primaryMetric}</td>
+                  <td>
+                    <span className="pr-ref">{x.findingRef}</span>
+                    <span className="pr-ref">{x.roadmapRef}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -1119,6 +1114,55 @@ function Roadmap({ m, n }: { m: PrintModel; n: number }) {
         </Block>
       ) : null}
     </Section>
+  );
+}
+
+/** Roadmap rows: reference, the change, its finding, KPI and how it is validated. */
+export function RoadmapTable({ items }: { items: ReportPack['roadmap'] }) {
+  return (
+    <table className="pr-table">
+      <thead>
+        <tr>
+          <th style={{ width: '7%' }}>Ref</th>
+          <th style={{ width: '38%' }}>Action</th>
+          <th style={{ width: '8%' }}>Finding</th>
+          <th style={{ width: '25%' }}>KPI</th>
+          <th>Validation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((r) => (
+          <tr key={r.ref}>
+            <td>
+              <span className="pr-ref">{r.ref}</span>
+            </td>
+            <td>
+              <div className="pr-table-title">{r.finding.personalizedTitle ?? r.finding.title}</div>
+              <div className="pr-muted" style={{ marginTop: '0.6mm' }}>
+                {r.action}
+              </div>
+              <div className="pr-small pr-muted" style={{ marginTop: '0.6mm' }}>
+                {categoryName(r.finding.category)}, effort {r.finding.effort} of 5, priority{' '}
+                {r.level}
+              </div>
+            </td>
+            <td>
+              <span className="pr-ref">{r.findingRef}</span>
+            </td>
+            <td>{r.kpi}</td>
+            <td>
+              {r.experiment ? (
+                <>
+                  A/B test <span className="pr-ref">{r.experiment}</span>
+                </>
+              ) : (
+                'Fix, then compare the KPI before and after.'
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -1161,6 +1205,25 @@ function About({ m, n, shareUrl }: { m: PrintModel; n: number; shareUrl: string 
           ))}
         </ul>
       </Block>
+      {m.restricted ? null : (
+        <Block
+          title="The report pack"
+          intro="This report has four companion documents. Finding (F), roadmap (R), experiment (X) and evidence (E) numbers are the same in every document."
+        >
+          <table className="pr-table">
+            <tbody>
+              {COMPANION_DOCUMENTS.map((d) => (
+                <tr key={d}>
+                  <td className="pr-table-title" style={{ width: '36%' }}>
+                    {REPORT_DOCUMENT_TITLES[d]}
+                  </td>
+                  <td>{REPORT_DOCUMENT_PURPOSE[d]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Block>
+      )}
       {shareUrl ? (
         <Block title="Online version">
           <p className="pr-prose">

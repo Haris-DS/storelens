@@ -1,5 +1,5 @@
 /**
- * Presentation model of the printed / PDF report ("eCommerce Store Intelligence Report").
+ * Presentation model of the printed / PDF report ("CRO & Sales Growth Intelligence Audit").
  *
  * Every number here comes from the audit as stored: the report data, the category scores the
  * worker computed and the strategy built from the findings. These helpers group, count and
@@ -14,6 +14,7 @@ import {
   CHECK_CATEGORY_LABELS,
   findingBasis,
   formatPercent,
+  REPORT_DOCUMENT_TITLES,
   type CategoryScores,
   type CheckCategory,
   type Evidence,
@@ -33,7 +34,7 @@ import {
 } from './report-model';
 import { buildCroStrategy, type CroStrategy, type Opportunity } from './strategy';
 
-export const REPORT_TITLE = 'eCommerce Store Intelligence Report';
+export const REPORT_TITLE = REPORT_DOCUMENT_TITLES.audit;
 
 /** Outcome words used throughout the printed report (one vocabulary for text, charts and keys). */
 export const OUTCOME_LABEL: Record<FindingStatus, string> = {
@@ -428,7 +429,10 @@ export interface PrintModel {
   /** Restricted (free or gated) report: top findings only, analysis sections left out. */
   restricted: boolean;
   date: string;
-  store: { name: string; url: string; platform: string; theme: string | null };
+  /** When the pages were captured (the evidence date), or null when not recorded. */
+  capturedDate: string | null;
+  /** `name` is the cover name (override, the store's own metadata, or the domain). */
+  store: { name: string; domain: string; url: string; platform: string; theme: string | null };
   market: { name: string; how: 'selected' | 'inferred' } | null;
   score: { overall: number | null; band: string };
   strategy: CroStrategy;
@@ -494,8 +498,10 @@ export function buildPrintModel(data: ReportData, insights: CaptureInsights | nu
     insights,
     restricted,
     date: formatReportDate(data.audit.finishedAt ?? data.audit.createdAt),
+    capturedDate: data.audit.capturedAt ? formatReportDate(data.audit.capturedAt) : null,
     store: {
-      name: data.store.domain,
+      name: data.brand.name,
+      domain: data.store.domain,
       url: data.audit.entryUrl ?? data.store.url,
       platform: PLATFORM_LABEL[data.store.platform] ?? data.store.platform,
       theme: data.store.themeName,

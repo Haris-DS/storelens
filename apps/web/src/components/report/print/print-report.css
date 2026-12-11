@@ -1008,3 +1008,216 @@ footer.site {
   font-size: 10.5px;
   color: var(--pr-slate);
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Report pack: branded cover (store first, StoreLens credit last) and cross-references */
+
+.pr-pack-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 14mm;
+}
+
+.pr-pack-logo {
+  display: block;
+  /* Scaled to fit the box, never stretched: the logo keeps its own aspect ratio. */
+  width: auto;
+  height: auto;
+  max-width: 64mm;
+  max-height: 20mm;
+  object-fit: contain;
+  margin-bottom: 10mm;
+}
+
+.pr-pack-store {
+  max-width: 165mm;
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.pr-pack-title {
+  margin-top: 4mm;
+  max-width: 150mm;
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--pr-lime);
+}
+
+.pr-pack-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 7mm;
+  width: 100%;
+  margin-top: 7mm;
+  padding-top: 3.5mm;
+  border-top: 1px solid var(--pr-ink);
+  font-size: 11px;
+  color: var(--pr-graphite);
+}
+
+.pr-pack-meta span:first-child {
+  color: var(--pr-ink);
+  font-weight: 500;
+}
+
+.pr-pack-body {
+  margin-top: 12mm;
+}
+
+.pr-pack-foot {
+  margin-top: auto;
+  padding-top: 8mm;
+}
+
+.pr-pack-note {
+  padding-top: 3mm;
+  border-top: 1px solid var(--pr-rule);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--pr-slate);
+}
+
+.pr-pack-credit {
+  display: flex;
+  align-items: center;
+  gap: 1.6mm;
+  margin-top: 3mm;
+  font-size: 9.5px;
+  color: var(--pr-slate);
+}
+
+.pr-pack-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 6mm;
+}
+
+.pr-pack-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 1.5mm;
+  padding-top: 3mm;
+  border-top: 1px solid var(--pr-rule);
+}
+
+.pr-pack-figures dd {
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-pack-figures dt {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--pr-graphite);
+}
+
+.pr-pack-contents {
+  margin-top: 14mm;
+  max-width: 120mm;
+}
+
+.pr-pack-contents-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pr-graphite);
+}
+
+.pr-pack-contents ol {
+  margin-top: 2mm;
+  padding: 0;
+  list-style: none;
+  counter-reset: pack-contents;
+}
+
+.pr-pack-contents li {
+  display: flex;
+  gap: 4mm;
+  padding: 1.6mm 0;
+  border-bottom: 1px solid var(--pr-rule);
+  font-size: 12px;
+  counter-increment: pack-contents;
+}
+
+.pr-pack-contents li::before {
+  content: counter(pack-contents);
+  min-width: 5mm;
+  color: var(--pr-lime);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* F01, R03, X02, E01: the same reference in every document of the pack. */
+.pr-ref {
+  display: inline-block;
+  padding: 0.2mm 1.2mm;
+  border-radius: 1mm;
+  background: var(--pr-wash);
+  color: var(--pr-ink);
+  font-size: 9.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.pr-ref + .pr-ref {
+  margin-left: 1mm;
+}
+
+.pr-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 5mm;
+  margin-top: 1.5mm;
+  font-size: 10px;
+  color: var(--pr-graphite);
+}
+
+.pr-xp {
+  break-inside: avoid;
+  padding: 4mm 0;
+  border-top: 1px solid var(--pr-rule);
+}
+
+.pr-xp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 3mm;
+}
+
+.pr-xp-head h4 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pr-xp-grid {
+  display: grid;
+  grid-template-columns: 34mm 1fr;
+  gap: 1.8mm 5mm;
+  margin-top: 2.5mm;
+}
+
+.pr-xp-grid dt {
+  font-size: 10.5px;
+  color: var(--pr-slate);
+}
+
+.pr-xp-grid dd {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pr-gap-list li {
+  margin-bottom: 1.2mm;
+}

@@ -137,6 +137,7 @@ function render(data: ReportData): string {
       data,
       insights: null,
       shareUrl: 'https://app.example/r/tok',
+      logoSrc: null,
     }),
   );
 }
@@ -289,7 +290,7 @@ describe('PrintReport rendering', () => {
   it('renders the full report with its ready marker and every section', () => {
     const html = render(buildReportData(audit(), 'share'));
     expect(html).toContain('data-report-ready="true"');
-    expect(html).toContain(`<h1 class="pr-cover-title">${REPORT_TITLE}</h1>`);
+    expect(html).toContain(`<h1 class="pr-pack-title">${REPORT_TITLE.replace('&', '&amp;')}</h1>`);
     for (const section of [
       'Executive summary',
       'Scores and coverage',

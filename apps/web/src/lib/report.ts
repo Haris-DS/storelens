@@ -66,6 +66,7 @@ export async function loadReport(
         : { shareToken: params.shareToken, isPublic: true },
     include: {
       store: { include: { metrics: true } },
+      documents: { select: { type: true, status: true, url: true } },
       pages: {
         select: {
           pageType: true,

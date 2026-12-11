@@ -10,6 +10,7 @@ import {
   SEVERITY_LABEL,
 } from '@/lib/print-report';
 import type { IssueItem } from '@/lib/report-model';
+import type { ReportPack } from '@/lib/report-pack';
 import { OutcomeMark } from './print-charts';
 
 /** Title as the merchant reads it everywhere else (personalized wording when the audit made one). */
@@ -61,8 +62,23 @@ function Evidence({ finding }: { finding: FindingView }) {
   );
 }
 
+/** A finding's references in the report pack (F, E, R, X). */
+export interface FindingRefs {
+  finding: string;
+  evidence: string[];
+  roadmap: string | null;
+  experiment: string | null;
+}
+
+export function packRefs(pack: ReportPack, findingId: string): FindingRefs | undefined {
+  const f = pack.findings.find((x) => x.item.finding.id === findingId);
+  return f
+    ? { finding: f.ref, evidence: f.evidence, roadmap: f.roadmap, experiment: f.experiment }
+    : undefined;
+}
+
 /** One finding: the same structure for every priority, outcome and evidence basis. */
-export function FindingEntry({ item }: { item: IssueItem }) {
+export function FindingEntry({ item, refs }: { item: IssueItem; refs?: FindingRefs }) {
   const f = item.finding;
   const basis = evidenceBasis(f);
   const benchmark = benchmarkText(f);
@@ -80,7 +96,33 @@ export function FindingEntry({ item }: { item: IssueItem }) {
             )}
           </div>
           <div>
-            <h4 className="pr-finding-title">{titleOf(f)}</h4>
+            <h4 className="pr-finding-title">
+              {refs ? <span className="pr-ref">{refs.finding}</span> : null} {titleOf(f)}
+            </h4>
+            {refs ? (
+              <p className="pr-refs">
+                <span>
+                  Evidence{' '}
+                  {refs.evidence.length > 0
+                    ? refs.evidence.map((e) => (
+                        <span key={e} className="pr-ref">
+                          {e}
+                        </span>
+                      ))
+                    : 'site-wide'}
+                </span>
+                {refs.roadmap ? (
+                  <span>
+                    Roadmap <span className="pr-ref">{refs.roadmap}</span>
+                  </span>
+                ) : null}
+                {refs.experiment ? (
+                  <span>
+                    Experiment <span className="pr-ref">{refs.experiment}</span>
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
             <dl className="pr-finding-facts">
               <div>
                 <dt>Outcome</dt>
