@@ -140,7 +140,6 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
     <AppShell
       active="scans"
       name={ws.profile.name}
-      email={ws.user.email}
       planLabel={ws.planLabel}
       isAdmin={isStaff(ws.user.role)}
       title={scan.domain}
