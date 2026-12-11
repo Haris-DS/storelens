@@ -265,7 +265,7 @@ Every variable is documented inline in [`.env.example`](.env.example), including
 ## Conventions
 
 - TypeScript strict mode everywhere; every external input (HTTP body, LLM output, crawler output, Shopify JSON) is validated with zod.
-- Conventional commits; one feature per branch; every change reaches `main` through a pull request with green checks that the owner approves. The rules for agents and people are in [`AGENTS.md`](AGENTS.md). GitHub does not enforce them on `main` yet; see [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards).
+- Conventional commits; one feature per branch; every change reaches `main` through a pull request with green checks, approved by the owner or under the owner's auto-merge policy for low-risk changes. The rules for agents and people are in [`AGENTS.md`](AGENTS.md). GitHub enforces the merge gate on `main` with a ruleset; see [`docs/DEPLOY.md`](docs/DEPLOY.md#repository-safeguards).
 - No fake data in product code. Seed data lives only in `scripts/seed` and tests; the seed only syncs check definitions.
 - Checks are pure functions over serialized page captures (ADR-007); adding a check is one file plus fixtures, registered in `packages/checks/src/registry.ts`.
 - CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, unit/integration tests (with Postgres), catalog drift check, and the E2E suite.

@@ -101,14 +101,14 @@ Exceptions live only in `.gitleaks.toml`; inline `gitleaks:allow` comments and `
 
 **Local hook:** `pnpm install` sets `core.hooksPath` to `.githooks` in the clone's shared git config, so every worktree of that clone gets the `pre-push` hook, which refuses pushes to `main`. It catches mistakes only: `git push --no-verify` skips it.
 
-**Branch rules on `main`: not enabled.** GitHub does not stop a direct push to `main` today. The proposed ruleset needs the owner's approval before anyone applies it (Settings → Rules → Rulesets → New branch ruleset, targeting the default branch):
+**Branch rules on `main`: enabled on 2026-12-11** with the owner's approval (Settings → Rules → Rulesets → "Protect main", targeting the default branch):
 
-- require a pull request before merging, with 0 approvals (GitHub does not let the only maintainer approve their own pull request);
-- require the status checks "Lint, typecheck, test", "End-to-end (web + worker + fixture store)" and "Secret scan (gitleaks)";
+- require a pull request before merging, with 0 approvals (GitHub does not let the only maintainer approve their own pull request), and all review threads resolved;
+- require the status checks "Lint, typecheck, test", "End-to-end (web + worker + fixture store)" and "Secret scan (gitleaks)", from GitHub Actions, on a branch that is up to date with `main`;
 - block force pushes and deletion;
-- leave the bypass list empty, so the rules also apply to the owner's account and to the agents that use it.
+- an empty bypass list, so the rules also apply to the owner's account and to the agents that use it.
 
-Once it is on, update this section and `AGENTS.md`.
+Repository auto-merge is allowed. It waits for the same required checks; which pull requests an agent may auto-merge is set by the owner's policy in [`AGENTS.md`](../AGENTS.md). Check the rules GitHub applies with `gh api repos/Haris-DS/storelens/rules/branches/main`.
 
 **If a secret leaks** (committed, logged or pasted anywhere public): rotate it at the provider first, update it where it is stored (Vercel environment variables, GitHub Actions secrets), redeploy, then check the provider's logs for use. Deleting the commit or rewriting history does not unpublish it.
 
