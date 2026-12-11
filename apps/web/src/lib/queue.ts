@@ -119,14 +119,19 @@ export async function enqueueAudit(auditId: string): Promise<string | undefined>
   return job.id;
 }
 
-/** Queue a render of one document of the report pack (default: the full report). */
+/**
+ * Queue a render of one document of the report pack (default: the full report). `requestedAt`
+ * is the request stamped on the document's row; the worker records the render only while the
+ * row still holds it.
+ */
 export async function enqueuePdf(
   auditId: string,
   document: ReportDocument = 'audit',
+  requestedAt?: Date,
 ): Promise<string | undefined> {
   const job = await queues().pdf.add(
     'pdf',
-    { auditId, document },
+    { auditId, document, ...(requestedAt ? { requestedAt: requestedAt.toISOString() } : {}) },
     { jobId: `pdf-${auditId}-${document}-${Date.now()}` },
   );
   await wakeWorker();
