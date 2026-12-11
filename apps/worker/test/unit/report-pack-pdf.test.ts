@@ -9,8 +9,9 @@ import type { Storage } from '../../src/services/storage';
 
 const browserState = vi.hoisted(() => ({
   visited: [] as string[],
-  /** Document the fake print page says it rendered (null = the type requested). */
-  renders: null as string | null,
+  /** Document the fake print page says it rendered (undefined = the type requested; null = a
+   * page without the marker, as served by a web release older than the pack). */
+  renders: undefined as string | null | undefined,
 }));
 
 vi.mock('playwright', () => ({
@@ -26,7 +27,9 @@ vi.mock('playwright', () => ({
             },
             waitForSelector: async () => null,
             getAttribute: async () =>
-              browserState.renders ?? url.match(/\/print\/(\w+)$/)?.[1] ?? 'audit',
+              browserState.renders !== undefined
+                ? browserState.renders
+                : (url.match(/\/print\/(\w+)$/)?.[1] ?? 'audit'),
             emulateMedia: async () => undefined,
             pdf: async () => Buffer.from('%PDF-1.7'),
           };
@@ -99,7 +102,7 @@ const env = { NEXT_PUBLIC_APP_URL: 'https://app.example/', BROWSER_SANDBOX: true
 
 beforeEach(() => {
   browserState.visited = [];
-  browserState.renders = null;
+  browserState.renders = undefined;
 });
 
 describe('PDF job: one stored file per document type', () => {
@@ -139,6 +142,33 @@ describe('PDF job: one stored file per document type', () => {
     ).rejects.toThrow(/expected "findings"/);
     expect(puts).toEqual([]);
     expect(documents).toEqual([expect.objectContaining({ type: 'findings', status: 'failed' })]);
+  });
+
+  it('accepts an unmarked page for the full report only', async () => {
+    browserState.renders = null;
+    const full = fakePrisma();
+    const fullStorage = fakeStorage();
+    await runPdfJob({
+      auditId: 'a1',
+      prisma: full.prisma as never,
+      env,
+      storage: fullStorage.storage,
+    });
+    expect(full.audit).toMatchObject({ pdfStatus: 'ready' });
+    expect(fullStorage.puts).toHaveLength(1);
+
+    const companion = fakePrisma();
+    const companionStorage = fakeStorage();
+    await expect(
+      runPdfJob({
+        auditId: 'a1',
+        document: 'roadmap',
+        prisma: companion.prisma as never,
+        env,
+        storage: companionStorage.storage,
+      }),
+    ).rejects.toThrow(/rendered "audit", expected "roadmap"/);
+    expect(companionStorage.puts).toEqual([]);
   });
 
   it('maps every document to its print path', () => {

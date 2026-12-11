@@ -120,12 +120,16 @@ export async function runPdfJob(input: RunPdfJobInput): Promise<void> {
     await page
       .waitForSelector('[data-report-ready="true"]', { timeout: 30_000 })
       .catch(() => undefined);
-    // A print page for another document must never be stored under this one's type.
-    const rendered = await page
+    // A print page for another document must never be stored under this one's type. A page
+    // without the marker is the full report of a web release older than the pack (the worker
+    // runs from main as soon as a change merges, the web app only once it is deployed), so it
+    // is accepted for the full report and refused for every companion.
+    const marker = await page
       .getAttribute('[data-report-ready="true"]', 'data-report-document')
       .catch(() => null);
+    const rendered = marker ?? 'audit';
     if (rendered !== document)
-      throw new Error(`print page rendered "${rendered ?? 'nothing'}", expected "${document}"`);
+      throw new Error(`print page rendered "${rendered}", expected "${document}"`);
     await page.emulateMedia({ media: 'print' });
     // Page size, margins, running header and "Page n of N" come from the print stylesheet's
     // @page rules (apps/web/src/components/report/print/print-report.css), so the PDF matches
