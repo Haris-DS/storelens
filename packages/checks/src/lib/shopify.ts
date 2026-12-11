@@ -7,15 +7,36 @@ import { byPosition } from './geometry';
 export const EXPRESS_PAYMENT_SELECTOR =
   '.shopify-payment-button, shopify-payment-button, shopify-accelerated-checkout, shopify-accelerated-checkout-cart, shop-pay-wallet-button, [data-shopify="payment-button"], [data-shopify="dynamic-checkout-cart"], .shopify-cleanslate, .additional-checkout-buttons, .dynamic-checkout__content, [data-testid="dynamic-checkout"]';
 
-/** Product form selectors (Shopify themes + common builders). */
-export const PRODUCT_FORM_SELECTOR =
-  'form[action*="/cart/add"], product-form form, form[data-type="add-to-cart-form"], form[id^="product-form"], form.product-form, form.shopify-product-form';
+/** Product form selectors (Shopify themes + common builders), one per entry. */
+const PRODUCT_FORM_SELECTORS = [
+  'form[action*="/cart/add"]',
+  'product-form form',
+  'form[data-type="add-to-cart-form"]',
+  'form[id^="product-form"]',
+  'form.product-form',
+  'form.shopify-product-form',
+] as const;
+
+/** Product form selectors as one CSS selector list. */
+export const PRODUCT_FORM_SELECTOR = PRODUCT_FORM_SELECTORS.join(', ');
+
+/**
+ * Submit controls inside a product form. A descendant combinator does not distribute over a
+ * selector list (`a, b button` is `a` or `b button`), so each form selector is paired with each
+ * control. Otherwise a bare `form[action*="/cart/add"]` matches the form itself, such as the
+ * Shop Pay Installments form that Dawn renders above the real button.
+ */
+const PRODUCT_FORM_SUBMIT_SELECTOR = PRODUCT_FORM_SELECTORS.flatMap((form) =>
+  ['button[type="submit"]', 'button[name="add"]', 'input[type="submit"]'].map(
+    (control) => `${form} ${control}`,
+  ),
+).join(', ');
 
 /** The visible add-to-cart button(s) on a page, topmost first. */
 export function findAddToCartButtons(page: PageView): ElementSnapshot[] {
   const fromForms = page
     .select(
-      `${PRODUCT_FORM_SELECTOR} button[type="submit"], ${PRODUCT_FORM_SELECTOR} button[name="add"], ${PRODUCT_FORM_SELECTOR} input[type="submit"], button[name="add"], [data-add-to-cart], .product-form__submit, .add-to-cart, #AddToCart, [id^="AddToCart"], .btn--add-to-cart, button.product-form__cart-submit`,
+      `${PRODUCT_FORM_SUBMIT_SELECTOR}, button[name="add"], [data-add-to-cart], .product-form__submit, .add-to-cart, #AddToCart, [id^="AddToCart"], .btn--add-to-cart, button.product-form__cart-submit`,
     )
     .filter((e) => e.visible);
   const byLabel = page.elements.filter(

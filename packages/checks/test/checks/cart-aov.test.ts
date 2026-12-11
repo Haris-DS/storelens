@@ -169,11 +169,56 @@ describe('cart.totals_clarity', () => {
     expect(res.status).toBe('warning');
     expect(res.impact).toBe(2);
   });
+  it("finds the note in Dawn's cart-footer section (#main-cart-footer is not site chrome)", async () => {
+    const generic = await contextFor(
+      cartPage({ totalsNote: 'Taxes and shipping calculated at checkout', dawnSections: true }),
+      'cart',
+      { ...mobile },
+    );
+    const res = evaluate(totalsClarity, generic);
+    expect(res.status).toBe('warning');
+    expect(res.evidence[0]?.text).toBe('Taxes and shipping calculated at checkout');
+    const specific = await contextFor(
+      cartPage({
+        totalsNote: 'Free shipping over $75 · Taxes calculated at checkout',
+        dawnSections: true,
+      }),
+      'cart',
+      { ...mobile },
+    );
+    expect(evaluate(totalsClarity, specific).status).toBe('pass');
+  });
+  it('still fails without a note in the Dawn layout', async () => {
+    const ctx = await contextFor(cartPage({ dawnSections: true }), 'cart', { ...mobile });
+    expect(evaluate(totalsClarity, ctx).status).toBe('fail');
+  });
   it('fails without any note', async () => {
     const ctx = await contextFor(cartPage(), 'cart', { ...mobile });
     const res = evaluate(totalsClarity, ctx);
     expect(res.status).toBe('fail');
     expectEvidence(res);
+  });
+});
+
+describe('PageView.inChrome', () => {
+  it('treats page-template sections as content and still recognises site chrome', async () => {
+    const ctx = await contextFor(
+      cartPage({ totalsNote: 'Taxes and shipping calculated at checkout', dawnSections: true }),
+      'cart',
+      { ...mobile },
+    );
+    const page = ctx.page('cart', 'mobile');
+    if (!page) throw new Error('no cart page');
+    const byText = (t: string) => {
+      const el = page.elements.find((e) => e.text === t);
+      if (!el) throw new Error(`no element with text ${t}`);
+      return el;
+    };
+    // Inside #shopify-section-template--1__cart-footer > #main-cart-footer: page content.
+    expect(page.inChrome(byText('Taxes and shipping calculated at checkout'))).toBe(false);
+    // The announcement bar is recognised by its id and classes only; the footer by its tag.
+    expect(page.inChrome(byText('Free shipping on orders over $50'))).toBe(true);
+    expect(page.inChrome(byText('© 2026 Fixture Store'))).toBe(true);
   });
 });
 
