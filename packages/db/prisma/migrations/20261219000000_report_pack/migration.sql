@@ -1,12 +1,28 @@
 -- Report pack: per-type companion PDFs, the store brand read at audit time and an admin name
 -- override. Additive only: a new enum, a new table and two nullable columns.
-CREATE TYPE "ReportDocumentType" AS ENUM ('roadmap', 'findings', 'experiments', 'technical');
+--
+-- The production deploy applies this while the site is live (scripts/vercel-migrate.mjs), and
+-- Prisma runs a migration's statements one by one, not in one transaction. So:
+-- - lock_timeout: a statement that needs a lock on "Audit" or "Store" gives up after 10 seconds
+--   instead of waiting behind a long transaction while every other query on that table queues
+--   behind it;
+-- - every statement can run again: if one gives up, the deploy fails with the earlier statements
+--   applied. Mark the migration rolled back
+--   (`prisma migrate resolve --rolled-back 20261219000000_report_pack`) and deploy again; the
+--   second run skips what exists and adds the rest.
+SET lock_timeout = '10s';
 
-ALTER TABLE "Audit" ADD COLUMN "brand" JSONB;
+DO $$
+BEGIN
+  CREATE TYPE "ReportDocumentType" AS ENUM ('roadmap', 'findings', 'experiments', 'technical');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "Store" ADD COLUMN "brandName" TEXT;
+ALTER TABLE "Audit" ADD COLUMN IF NOT EXISTS "brand" JSONB;
 
-CREATE TABLE "AuditDocument" (
+ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "brandName" TEXT;
+
+CREATE TABLE IF NOT EXISTS "AuditDocument" (
     "id" TEXT NOT NULL,
     "auditId" TEXT NOT NULL,
     "type" "ReportDocumentType" NOT NULL,
@@ -21,9 +37,15 @@ CREATE TABLE "AuditDocument" (
     CONSTRAINT "AuditDocument_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "AuditDocument_auditId_type_key" ON "AuditDocument"("auditId", "type");
+CREATE UNIQUE INDEX IF NOT EXISTS "AuditDocument_auditId_type_key" ON "AuditDocument"("auditId", "type");
 
-ALTER TABLE "AuditDocument" ADD CONSTRAINT "AuditDocument_auditId_fkey" FOREIGN KEY ("auditId") REFERENCES "Audit"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$
+BEGIN
+  ALTER TABLE "AuditDocument" ADD CONSTRAINT "AuditDocument_auditId_fkey" FOREIGN KEY ("auditId") REFERENCES "Audit"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Row level security (every table; the app connects with a privileged role).
 ALTER TABLE "AuditDocument" ENABLE ROW LEVEL SECURITY;
+
+RESET lock_timeout;
