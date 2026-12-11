@@ -156,6 +156,12 @@ function coverageSentence(m: PrintModel): string {
   return parts.join(' ');
 }
 
+/** What the audit recorded about its page views and PageSpeed data (shared report data). */
+function recordedCoverage(m: PrintModel): string {
+  const { pageViews, speed } = m.data.coverage;
+  return [pageViews ? `${pageViews.text}.` : null, speed?.text].filter(Boolean).join(' ');
+}
+
 // ---------------------------------------------------------------------------------------------
 // Cover
 
@@ -403,6 +409,7 @@ function Scores({ m, n }: { m: PrintModel; n: number }) {
             ? 'Too few areas could be scored to give an overall score.'
             : `${m.score.overall} out of 100, ${m.score.band.toLowerCase()}.`}{' '}
           {coverageSentence(m)}
+          {recordedCoverage(m) ? ` ${recordedCoverage(m)}` : null}
         </p>
       </Block>
 
