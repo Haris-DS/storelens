@@ -2,7 +2,9 @@ import * as Sentry from '@sentry/node';
 import { Worker, type Job } from 'bullmq';
 import { ALL_CHECKS } from '@storelens/checks';
 import { disconnectPrisma, getPrisma, syncCheckDefinitions } from '@storelens/db';
+import { pendingMigrations } from '@storelens/db/migrations';
 import {
+  AUDIT_QUEUE,
   AuditJobDataSchema,
   MaintenanceJobDataSchema,
   PdfJobDataSchema,
@@ -15,8 +17,10 @@ import { getEnv } from './env';
 import { startHealthServer, type HealthState } from './health';
 import { logger } from './logger';
 import { createQueues, createRedisConnection } from './queues';
+import { AuditRetryError } from './pipeline/errors';
 import { runAuditJob } from './pipeline/run-audit';
 import { runMaintenanceJob, scheduleRetentionCatchUp } from './jobs/maintenance';
+import { reconcileAudits } from './jobs/reconcile';
 import { runPdfJob } from './jobs/pdf';
 import { initSentry } from './sentry';
 
@@ -26,6 +30,25 @@ async function main(): Promise<void> {
   initSentry(env);
 
   const prisma = getPrisma();
+  // The worker runs `main` as soon as it is merged; production applies the migrations only when
+  // the web app is deployed. Until then, take no job (they wait in Redis): new code on the old
+  // schema would fail every audit (ADR-016).
+  const pending = await pendingMigrations(prisma);
+  if (pending === null) {
+    logger.warn('no migration history in the database (_prisma_migrations); schema not checked');
+  } else if (pending.length > 0) {
+    logger.fatal(
+      { pending },
+      'database migrations pending: deploy the web app (it applies them) before the worker runs; no job was taken',
+    );
+    Sentry.captureMessage(
+      `Worker stopped: ${pending.length} database migration(s) pending`,
+      'error',
+    );
+    await Sentry.flush(2_000);
+    await disconnectPrisma();
+    process.exit(1);
+  }
   const synced = await syncCheckDefinitions(
     prisma,
     ALL_CHECKS.map((c) => c.meta),
@@ -87,6 +110,11 @@ async function main(): Promise<void> {
 
   for (const w of [auditWorker, pdfWorker, maintenanceWorker]) {
     w.on('failed', (job, error) => {
+      // A transient audit failure BullMQ retries: already logged and reported by the pipeline.
+      if (error instanceof AuditRetryError) {
+        logger.warn({ queue: w.name, jobId: job?.id, code: error.code }, 'job will be retried');
+        return;
+      }
       logger.error({ queue: w.name, jobId: job?.id, err: error }, 'job failed');
       const auditId: unknown = (job?.data as { auditId?: unknown } | undefined)?.auditId;
       Sentry.captureException(error, {
@@ -107,6 +135,31 @@ async function main(): Promise<void> {
     logger.warn({ err: error }, 'could not check the retention clean-up');
   }
 
+  // Postgres is the source of truth for audits waiting on a worker (ADR-016): on start, every 5
+  // minutes and before an idle exit, re-create the job of any audit the queue lost.
+  let reconciling: Promise<number> | undefined;
+  let reconcileFailureReported = false;
+  const reconcile = (): Promise<number> => {
+    reconciling ??= reconcileAudits({ prisma, queue: queues.audit, log: logger })
+      .then((r) => r.requeued)
+      .catch((error: unknown) => {
+        logger.warn({ err: error }, 'audit queue reconciliation failed');
+        // Lost audits are only recovered by this pass: report it, once per worker run.
+        if (!reconcileFailureReported) {
+          reconcileFailureReported = true;
+          Sentry.captureException(error, { tags: { stage: 'reconcile' } });
+        }
+        return 0;
+      })
+      .finally(() => {
+        reconciling = undefined;
+      });
+    return reconciling;
+  };
+  await reconcile();
+  const reconcileTimer = setInterval(() => void reconcile(), AUDIT_QUEUE.reconcileIntervalMs);
+  reconcileTimer.unref();
+
   health.ready = true;
   logger.info(
     {
@@ -123,6 +176,7 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     health.ready = false;
+    clearInterval(reconcileTimer);
     logger.info({ signal }, 'shutting down');
     const timeout = setTimeout(() => {
       logger.error('forced exit after shutdown timeout');
@@ -169,6 +223,14 @@ async function main(): Promise<void> {
         );
         if (pending > 0 || health.activeJobs > 0) idleSince = Date.now();
         else if (Date.now() - idleSince >= idleLimit) {
+          // Last look at Postgres: an on-demand worker must not exit while an audit it could run
+          // is missing from the queue (the next run may be hours away).
+          // A job may also have started while the reconciler ran: shutting down now would cut it
+          // off and use up one of its runs.
+          if ((await reconcile()) > 0 || health.activeJobs > 0) {
+            idleSince = Date.now();
+            return;
+          }
           clearInterval(timer);
           await shutdown('IDLE');
         }

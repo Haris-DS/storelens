@@ -50,3 +50,9 @@ a month). The 10-minute safety-net schedule would have used ~290 minutes a day, 
 once a day (04:05 UTC: retention cleanup + anything a failed dispatch missed), and the worker
 exits after 30 s idle instead of 90 s. An audit costs about 2–3 billed minutes; CI about 6
 minutes per push. Watch usage in GitHub → Settings → Billing and plans.
+
+## Update (2026-12-08): queue recovery
+
+Waiting audits are no longer failed after 10 minutes: they stay in line and the next worker run
+of any kind (dispatch, daily schedule or a manual run) finishes them, re-creating jobs Redis lost.
+See [ADR-016](ADR-016-audit-queue-recovery.md).

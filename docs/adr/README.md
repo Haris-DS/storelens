@@ -17,6 +17,7 @@ Short records of decisions that are hard to reverse. Format: context → decisio
 | [011](ADR-011-git-workflow.md)                     | Local git workflow until a remote exists                | superseded (GitHub remote, pull requests into `main`) |
 | [012](ADR-012-store-http-through-browser.md)       | All store-facing HTTP goes through the audit browser    | accepted                                              |
 | [013](ADR-013-free-tier-deployment.md)             | Free-tier deployment topology (amends 003)              | accepted; worker host amended by 014                  |
-| [014](ADR-014-github-actions-worker.md)            | On-demand worker on GitHub Actions (amends 013)         | accepted                                              |
+| [014](ADR-014-github-actions-worker.md)            | On-demand worker on GitHub Actions (amends 013)         | accepted; waiting audits amended by 016               |
 | [015](ADR-015-revenue-estimation-policy.md)        | Revenue estimation policy (sourced uplift ranges)       | accepted                                              |
+| [016](ADR-016-audit-queue-recovery.md)             | Audit queue recovery (Postgres is the source of truth)  | accepted                                              |
 | [017](ADR-017-display-currency-usd.md)             | Every amount is shown in US dollars (ECB daily rates)   | accepted                                              |
