@@ -1070,6 +1070,14 @@ footer.site {
   margin-top: 12mm;
 }
 
+/* The pack cover's meta line already carries the rule: the full report's facts sit under it
+   without a second one. */
+.pr-pack-body .pr-cover-facts {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .pr-pack-foot {
   margin-top: auto;
   padding-top: 8mm;
