@@ -10,7 +10,7 @@
 import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { startFixtureStore } from '@storelens/checks/testing';
+import { FIXTURE_LOGO_PATH, startFixtureStore } from '@storelens/checks/testing';
 
 const FIXTURE_PORT = Number(process.env.FIXTURE_PORT ?? 4010);
 const STORAGE_PORT = Number(process.env.STORAGE_PORT ?? 4011);
@@ -18,11 +18,24 @@ const STORAGE_DIR = path.resolve(
   process.env.STORAGE_LOCAL_DIR ?? path.join(import.meta.dirname, '../../../.storage'),
 );
 
+/**
+ * The store's declared brand, as a Shopify theme publishes it: the site name and an Organization
+ * with its logo. The worker reads both from the home page and keeps a copy of the logo, so the
+ * report covers show "Fixture Store" and its wordmark.
+ */
+const BRAND_HEAD = `<meta property="og:site_name" content="Fixture Store">
+<script type="application/ld+json">${JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'Fixture Store',
+  logo: `${FIXTURE_LOGO_PATH}?v=1&width=500`,
+})}</script>`;
+
 async function main() {
   const store = await startFixtureStore({
     port: FIXTURE_PORT,
     cartDrawer: true,
-    home: { socialProof: true },
+    home: { socialProof: true, head: BRAND_HEAD },
     product: {
       stickyAtc: true,
       ratingNearTitle: true,

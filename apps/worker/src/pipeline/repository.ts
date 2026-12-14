@@ -8,6 +8,7 @@ import type {
   PageCapture,
   PlatformInfo,
   PsiBundle,
+  StoreBrand,
 } from '@storelens/shared';
 
 /** What the pipeline needs to know about the audit before it starts. */
@@ -46,6 +47,8 @@ export interface PersistInput {
   llmCostCents: number;
   apiCostCents: number;
   personalization: Map<string, { title: string; why: string }>;
+  /** The store's declared name and stored logo copy (report covers); null when none was read. */
+  brand?: StoreBrand | null;
 }
 
 export interface FailureInput {
@@ -203,6 +206,7 @@ export class PrismaAuditRepository implements AuditRepository {
           categoryScores: toJsonValue(input.categoryScores),
           platformInfo: toJsonValue(platform),
           psi: input.psi ? toJsonValue(input.psi) : Prisma.DbNull,
+          brand: input.brand ? toJsonValue(input.brand) : Prisma.DbNull,
           isLimited: input.isLimited,
           llmCostCents: input.llmCostCents,
           apiCostCents: input.apiCostCents,

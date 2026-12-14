@@ -27,6 +27,16 @@ export function auditAssetKey(auditId: string, ext: string, hint?: string): stri
   return `audits/${auditId}/${safeHint}${randomToken(12)}.${ext}`;
 }
 
+/**
+ * Storage key of a report PDF: an unguessable folder holding the file under its download name,
+ * so the saved file is called e.g. `Northwind-Supply-Audit-Findings-2026-12-10.pdf`. Stays under the
+ * audit's prefix, so retention and audit deletion remove it with the audit's other files.
+ */
+export function auditDocumentKey(auditId: string, fileName: string): string {
+  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120);
+  return `audits/${auditId}/${randomToken(12)}/${safeName}`;
+}
+
 class S3Storage implements Storage {
   private readonly client: S3Client;
   constructor(
