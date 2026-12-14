@@ -22,6 +22,10 @@ export interface StoreChromeOptions {
   shopifyGlobals?: boolean;
   themeName?: string;
   lang?: string;
+  /** Product id published in `ShopifyAnalytics.meta.product` (default 1). */
+  shopifyProductId?: number;
+  /** Raw HTML between `</main>` and the footer (page-builder sections often sit there). */
+  afterMain?: string;
 }
 
 export const DEFAULT_FOOTER_LINKS = [
@@ -72,10 +76,12 @@ export function storeChrome(content: string, options: StoreChromeOptions = {}): 
     shopifyGlobals = true,
     themeName = 'Dawn',
     lang = 'en',
+    shopifyProductId = 1,
+    afterMain = '',
   } = options;
 
   const globals = shopifyGlobals
-    ? `<script>window.Shopify = { shop: 'fixture.myshopify.com', currency: { active: 'USD' }, country: 'US', locale: 'en', theme: { id: 1, name: '${themeName}', schema_name: '${themeName}', schema_version: '15.0.0', role: 'main' } }; window.ShopifyAnalytics = { meta: { page: { pageType: 'product' }, product: { id: 1 } } };</script>`
+    ? `<script>window.Shopify = { shop: 'fixture.myshopify.com', currency: { active: 'USD' }, country: 'US', locale: 'en', theme: { id: 1, name: '${themeName}', schema_name: '${themeName}', schema_version: '15.0.0', role: 'main' } }; window.ShopifyAnalytics = { meta: { page: { pageType: 'product' }, product: { id: ${shopifyProductId} } } };</script>`
     : '';
 
   return `<!doctype html>
@@ -101,6 +107,7 @@ ${announcementText ? `<div class="announcement announcement-bar" id="shopify-sec
 <main>
 ${content}
 </main>
+${afterMain}
 <footer class="site-footer" id="shopify-section-footer">
   <ul class="footer-links">
     ${footerLinks.map((l) => `<li><a href="${l.href}">${l.text}</a></li>`).join('\n    ')}
@@ -263,6 +270,170 @@ ${
 ${stickyAtc ? `<div class="sticky-atc" id="StickyAtc"><span class="price">${price}</span><button type="button" class="btn-primary sticky-atc__button">Add to cart</button></div>` : ''}
 `;
   return storeChrome(content, chrome);
+}
+
+export interface BuilderProductPageOptions extends StoreChromeOptions {
+  /** The product sold by this page (its own `/cart/add` form posts it). */
+  productId?: number;
+  title?: string;
+  price?: string;
+  /** Gallery height on mobile; 830 puts the purchase button about 1.5 screens down. */
+  galleryHeight?: number;
+  /**
+   * How the purchase control renders. Page builders often hide the theme's real submit button
+   * and show a styled link that submits the form by script (`link`). `button` shows the real
+   * button; `hidden` shows neither, as in a capture taken before the builder's script ran.
+   */
+  purchaseControl?: 'link' | 'button' | 'hidden';
+  buttonLabel?: string;
+  /** Selling-plan picker: one-time or subscription, with its delivery schedule. */
+  subscription?: boolean;
+  /** Text under the purchase button, such as an arrival estimate. */
+  noteBelowButton?: string | null;
+  /** Height of the content between the product section and the pack-size cards. */
+  contentHeight?: number;
+  /**
+   * Pack-size cards for other products (single, 6-pack, 3-pack), each with its own
+   * `/cart/add` form and a visible "SUBSCRIBE NOW" submit button.
+   */
+  packCards?: boolean;
+  /** Pack-size cards show a saving and a regular price (default) or only their price. */
+  packSavings?: boolean;
+  /** A fixed bar at the bottom of the screen with its own purchase button. */
+  stickyBar?: boolean;
+  /** A shipping policy panel that is in the DOM but hidden. */
+  hiddenShippingPolicy?: boolean;
+  /** A newsletter sign-up form with a "Subscribe" button above the footer. */
+  newsletter?: boolean;
+}
+
+/**
+ * A non-Dawn product page as page builders (Shogun, PageFly, GemPages) render it on an older
+ * theme. A sanitized reconstruction of the layout behind three wrong product-page findings:
+ * the purchase control is a link standing in for a hidden submit button, the delivery wording
+ * near it is a subscription schedule, and other products' forms sit lower on the page.
+ */
+export function builderProductPage(options: BuilderProductPageOptions = {}): string {
+  const {
+    productId = 3001,
+    title = '2 Bottles of Daily Greens',
+    price = '$44.99',
+    galleryHeight = 830,
+    purchaseControl = 'link',
+    buttonLabel = 'SUBSCRIBE NOW',
+    subscription = true,
+    noteBelowButton = null,
+    contentHeight = 6000,
+    packCards = true,
+    packSavings = true,
+    stickyBar = false,
+    hiddenShippingPolicy = true,
+    newsletter = true,
+    ...chrome
+  } = options;
+
+  const packCard = (
+    id: number,
+    heading: string,
+    priceText: string,
+    unit: string,
+    saving: string,
+    regular: string,
+    action: 'submit' | 'link',
+    badge = '',
+  ) => `
+    <div class="shg-c product-card" id="s-pack-${id}">
+      ${badge ? `<div class="mst-pop">${badge}</div>` : ''}
+      <div class="pack-prdt product-options-top"><h5 class="shg-product-title">${heading}</h5></div>
+      <div class="shg-product-image" style="height:280px;background:#eee"></div>
+      <form method="post" action="/cart/add" data-productid="${id}">
+        <input type="hidden" name="id" value="${id}1">
+        <div class="recharge_options"><span class="au-a1">Auto Subscription Price</span> <span class="au-a2">Single Purchase</span></div>
+        <div class="p-prdt-price"><span class="sub-price">${priceText}</span> <span>${unit}</span>${packSavings ? ` <button type="button" class="rc_saving">${saving}</button>` : ''}</div>
+        ${packSavings ? `<p>Regular Price <span class="rg_price">${regular}</span></p>` : ''}
+        ${
+          action === 'submit'
+            ? '<button type="submit" class="p-add-cart p-ac">SUBSCRIBE NOW</button>'
+            : `<a class="p-ac select-options" href="/products/pack-${id}">SELECT OPTIONS</a>`
+        }
+      </form>
+      <p class="card-help">Questions? <a href="mailto:care@fixture.test">care@fixture.test</a></p>
+    </div>`;
+
+  const content = `
+<style>
+  #PageContainer { padding: 0 16px; }
+  .product-single__media { height: ${galleryHeight}px; background: #eee; }
+  .product-single__title { font-size: 22px; text-transform: uppercase; margin: 12px 0 4px; }
+  .rc-widget label { display: block; border: 1px solid #ccc; padding: 12px; margin: 6px 0; }
+  .rc-widget input[type="radio"] { position: absolute; opacity: 0; width: 0; height: 0; }
+  .product-form__cart-submit { display: block; text-align: center; background: #111; color: #fff; padding: 18px; margin-top: 12px; }
+  .product-form__cart-submit.is-hidden { display: none; }
+  .pack-compare .product-card { border: 1px solid #ddd; padding: 16px; margin: 24px 0; }
+  .p-ac { display: block; width: 100%; padding: 14px; background: #111; color: #fff; text-align: center; }
+</style>
+<div id="PageContainer" class="page-container drawer-page-content">
+  <div class="product-single">
+    <div class="product-single__media"></div>
+    <h1 class="product-single__title">${title}</h1>
+    <div class="tagline">Daily greens support*</div>
+    <div class="p_price rc-widget-product-price"><span class="money">${price}</span></div>
+    <form method="post" action="/cart/add" class="product-form product-form-product-template" data-productid="${productId}" data-product-form>
+      <input type="hidden" name="form_type" value="product">
+      ${
+        subscription
+          ? `<div class="rc-widget">
+        <input type="radio" name="selling_plan" id="selling_plan_onetime" value="">
+        <label for="selling_plan_onetime" class="rc_label__onetime">Single Purchase</label>
+        <input type="radio" name="selling_plan" id="selling_plan_30" value="30" checked>
+        <label for="selling_plan_30" class="rc_label rc_label__autodeliver">Subscribe (45% off)</label>
+        <div class="rc_label__frequency">Delivery every 30 Days. <span class="cancel">Cancel anytime. No fees.</span></div>
+      </div>`
+          : ''
+      }
+      <div class="selector-wrapper product-form__item">
+        <label for="SingleOptionSelector-0">Flavor</label>
+        <select id="SingleOptionSelector-0" class="single-option-selector product-form__input"><option>Original</option><option>Berry</option></select>
+      </div>
+      <input type="number" name="quantity" value="1" class="product-form__input--quantity" hidden>
+      <button type="submit" name="add" class="btn product-form__cart-submit${purchaseControl === 'button' ? '' : ' is-hidden'}" data-add-to-cart><span>${purchaseControl === 'button' ? buttonLabel : 'Subscribe Now'}</span></button>
+      ${purchaseControl === 'link' ? `<a class="btn product-form__cart-submit jumpbutton addToCart" href="#add"><span class="purchase-btn">${buttonLabel}</span></a>` : ''}
+      <input type="hidden" name="product-id" value="${productId}">
+    </form>
+    ${noteBelowButton ? `<p class="product-single__note">${noteBelowButton}</p>` : ''}
+  </div>
+</div>
+`;
+  // The builder's sections render after the theme's <main>, before the footer.
+  const builderSections = `
+<div class="product-story" style="height:${contentHeight}px"><h2>Why customers love it</h2><p>Long-form product story, ingredients and FAQs.</p></div>
+${
+  packCards
+    ? `<section class="shogun-root pack-compare" id="s-pack-compare">
+  ${packCard(3101, 'Daily Greens', '$24.99', 'Per Bottle', 'Save 43%', '$43.99', 'submit')}
+  ${packCard(3106, '6 Bottles of Daily Greens', '$119.95', 'Total Saving', 'Save 47%', '$224.94', 'link', 'MOST POPULAR')}
+  ${packCard(3103, '3 Bottles of Daily Greens', '$61.49', 'Total Saving', 'Save 45%', '$112.47', 'link')}
+</section>`
+    : ''
+}
+${
+  hiddenShippingPolicy
+    ? `<div id="__shipping-policy" style="display:none"><div class="shogun-root"><h3>Shipping Policy</h3><p>We ship worldwide! Please allow 24 hours for orders to be shipped and scanned by the carrier. We do not ship on weekends.</p></div></div>`
+    : ''
+}
+${stickyBar ? `<div class="sticky-atc" style="position:fixed;bottom:0;left:0;right:0;background:#fff;padding:12px"><button type="button" class="sticky-atc__button">${buttonLabel}</button></div>` : ''}
+${
+  newsletter
+    ? `<form method="post" action="/contact#ContactFooter" class="newsletter-form"><label for="NewsletterEmail">Email address</label><input type="email" name="contact[email]" id="NewsletterEmail"><button type="submit" class="newsletter__submit">Subscribe</button></form>`
+    : ''
+}
+`;
+  return storeChrome(content, {
+    themeName: 'Debut',
+    shopifyProductId: productId,
+    ...chrome,
+    afterMain: `${builderSections}${chrome.afterMain ?? ''}`,
+  });
 }
 
 export interface HomePageOptions extends StoreChromeOptions {

@@ -10,7 +10,11 @@
 import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { FIXTURE_LOGO_PATH, startFixtureStore } from '@storelens/checks/testing';
+import {
+  FIXTURE_LOGO_PATH,
+  builderFixtureProduct,
+  startFixtureStore,
+} from '@storelens/checks/testing';
 
 const FIXTURE_PORT = Number(process.env.FIXTURE_PORT ?? 4010);
 const STORAGE_PORT = Number(process.env.STORAGE_PORT ?? 4011);
@@ -49,6 +53,8 @@ async function main() {
       totalsNote: 'Free shipping over $75 · Taxes calculated at checkout',
     },
     collection: { filters: true, sort: true, badges: true },
+    // A page-builder product page (not Dawn), audited by entering its URL.
+    extraProducts: [builderFixtureProduct()],
   });
 
   const types: Record<string, string> = {
