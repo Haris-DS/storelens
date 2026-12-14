@@ -14,7 +14,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Dynamic checkout / express payment buttons on the product page',
   whyItMatters:
     'Shop Pay, Apple Pay and PayPal buttons let a ready buyer skip the cart and the address form; accelerated checkouts convert markedly better on mobile.',

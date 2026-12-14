@@ -16,7 +16,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 3,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Guarantee and secure-payment reassurance near the buy button',
   whyItMatters:
     'A money-back guarantee and secure-payment cues next to the button lower the perceived risk at the exact moment of commitment.',

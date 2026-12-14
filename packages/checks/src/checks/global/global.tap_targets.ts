@@ -74,7 +74,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 1,
+  version: 2,
   title: 'Primary buttons are easy to tap on mobile (≥ 44 px)',
   whyItMatters:
     'Small buttons cause mis-taps and hesitation on phones, where most of your traffic is; the add-to-cart and checkout buttons must be thumb-sized.',

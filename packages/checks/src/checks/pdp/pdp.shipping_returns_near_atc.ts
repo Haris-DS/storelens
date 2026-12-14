@@ -1,6 +1,6 @@
 import { defineCheck, result } from '../../define-check';
 import { primaryAddToCart } from '../../lib/shopify';
-import { RETURNS_RE, SHIPPING_RE } from '../../lib/text';
+import { RETURNS_RE, mentionsShipping } from '../../lib/text';
 import { verticalGap } from '../../lib/geometry';
 
 const NEAR_PX = 400;
@@ -15,7 +15,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Shipping and returns information sits next to the add-to-cart button',
   whyItMatters:
     '“How much is shipping?” and “Can I return it?” are the two questions shoppers ask right before tapping Add to cart; answering them there removes the hesitation.',
@@ -42,19 +42,18 @@ export default defineCheck({
     const atc = primaryAddToCart(page);
     if (!atc) return result.notDetectable('The add-to-cart button could not be located.');
 
-    // Site chrome (header, announcement bar, footer) does not count as "near the button" even
-    // when a short page puts it geometrically close.
-    const inChrome = (e: (typeof page.elements)[number]) => page.inChrome(e);
-    const textEls = page.elements.filter(
-      (e) =>
-        e.visible && e.text.length >= 6 && e.text.length <= 220 && !e.interactive && !inChrome(e),
-    );
+    // Compact text only, shortest first: a container that holds the button (main, a page
+    // wrapper) is not information "near" it. Site chrome (header, announcement bar, footer) does
+    // not count either, even when a short page puts it geometrically close.
+    const textEls = page
+      .textNodes({ maxChars: 220 })
+      .filter((e) => e.text.length >= 6 && !e.interactive);
     const nearby = textEls.filter((e) => verticalGap(atc.box, e.box) <= NEAR_PX);
 
-    const shipping = nearby.find((e) => SHIPPING_RE.test(e.text));
+    const shipping = nearby.find((e) => mentionsShipping(e.text));
     const returns = nearby.find((e) => RETURNS_RE.test(e.text));
 
-    const anyShipping = shipping ?? textEls.find((e) => SHIPPING_RE.test(e.text));
+    const anyShipping = shipping ?? textEls.find((e) => mentionsShipping(e.text));
     const anyReturns = returns ?? textEls.find((e) => RETURNS_RE.test(e.text));
 
     const evidence = [];

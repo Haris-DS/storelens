@@ -18,7 +18,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Nothing covers the Add to cart button on mobile (chat bubbles, cookie bars, widgets)',
   whyItMatters:
     'When a chat bubble or banner sits on top of Add to cart, the tap opens the widget instead of adding the product — shoppers think the button is broken.',

@@ -5,7 +5,9 @@ import {
   cartPage,
   collectionPage,
   homePage,
+  builderProductPage,
   productPage,
+  type BuilderProductPageOptions,
   type CartPageOptions,
   type CollectionPageOptions,
   type HomePageOptions,
@@ -35,6 +37,61 @@ export interface FixtureStoreOptions {
   latencyMs?: number;
   /** Fixed port (default: random free port). */
   port?: number;
+  /**
+   * More products, each served at `/products/<handle>` with its own HTML and at
+   * `/products/<handle>.js`. They are not listed in /products.json, so an audit reaches one only
+   * when the merchant enters its URL.
+   */
+  extraProducts?: FixtureProduct[];
+}
+
+export interface FixtureProduct {
+  handle: string;
+  html: string;
+  /** The `/products/<handle>.js` body (Shopify's product JSON). */
+  json: Record<string, unknown>;
+}
+
+/**
+ * The page-builder product (`builderProductPage`): a two-bottle pack sold by subscription or as a
+ * single purchase, with pack-size cards for other products lower on the page. Its handle is
+ * `2-bottles-of-daily-greens` unless another is given.
+ */
+export function builderFixtureProduct(
+  options: BuilderProductPageOptions = {},
+  handle = '2-bottles-of-daily-greens',
+): FixtureProduct {
+  const id = options.productId ?? 3001;
+  const title = options.title ?? '2 Bottles of Daily Greens';
+  return {
+    handle,
+    html: builderProductPage({ ...options, productId: id, title }),
+    json: {
+      id,
+      title,
+      handle,
+      vendor: 'Fixture Store',
+      type: 'Supplements',
+      price: 4499,
+      compare_at_price: null,
+      available: true,
+      images: ['/img/1.png'],
+      media: [{ media_type: 'image' }],
+      options: [{ name: 'Flavor', values: ['Original', 'Berry'] }],
+      variants: [
+        {
+          id: id * 10 + 1,
+          title: 'Original',
+          available: true,
+          price: 4499,
+          compare_at_price: null,
+        },
+        { id: id * 10 + 2, title: 'Berry', available: true, price: 4499, compare_at_price: null },
+      ],
+      description: '<p>Daily greens in a two-bottle pack.</p>',
+      tags: [],
+    },
+  };
 }
 
 /** Path of the fixture store's logo file (a 339 × 60 PNG wordmark). */
@@ -185,7 +242,16 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
       return;
     }
 
+    const extraMatch = /^\/products\/([^/.]+)(\.js|\.json)?$/.exec(url.pathname);
+    const extra = extraMatch
+      ? options.extraProducts?.find((p) => p.handle === extraMatch[1])
+      : undefined;
+
     switch (true) {
+      case extra !== undefined && extraMatch?.[2] !== undefined:
+        return json(extraMatch?.[2] === '.json' ? { product: extra.json } : extra.json);
+      case extra !== undefined:
+        return html(`${extra.html}${options.cartDrawer ? DRAWER_SCRIPT : ''}`);
       case url.pathname === '/password':
         return html(
           '<html><body class="template-password"><form action="/password"><input name="password"></form><p>Powered by Shopify</p></body></html>',

@@ -41,6 +41,201 @@ export const SECURE_PAYMENT_RE =
 export const DELIVERY_ESTIMATE_RE =
   /\b(estimated (delivery|arrival|shipping)|get it by|arrives? (by|between|in)|delivery (by|between|in|estimate|date|time)|order (within|in the next|by)[^.!?\n]{0,60}(to receive|for delivery|get it)|ships? (within|in) \d|\d+[-–]\d+ (business |working )?days|\d+ (business |working )?days)\b/i;
 
+/**
+ * Wording about when an order arrives: "Arrives in 3–5 business days", "Get it by Friday",
+ * "Estimated delivery". It counts as an estimate only with a time (`TIME_PROMISE_RE`).
+ */
+export const ARRIVAL_RE =
+  /\b(arrives?|arriving) (in|by|on|between|within|from|today|tomorrow)\b|\bget it (by|on|between|in|within|today|tomorrow)\b|\breceive (it|your order|them)? ?(by|on|between|in|within)\b|\b(estimated|expected) (delivery|arrival)\b|\bdelivery (estimate|date|by|on|between|in|within|time)\b|\bdeliver(ed|s)? (by|on|between|in|within)\b|\b(at|to) your (door|doorstep) (by|in|within)\b/i;
+
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const COUNT = '(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten)';
+
+/**
+ * A date, range or time a shopper can plan around: "3–5 business days", "24 hours", "a week",
+ * "tomorrow", "Friday", "Nov 7", "7 November", "11/07".
+ */
+export const TIME_PROMISE_RE = new RegExp(
+  [
+    `\\b${COUNT}(?:\\s?(?:[-–—]|to|or)\\s?${COUNT})?\\+?\\s?(?:business |working )?(?:hours?|hrs?|days?|weeks?)\\b`,
+    '\\b(?:today|tonight|tomorrow|overnight|next[- ](?:business |working )?day|same[- ]day)\\b',
+    '\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\\b',
+    `\\b${MONTH}\\.? \\d{1,2}\\b`,
+    `\\b\\d{1,2}(?:st|nd|rd|th)? ${MONTH}\\b`,
+    '\\b\\d{1,2}/\\d{1,2}\\b',
+  ].join('|'),
+  'i',
+);
+
+/** A delivery date, estimate or time named as the subject: "Delivery date", "Estimated arrival time". */
+const ESTIMATE_SUBJECT =
+  '(?:(?:estimated|expected) )?(?:delivery|arrival|shipping) (?:dates?|estimates?|times?|windows?)';
+
+/**
+ * A delivery-date widget that has no date to show: "Delivery estimate unavailable", "Enter your
+ * zip code to see your delivery date". Whether shoppers see a date depends on what they enter or
+ * where they are, which a capture cannot tell.
+ */
+export const ESTIMATE_UNAVAILABLE_RE = new RegExp(
+  `\\b${ESTIMATE_SUBJECT}\\b[^.!?]{0,30}\\b(?:unavailable|not available|unknown|could ?n[o'’]t be (?:calculated|estimated|determined|found))\\b|\\b(?:enter|add|provide) (?:your |a )?(?:zip|zip code|postcode|post code|postal code|pin ?code|location|address)\\b[^.!?]{0,40}\\b(?:delivery|arrival)\\b`,
+  'i',
+);
+
+/** A delivery date left to checkout: "Delivery date calculated at checkout". */
+export const ESTIMATE_AT_CHECKOUT_RE = new RegExp(
+  `\\b${ESTIMATE_SUBJECT}\\b[^.!?]{0,40}\\b(?:at|during|in) checkout\\b`,
+  'i',
+);
+
+/** A recurring subscription schedule: "Delivered every 30 days", "Ships monthly". */
+export const DELIVERY_CADENCE_RE =
+  /\b(every|each) (\d+|other|two|three|four|six|eight|twelve)? ?(days?|weeks?|months?)\b|\bevery (mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(delivered|delivery|deliveries|ships?|shipped|shipments?) (monthly|weekly|quarterly|bi-?weekly|bi-?monthly)\b|\b(monthly|weekly|quarterly) (delivery|deliveries|shipments?)\b/i;
+
+/** A return-policy window: "30-day returns", "Return within 30 days". */
+export const RETURN_WINDOW_RE = /\b(returns?|returned|refunds?|exchanges?|money[- ]back)\b/i;
+
+/** When an order leaves the warehouse: "Ships within 2 days", "Dispatched today". */
+export const DISPATCH_RE =
+  /\b(ships?|dispatch(es|ed)?|shipped|processed) (with)?in \d|\b(ships?|dispatch(es|ed)?) (today|tomorrow|same[- ]day|next[- ](business )?day)\b|\bsame[- ]day (dispatch|shipping)\b|\bleaves (our|the) warehouse\b|\ballow \d+[^.!?]{0,40}\b(to ship|to be shipped|to be dispatched|for processing|to process)\b/i;
+
+/**
+ * Transit time as a range ("Free shipping: 3–5 business days") or a delivery date
+ * ("Delivery: Nov 7 – Nov 10"). Checked after schedules, so "Delivery every Monday" is not one.
+ */
+const TRANSIT_RE =
+  /\b(shipping|delivery)\b[^.!?]{0,40}\b\d+ ?(?:[-–]|to) ?\d+ (business |working )?days?\b|\b\d+ ?(?:[-–]|to) ?\d+ (business |working )?days?\b[^.!?]{0,20}\b(shipping|delivery)\b|\b(delivery|delivered|arrival)\b[^.!?]{0,20}\b(mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,? \d{1,2}\b/i;
+
+/**
+ * Shipping information in the text: shipping wording, or when the order ships or arrives.
+ * Sentences that only give a subscription schedule ("Delivery every 30 days" says how often) or
+ * stand in for a delivery date ("Delivery date calculated at checkout") do not count.
+ */
+export function mentionsShipping(text: string): boolean {
+  return text.split(/[.!?;•·|\n]+/).some((s) => {
+    const kind = classifyDeliveryText(s);
+    if (kind === 'arrival' || kind === 'dispatch') return true;
+    if (kind === 'cadence' || kind === 'unavailable' || kind === 'deferred') return false;
+    return SHIPPING_RE.test(s);
+  });
+}
+
+/**
+ * `unavailable`: a delivery-date widget with no date to show. `deferred`: the date is left to
+ * checkout. Neither is an arrival estimate.
+ */
+export type DeliveryTextKind =
+  'arrival' | 'dispatch' | 'cadence' | 'returns' | 'unavailable' | 'deferred';
+
+const DELIVERY_KIND_RANK: Record<DeliveryTextKind, number> = {
+  arrival: 3,
+  dispatch: 2,
+  cadence: 1,
+  returns: 1,
+  unavailable: 1,
+  deferred: 1,
+};
+
+/**
+ * What a piece of delivery wording tells a shopper, sentence by sentence: when the order
+ * arrives (with a date, range or time), when it ships, a recurring subscription schedule, a
+ * returns window, or a placeholder where a date would be. The most useful kind in the text wins
+ * (arrival, then dispatch). Null when it says none of these.
+ */
+export function classifyDeliveryText(text: string): DeliveryTextKind | null {
+  let best: DeliveryTextKind | null = null;
+  // A full stop ends a sentence only before a capital, so "Nov. 7" and "$4.99" stay whole.
+  for (const raw of text.split(/(?<=[.!?])\s+(?=\p{Lu})|[;•·|\n]+/u)) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    let kind: DeliveryTextKind | null = null;
+    if (ESTIMATE_UNAVAILABLE_RE.test(sentence)) kind = 'unavailable';
+    else if (ESTIMATE_AT_CHECKOUT_RE.test(sentence)) kind = 'deferred';
+    else if (ARRIVAL_RE.test(sentence) && TIME_PROMISE_RE.test(sentence)) kind = 'arrival';
+    else if (DELIVERY_CADENCE_RE.test(sentence)) kind = 'cadence';
+    else if (RETURN_WINDOW_RE.test(sentence)) kind = 'returns';
+    else if (DISPATCH_RE.test(sentence)) kind = 'dispatch';
+    else if (TRANSIT_RE.test(sentence)) kind = 'arrival';
+    if (kind && (!best || DELIVERY_KIND_RANK[kind] > DELIVERY_KIND_RANK[best])) best = kind;
+  }
+  return best;
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  single: 1,
+  one: 1,
+  two: 2,
+  twin: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  eight: 8,
+  ten: 10,
+  twelve: 12,
+};
+
+const PACK_UNITS =
+  'bottles?|jars?|tubs?|tins?|cans?|bags?|boxes|box|packs?|pairs?|units?|pouches|pouch|cartons?|sets?';
+
+/** "6 Bottles", "Two jars", "3-pack", "Pack of 4", "(2 Pack)". Not "60 capsules" (a size). */
+const PACK_SIZE_RE = new RegExp(
+  `\\b(\\d{1,3}|${Object.keys(NUMBER_WORDS).join('|')}) ?[- ]?(x )?(${PACK_UNITS})\\b|\\b(pack|set|box|bundle) of (\\d{1,3}|${Object.keys(NUMBER_WORDS).join('|')})\\b`,
+  'i',
+);
+
+/** The number of units a pack-size phrase names, e.g. 6 for "6 Bottles of …". */
+export function packSize(text: string): { count: number; unit: string } | undefined {
+  const m = PACK_SIZE_RE.exec(text);
+  if (!m) return undefined;
+  const raw = (m[1] ?? m[5] ?? '').toLowerCase();
+  const count = /^\d+$/.test(raw) ? Number(raw) : NUMBER_WORDS[raw];
+  if (count === undefined || count < 1) return undefined;
+  const unit = (m[3] ?? m[4] ?? 'pack').toLowerCase();
+  return { count, unit };
+}
+
+/** A product name with its pack-size phrase removed, normalized for comparison. */
+export function productBaseName(title: string): string {
+  return title
+    .replace(PACK_SIZE_RE, ' ')
+    .replace(/[™®©*]/g, ' ')
+    .replace(/\b(of|the)\b/gi, ' ')
+    .replace(/[()[\]\-–,:|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+const SAVING_AMOUNT = '(?:[$€£]\\s?\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)';
+const SAVING_PERCENT = '(?:\\d+(?:\\.\\d+)?\\s?%)';
+
+/**
+ * A visible saving with its whole figure: "Save 47%", "Save $12.50", "20% off", "$10 off",
+ * "You save $5". A bare label ("Total saving") or a regular price shown alone is not one.
+ */
+export const SAVING_RE = new RegExp(
+  `\\bsave (?:up to )?(?:${SAVING_PERCENT}|${SAVING_AMOUNT})|\\b${SAVING_PERCENT} off\\b|${SAVING_AMOUNT} off\\b|\\byou save:? ?(?:${SAVING_AMOUNT}|${SAVING_PERCENT})`,
+  'i',
+);
+
+/**
+ * Text shortened to about `max` characters for a summary or note, never inside a word or an
+ * amount ("$12.50"), with an ellipsis when something was left out.
+ */
+export function clip(text: string, max: number): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const rest = /^\S*/.exec(t.slice(max))?.[0] ?? '';
+  const cut = t.slice(0, max + rest.length).trimEnd();
+  return cut.length < t.length ? `${cut}…` : cut;
+}
+
+/** The saving a text quotes, with its whole amount: "Save $12.50" from "Save $12.50 today". */
+export function savingPhrase(text: string): string | undefined {
+  return SAVING_RE.exec(text.replace(/\s+/g, ' '))?.[0].trim();
+}
+
 export const CONTACT_RE =
   /\b(contact( us)?|customer (service|support|care)|help ?(center|centre|desk)?|support|get in touch|kontakt|contactez|contacto)\b/i;
 
