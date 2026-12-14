@@ -153,6 +153,43 @@ export interface ProductPageOptions extends StoreChromeOptions {
    * `/cart/add` but holding no button) between the price and the real product form.
    */
   installmentsForm?: boolean;
+  /**
+   * Another product shown in a card below this one, on sale (struck-through compare-at price and
+   * a saving) and with a subscription offer. `'dawn'` renders Dawn's `product-recommendations`
+   * section; `'plain'` renders the same card in a section without recommendation class names,
+   * tied to the other product only by its `/products/…` links.
+   */
+  recommendationCard?: 'dawn' | 'plain' | null;
+  /** A subscription option in this product's own form (a selling plan radio with this label). */
+  subscriptionOffer?: string | null;
+}
+
+/** The other product in `recommendationCard`: a greens powder on sale, with subscribe & save. */
+function recommendationCardMarkup(kind: 'dawn' | 'plain'): string {
+  const img = `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'></svg>" alt="Greens Powder Tub" width="400" height="400" style="width:100%;height:auto">`;
+  if (kind === 'dawn') {
+    return `<div id="shopify-section-template--1__related-products" class="shopify-section">
+<product-recommendations class="related-products page-width" data-url="/recommendations/products?product_id=123">
+  <h2 class="related-products__heading">You may also like</h2>
+  <ul class="grid product-grid">
+    <li class="grid__item"><div class="card-wrapper product-card-wrapper">
+      <div class="card__media">${img}</div>
+      <h3 class="card__heading"><a href="/products/greens-powder-tub" class="full-unstyled-link">Greens Powder Tub</a></h3>
+      <div class="price price--on-sale"><div class="price__sale"><s class="price-item price-item--regular">$59.99</s> <span class="price-item price-item--sale price-item--last">$39.99</span></div><span class="badge price__badge-sale">Save 33%</span></div>
+      <p class="card__meta">30 servings</p>
+      <p class="card__subscription">Subscribe &amp; save 15% on every order</p>
+    </div></li>
+  </ul>
+</product-recommendations></div>`;
+  }
+  return `<div class="gp-section"><h2 class="gp-heading">Customers also bought</h2>
+  <div class="gp-row"><div class="gp-col">
+    <a href="/products/greens-powder-tub" class="gp-image-link">${img}</a>
+    <a href="/products/greens-powder-tub" class="gp-title">Greens Powder Tub</a>
+    <div class="gp-pricing"><s class="gp-was">$59.99</s> <span class="gp-now">$39.99</span> <span class="gp-save">Save 33%</span></div>
+    <p class="gp-meta">30 servings</p>
+    <p class="gp-text">Subscribe &amp; save 15% on every order</p>
+  </div></div></div>`;
 }
 
 export function productPage(options: ProductPageOptions = {}): string {
@@ -182,6 +219,8 @@ export function productPage(options: ProductPageOptions = {}): string {
     giftOption = false,
     soldOut = false,
     installmentsForm = false,
+    recommendationCard = null,
+    subscriptionOffer = null,
     ...chrome
   } = options;
 
@@ -245,6 +284,7 @@ export function productPage(options: ProductPageOptions = {}): string {
         <input type="hidden" name="id" value="123">
         ${variantMarkup}
         ${giftOption ? '<label><input type="checkbox" name="properties[Gift wrap]"> Add gift wrap (+$5)</label>' : ''}
+        ${subscriptionOffer ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once" checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"> ${subscriptionOffer}</label></fieldset>` : ''}
         <div class="product-form__buttons">
           <button type="submit" name="add" class="btn-primary product-form__submit"${soldOut ? ' disabled' : ''}>${soldOut ? 'Sold out' : 'Add to cart'}</button>
           ${expressPayments ? '<div class="shopify-payment-button" data-shopify="payment-button"><button type="button" class="shopify-payment-button__button">Buy it now</button></div>' : ''}
@@ -267,6 +307,7 @@ ${
 </div></section>`
     : ''
 }
+${recommendationCard ? recommendationCardMarkup(recommendationCard) : ''}
 ${stickyAtc ? `<div class="sticky-atc" id="StickyAtc"><span class="price">${price}</span><button type="button" class="btn-primary sticky-atc__button">Add to cart</button></div>` : ''}
 `;
   return storeChrome(content, chrome);

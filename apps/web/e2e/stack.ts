@@ -13,7 +13,10 @@ import path from 'node:path';
 import {
   FIXTURE_LOGO_PATH,
   builderFixtureProduct,
+  productPage,
   startFixtureStore,
+  type FixtureProduct,
+  type ProductPageOptions,
 } from '@storelens/checks/testing';
 
 const FIXTURE_PORT = Number(process.env.FIXTURE_PORT ?? 4010);
@@ -34,6 +37,53 @@ const BRAND_HEAD = `<meta property="og:site_name" content="Fixture Store">
   name: 'Fixture Store',
   logo: `${FIXTURE_LOGO_PATH}?v=1&width=500`,
 })}</script>`;
+
+/**
+ * A Dawn product page for a protein powder (prices in cents), with a "You may also like" card for
+ * another product that is on sale and offers subscribe & save.
+ */
+function proteinProduct(
+  handle: string,
+  id: number,
+  price: number,
+  compareAtPrice: number | null,
+  options: ProductPageOptions,
+): FixtureProduct {
+  const title = 'Daily Protein Powder';
+  return {
+    handle,
+    html: productPage({
+      title,
+      description: '<p>Whey protein, 30 servings per tub.</p>',
+      recommendationCard: 'dawn',
+      ...options,
+    }),
+    json: {
+      id,
+      title,
+      handle,
+      vendor: 'Fixture Store',
+      type: 'Supplements',
+      price,
+      compare_at_price: compareAtPrice,
+      available: true,
+      images: ['/img/1.png', '/img/2.png', '/img/3.png', '/img/4.png'],
+      media: [1, 2, 3, 4].map(() => ({ media_type: 'image' })),
+      options: [{ name: 'Title', values: ['Default Title'] }],
+      variants: [
+        {
+          id: id * 10 + 1,
+          title: 'Default Title',
+          available: true,
+          price,
+          compare_at_price: compareAtPrice,
+        },
+      ],
+      description: '<p>Whey protein, 30 servings per tub.</p>',
+      tags: [],
+    },
+  };
+}
 
 async function main() {
   const store = await startFixtureStore({
@@ -77,6 +127,18 @@ async function main() {
         },
         'daily-greens-no-purchase-form',
       ),
+      // Not on sale and no subscription of its own; the recommended product has both.
+      proteinProduct('daily-protein-powder', 3004, 7900, null, { price: '$79.00' }),
+      // On sale in its product data but without its original price on the page; only the
+      // recommended product shows a struck-through price.
+      proteinProduct('daily-protein-powder-sale', 3006, 5900, 7900, { price: '$59.00' }),
+      // On sale with its own subscription option, next to the same recommendation.
+      proteinProduct('daily-protein-powder-offers', 3005, 5900, 7900, {
+        price: '$59.00',
+        compareAtPrice: '$79.00',
+        savingsText: 'Save 25%',
+        subscriptionOffer: 'Subscribe &amp; save 10%',
+      }),
     ],
   });
 
