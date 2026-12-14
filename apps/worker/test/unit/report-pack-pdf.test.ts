@@ -1,6 +1,6 @@
 import pino from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PageCapture } from '@storelens/shared';
+import { BRAND_LOGO_MAX_BYTES, type PageCapture } from '@storelens/shared';
 import type { Env } from '../../src/env';
 import type { Storage } from '../../src/services/storage';
 
@@ -113,14 +113,16 @@ function fakePrisma() {
 
 function fakeStorage(onPut?: () => void) {
   const puts: string[] = [];
+  const types: string[] = [];
   const storage = {
-    put: async (key: string) => {
+    put: async (key: string, _bytes: Buffer, contentType: string) => {
       puts.push(key);
+      types.push(contentType);
       onPut?.();
       return { key, url: `https://files.example/${key}` };
     },
   } as unknown as Storage;
-  return { storage, puts };
+  return { storage, puts, types };
 }
 
 const env = { NEXT_PUBLIC_APP_URL: 'https://app.example/', BROWSER_SANDBOX: true } as Env;
@@ -405,6 +407,78 @@ describe('brand capture', () => {
     expect(puts).toEqual([]);
     expect(brand?.name).toBe('Northwind Supply');
     expect(brand?.logo).toBeNull();
+  });
+
+  describe('an SVG logo', () => {
+    const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10"/>');
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const svgCapture = () =>
+      capture({ html: '<header><img class="site-logo" src="/files/logo.svg"></header>' });
+    const fetchSvg = async () => ({ contentType: 'image/svg+xml; charset=utf-8', bytes: SVG });
+
+    it('is stored as the PNG drawn from it, never as SVG', async () => {
+      const { storage, puts, types } = fakeStorage();
+      const drawn: Buffer[] = [];
+      const brand = await captureBrand({
+        auditId: 'a1',
+        captures: [svgCapture()],
+        storage,
+        log,
+        fetchImage: fetchSvg,
+        svgToPng: async (svg) => {
+          drawn.push(svg);
+          return PNG;
+        },
+      });
+      expect(drawn).toEqual([SVG]);
+      expect(puts).toHaveLength(1);
+      expect(puts[0]).toMatch(/^audits\/a1\/brand-logo-[A-Za-z0-9_-]{16}\.png$/);
+      expect(types).toEqual(['image/png']);
+      expect(brand?.logo).toEqual({ key: puts[0], contentType: 'image/png', bytes: PNG.length });
+      expect(brand?.logoSourceUrl).toBe('https://northwind.example/files/logo.svg');
+    });
+
+    it('gives a name-only cover when it cannot be drawn, and stores nothing', async () => {
+      const { storage, puts } = fakeStorage();
+      const brand = await captureBrand({
+        auditId: 'a1',
+        captures: [svgCapture()],
+        storage,
+        log,
+        fetchImage: fetchSvg,
+        svgToPng: async () => null,
+      });
+      expect(puts).toEqual([]);
+      expect(brand?.name).toBe('Northwind Supply');
+      expect(brand?.logo).toBeNull();
+    });
+
+    it('is not stored when there is no way to draw it', async () => {
+      const { storage, puts } = fakeStorage();
+      const brand = await captureBrand({
+        auditId: 'a1',
+        captures: [svgCapture()],
+        storage,
+        log,
+        fetchImage: fetchSvg,
+      });
+      expect(puts).toEqual([]);
+      expect(brand?.logo).toBeNull();
+    });
+
+    it('is not stored when the drawn PNG is over the size limit', async () => {
+      const { storage, puts } = fakeStorage();
+      const brand = await captureBrand({
+        auditId: 'a1',
+        captures: [svgCapture()],
+        storage,
+        log,
+        fetchImage: fetchSvg,
+        svgToPng: async () => Buffer.alloc(BRAND_LOGO_MAX_BYTES + 1),
+      });
+      expect(puts).toEqual([]);
+      expect(brand?.logo).toBeNull();
+    });
   });
 
   it('never fails the audit when the logo fetch throws', async () => {

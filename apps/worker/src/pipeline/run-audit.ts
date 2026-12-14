@@ -12,6 +12,7 @@ import {
 } from '@storelens/shared';
 import { BrowserHttpClient } from '../browser/browser-http';
 import { launchAuditBrowser, type AuditBrowser } from '../browser/manager';
+import { svgLogoToPng } from '../browser/svg-logo';
 import { dnsOverrideLookup, type Env } from '../env';
 import { auditLogger } from '../logger';
 import { RequestThrottle, SafeHttpClient } from '../net/http';
@@ -304,6 +305,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
                 await context.close().catch(() => undefined);
               }
             },
+            svgToPng: (svg) => svgLogoToPng(auditBrowser.browser, svg),
           }),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), 25_000).unref()),
         ]).catch(() => null);
