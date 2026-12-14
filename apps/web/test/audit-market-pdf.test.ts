@@ -17,7 +17,11 @@ const deps = vi.hoisted(() => ({
   audits: [] as Array<Record<string, unknown>>,
   documents: [] as Array<Record<string, unknown>>,
   writes: [] as string[],
+  /** Row locks taken (`SELECT … FOR UPDATE`), in order. */
+  locks: [] as string[],
   transactions: 0,
+  /** Holds the next cache lookup after it has read its rows (one concurrent request). */
+  pauseLookup: null as null | { reached: () => void; release: Promise<void> },
   enqueuePdf: vi.fn(async (_id: string, _document?: string, _requestedAt?: Date) => 'pdf-job'),
   enqueueAudit: vi.fn(async (_id: string) => 'audit-job'),
   enqueueAuditAssetCleanup: vi.fn(async (_ids: string[]) => undefined),
@@ -73,7 +77,16 @@ const fakeDb = {
     ...table(() => deps.audits, 'audit'),
     count: async () => 0,
     // The cache lookup: every row stands in for a recent, finished audit of the same store page.
-    findMany: async ({ select }: { select?: Row }) => deps.audits.map((r) => project(r, select)),
+    findMany: async ({ select }: { select?: Row }) => {
+      const rows = deps.audits.map((r) => project(r, select));
+      const pause = deps.pauseLookup;
+      if (pause) {
+        deps.pauseLookup = null;
+        pause.reached();
+        await pause.release;
+      }
+      return rows;
+    },
   },
   auditDocument: {
     ...table(() => deps.documents, 'auditDocument'),
@@ -91,8 +104,15 @@ const fakeDb = {
         return { count: before - deps.documents.length };
       }),
   },
-  $transaction: async (ops: Array<{ run: () => unknown }>) => {
+  /** `SELECT … FOR UPDATE` (tagged template): records which rows were locked. */
+  $queryRaw: async (sql: TemplateStringsArray) => {
+    deps.locks.push(sql.join('?').replace(/\s+/g, ' ').trim());
+    return [];
+  },
+  /** A batch (array of lazy queries) or an interactive transaction (callback). */
+  $transaction: async (ops: Array<{ run: () => unknown }> | ((tx: unknown) => unknown)) => {
     deps.transactions += 1;
+    if (typeof ops === 'function') return ops(fakeDb);
     return ops.map((op) => op.run());
   },
 };
@@ -183,11 +203,46 @@ const pdfPost = (document: ReportDocument) =>
   pdfRoute.POST(new Request(pdfUrl(document), { method: 'POST' }), ctx);
 const everyGet = () => Promise.all(REPORT_DOCUMENTS.map((d) => pdfGet(d)));
 
+const LOCK_AUDIT = 'SELECT 1 FROM "Audit" WHERE "id" = ? FOR UPDATE';
+const LOCK_DOCUMENTS = 'SELECT 1 FROM "AuditDocument" WHERE "auditId" = ? FOR UPDATE';
+
+/**
+ * The worker's writes for one render (apps/worker/src/jobs/pdf.ts, `setState`): each records a
+ * state only while the document's row still holds the request the job was queued with. Returns
+ * how many rows took the write (0: the request was withdrawn, nothing recorded).
+ */
+async function workerRecords(
+  document: ReportDocument,
+  claim: Date,
+  state: 'rendering' | 'ready',
+): Promise<number> {
+  const key = `audits/${AUDIT_ID}/k-gb/${document}.pdf`;
+  const url = `https://storage.example.com/${key}`;
+  if (document === 'audit') {
+    const data =
+      state === 'ready' ? { pdfStatus: state, pdfKey: key, pdfUrl: url } : { pdfStatus: state };
+    return (await fakeDb.audit.updateMany({ where: { id: AUDIT_ID, pdfRequestedAt: claim }, data }))
+      .count;
+  }
+  const data = state === 'ready' ? { status: state, storageKey: key, url } : { status: state };
+  const where = { auditId: AUDIT_ID, type: document, requestedAt: claim };
+  return (await fakeDb.auditDocument.updateMany({ where, data })).count;
+}
+
+/** The request each queued render was stamped with (from the queued jobs). */
+function claimOf(document: ReportDocument): Date {
+  const call = deps.enqueuePdf.mock.calls.find(([, d]) => d === document);
+  if (!call?.[2]) throw new Error(`no render queued for ${document}`);
+  return call[2];
+}
+
 beforeEach(() => {
   deps.audits = [];
   deps.documents = [];
   deps.writes = [];
+  deps.locks = [];
   deps.transactions = 0;
+  deps.pauseLookup = null;
   deps.enqueuePdf.mockClear();
   deps.enqueueAudit.mockClear();
   deps.enqueueAuditAssetCleanup.mockClear();
@@ -238,8 +293,9 @@ describe('createAudit: a cached audit whose market changes', () => {
       pdfRequestedAt: null,
     });
     expect(deps.documents).toEqual([]);
-    // Market and PDF reset are written together.
+    // Market and PDF reset are written together, after locking the audit, then its documents.
     expect(deps.transactions).toBe(1);
+    expect(deps.locks).toEqual([LOCK_AUDIT, LOCK_DOCUMENTS]);
     // Stored files are never deleted: no cleanup job, and no new audit either.
     expect(deps.enqueueAuditAssetCleanup).not.toHaveBeenCalled();
     expect(deps.enqueueAudit).not.toHaveBeenCalled();
@@ -317,6 +373,58 @@ describe('createAudit: a cached audit whose market changes', () => {
   });
 });
 
+describe('createAudit: two reruns of one cached audit at once', () => {
+  it('a delayed rerun compares with the market the audit holds now, so a GB render in flight is withdrawn', async () => {
+    const { audit } = seed(allFive('ready'));
+
+    // Rerun 1 (US) reads the cached audit while it is still US, then is held before it adopts
+    // its market.
+    let reached = () => {};
+    let release = () => {};
+    const lookupRead = new Promise<void>((resolve) => (reached = resolve));
+    deps.pauseLookup = { reached, release: new Promise<void>((resolve) => (release = resolve)) };
+    const delayedUs = resubmit({ targetMarket: 'US' });
+    await lookupRead;
+
+    // Rerun 2 (GB) runs to the end: GB adopted, all five PDFs back to "not created".
+    expect(await resubmit({ targetMarket: 'GB' })).toEqual({ auditId: AUDIT_ID, cached: true });
+    expect(audit).toMatchObject({ targetMarket: 'GB', pdfStatus: null });
+    expect(deps.documents).toEqual([]);
+
+    // The owner creates the GB full report and roadmap, and the worker starts rendering both.
+    const inFlight: ReportDocument[] = ['audit', 'roadmap'];
+    for (const document of inFlight) expect((await pdfPost(document)).status).toBe(202);
+    for (const document of inFlight)
+      expect(await workerRecords(document, claimOf(document), 'rendering')).toBe(1);
+
+    // Rerun 1 resumes. Its cached copy said US, but the audit holds GB: a real change, so the
+    // renders in flight are withdrawn.
+    release();
+    expect(await delayedUs).toEqual({ auditId: AUDIT_ID, cached: true });
+    expect(audit.targetMarket).toBe('US');
+    expect(deps.locks).toEqual([LOCK_AUDIT, LOCK_DOCUMENTS, LOCK_AUDIT, LOCK_DOCUMENTS]);
+
+    // The GB renders finish: neither is recorded, so the US audit never serves a GB PDF.
+    for (const document of inFlight)
+      expect(await workerRecords(document, claimOf(document), 'ready')).toBe(0);
+    expect(audit).toMatchObject({
+      pdfStatus: null,
+      pdfKey: null,
+      pdfUrl: null,
+      pdfRequestedAt: null,
+    });
+    expect(deps.documents).toEqual([]);
+    expect(await everyGet()).toEqual(
+      REPORT_DOCUMENTS.map((type) => ({ type, status: null, url: null })),
+    );
+
+    // Each of the five can be created again, on demand, for the US market.
+    deps.enqueuePdf.mockClear();
+    for (const document of REPORT_DOCUMENTS) expect((await pdfPost(document)).status).toBe(202);
+    expect(deps.enqueuePdf).toHaveBeenCalledTimes(5);
+  });
+});
+
 describe('createAudit: a cached audit rerun with the same market', () => {
   it('keeps all five ready PDFs (no reset, no re-render)', async () => {
     const { audit } = seed(allFive('ready'), {
@@ -330,7 +438,9 @@ describe('createAudit: a cached audit rerun with the same market', () => {
       marketShares: { US: 70, GB: 30 },
     });
     expect({ audit, documents: deps.documents }).toEqual(before);
-    expect(deps.transactions).toBe(0);
+    // The market is read under the audit's lock; nothing is written, no document is locked.
+    expect(deps.locks).toEqual([LOCK_AUDIT]);
+    expect(deps.writes).toEqual([]);
     expect(await everyGet()).toEqual(
       REPORT_DOCUMENTS.map((type) => ({ type, status: 'ready', url: fileUrl(type) })),
     );

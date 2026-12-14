@@ -200,42 +200,60 @@ const PDF_NOT_CREATED = {
  * pack that is ready or rendering goes back to "not created yet", in the same transaction as the
  * market: the full report's fields on the Audit row are cleared, and a companion document's
  * status row is removed (its status cannot be empty). Stored files are never deleted. An
- * unchanged choice keeps every PDF.
+ * unchanged choice writes nothing and keeps every PDF.
+ *
+ * Two reruns of one audit can run at once, so the choice is compared with the market the audit
+ * holds when this update takes effect, never with the copy the cache lookup read. The
+ * transaction first locks, in this order (the audit's cascade delete uses the same order):
+ * - the Audit row, FOR UPDATE: a concurrent rerun waits here, then reads this one's result. The
+ *   lock also holds off the worker's full-report state changes and the creation of companion
+ *   rows (their foreign-key check waits on it);
+ * - when the market changes, the audit's AuditDocument rows, FOR UPDATE: a companion render
+ *   cannot start between the reset and the commit.
+ * A render therefore either started before the change, which withdraws it, or starts after the
+ * change commits, and reads the new market.
  */
 async function adoptMarketChoice(
-  cached: { id: string } & MarketChoice,
+  auditId: string,
   choice: {
     targetMarket: string;
     additionalMarkets: string[];
     marketShares?: Record<string, number>;
   },
 ): Promise<void> {
-  const prisma = db();
   const { targetMarket, additionalMarkets, marketShares } = choice;
-  const setMarket = prisma.audit.update({
-    where: { id: cached.id },
-    data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
-  });
-  // Shares left out of the request keep their stored value.
-  const changed = marketChoiceChanged(cached, {
-    targetMarket,
-    additionalMarkets,
-    marketShares: marketShares ?? cached.marketShares,
-  });
-  if (!changed) {
-    await setMarket;
-    return;
-  }
-  await prisma.$transaction([
-    setMarket,
-    prisma.audit.updateMany({
-      where: { id: cached.id, pdfStatus: { in: STALE_ON_MARKET_CHANGE } },
-      data: PDF_NOT_CREATED,
-    }),
-    prisma.auditDocument.deleteMany({
-      where: { auditId: cached.id, status: { in: STALE_ON_MARKET_CHANGE } },
-    }),
-  ]);
+  await db().$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Audit" WHERE "id" = ${auditId} FOR UPDATE`;
+      const stored = await tx.audit.findUnique({
+        where: { id: auditId },
+        select: { targetMarket: true, additionalMarkets: true, marketShares: true },
+      });
+      if (!stored) return;
+      // Shares left out of the request keep their stored value.
+      const next = {
+        targetMarket,
+        additionalMarkets,
+        marketShares: marketShares ?? stored.marketShares,
+      };
+      if (!marketChoiceChanged(stored, next)) return;
+      await tx.$queryRaw`SELECT 1 FROM "AuditDocument" WHERE "auditId" = ${auditId} FOR UPDATE`;
+      await tx.audit.update({
+        where: { id: auditId },
+        data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
+      });
+      await tx.audit.updateMany({
+        where: { id: auditId, pdfStatus: { in: STALE_ON_MARKET_CHANGE } },
+        data: PDF_NOT_CREATED,
+      });
+      await tx.auditDocument.deleteMany({
+        where: { auditId, status: { in: STALE_ON_MARKET_CHANGE } },
+      });
+    },
+    // Read committed: after waiting for the lock, the next statement sees the committed result.
+    // The wait is short: another rerun's transaction, or the worker saving an audit's results.
+    { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 10_000 },
+  );
 }
 
 /**
@@ -293,14 +311,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
       orderBy: { createdAt: 'desc' },
       // A popular store may be audited by several visitors a day; look past the newest one.
       take: 10,
-      select: {
-        id: true,
-        claimTokenHash: true,
-        userId: true,
-        targetMarket: true,
-        additionalMarkets: true,
-        marketShares: true,
-      },
+      select: { id: true, claimTokenHash: true, userId: true },
     });
     const withClaims = await Promise.all(
       recent.map(async (a) => ({ ...a, holdsClaim: await hasValidClaim(a.id, a.claimTokenHash) })),
@@ -308,7 +319,7 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     const pick = pickCachedAudit(withClaims, params.userId);
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
       if (targetMarket)
-        await adoptMarketChoice(pick.audit, { targetMarket, additionalMarkets, marketShares });
+        await adoptMarketChoice(pick.audit.id, { targetMarket, additionalMarkets, marketShares });
       return { auditId: pick.audit.id, cached: true };
     }
   }
