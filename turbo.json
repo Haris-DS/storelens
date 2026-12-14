@@ -21,7 +21,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "env": ["LLM_PROVIDER", "TEST_DATABASE_URL"]
+      "env": ["LLM_PROVIDER", "TEST_DATABASE_URL", "TEST_REDIS_URL"]
     },
     "dev": {
       "cache": false,

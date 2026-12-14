@@ -109,5 +109,10 @@ export const AuditStatusViewSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   finishedAt: z.iso.datetime({ offset: true }).nullable(),
   pdfStatus: PdfStatusSchema.nullable(),
+  /**
+   * Still in line longer than usual, or its worker stopped mid-run and a worker will restart it
+   * (ADR-016). The audit keeps its place; it is not failed.
+   */
+  delayed: z.boolean().optional(),
 });
 export type AuditStatusView = z.infer<typeof AuditStatusViewSchema>;

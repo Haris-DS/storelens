@@ -1,9 +1,12 @@
 /**
  * Audit rate-limit policy (Growth Suite Phase 0; extends ADR-005).
  *
- * Three independent limits apply to `POST /api/audits`:
+ * Independent limits apply to `POST /api/audits`:
  * - per-IP burst: every request, signed in or not, regardless of cache hits — stops scripted
  *   floods even from accounts;
+ * - active audits: audits one account (or anonymous IP) has waiting or running at once (admins
+ *   exempt). Audits now wait in line while no worker runs instead of failing (ADR-016), so this
+ *   keeps one requester from filling the queue during an outage;
  * - anonymous daily: audits created from one IP without an account (PRD §6: 3/day);
  * - account daily: audits created by one signed-in account (admins exempt);
  * - anonymous hourly, all networks together: only while bot protection is weak (production on
@@ -19,6 +22,10 @@ export const AUDIT_RATE_LIMITS = {
   accountPerDay: 25,
   /** Audit requests from one IP inside the burst window. */
   ipBurst: { max: 6, windowMs: 10 * 60 * 1000 },
+  /** Audits one account, or one IP without an account, may have waiting or running at once. */
+  activePerRequester: 3,
+  /** Suggested wait after hitting the active-audit limit (an audit usually takes 1–3 minutes). */
+  activeRetryAfterMs: 5 * 60 * 1000,
   /** Anonymous audits per hour from all networks while bot protection is weak. */
   anonymousPerHourWeakCaptcha: 20,
   hourMs: 60 * 60 * 1000,
@@ -28,6 +35,11 @@ export const AUDIT_RATE_LIMITS = {
 export interface AuditRateLimitCounts {
   /** Audits created from this IP inside the burst window. */
   ipBurst: number;
+  /**
+   * Audits this account (or this IP without an account) has waiting or running. Undefined = not
+   * counted (no limit).
+   */
+  active?: number;
   /** Audits created anonymously from this IP in the last 24 h (anonymous callers only). */
   anonymousDay?: number;
   /** Audits created by this account in the last 24 h (signed-in callers only). */
@@ -49,14 +61,14 @@ export type AuditRateLimitDecision =
   | {
       ok: false;
       code: 'RATE_LIMITED';
-      limit: 'ip_burst' | 'anonymous_day' | 'anonymous_global' | 'account_day';
+      limit: 'ip_burst' | 'active_audits' | 'anonymous_day' | 'anonymous_global' | 'account_day';
       message: string;
       retryAfterSeconds: number;
     };
 
 /**
  * Decide whether an audit request may proceed. Order matters: the burst check runs first so a
- * flood is cut off with the shortest retry window; daily limits follow.
+ * flood is cut off with the shortest retry window; the active-audit limit and daily limits follow.
  */
 export function auditRateLimitDecision(
   counts: AuditRateLimitCounts,
@@ -71,6 +83,15 @@ export function auditRateLimitDecision(
       message:
         'Too many audits started from your network in a short time. Please wait a few minutes.',
       retryAfterSeconds: Math.ceil(limits.ipBurst.windowMs / 1000),
+    };
+  }
+  if (!subject.admin && counts.active !== undefined && counts.active >= limits.activePerRequester) {
+    return {
+      ok: false,
+      code: 'RATE_LIMITED',
+      limit: 'active_audits',
+      message: `You already have ${limits.activePerRequester} audits waiting or running. Please wait for one to finish before starting another.`,
+      retryAfterSeconds: Math.ceil(limits.activeRetryAfterMs / 1000),
     };
   }
   if (!subject.authenticated) {

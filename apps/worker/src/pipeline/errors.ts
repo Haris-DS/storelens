@@ -38,3 +38,26 @@ export function toAuditError(error: unknown): AuditError {
   }
   return new AuditError('INTERNAL', String(error));
 }
+
+/**
+ * Failures on our side or in transit that a second run may not hit: a slow store or worker, a
+ * browser crash, an unexpected error (ADR-016). Merchant-side outcomes (bot wall, password page,
+ * robots.txt…) would only fail again.
+ */
+export const RETRYABLE_AUDIT_ERRORS: ReadonlySet<AuditErrorCode> = new Set([
+  'TIMEOUT',
+  'BROWSER_CRASH',
+  'INTERNAL',
+]);
+
+/**
+ * Thrown to BullMQ after a transient failure: the audit is back in line (or never left it) and
+ * BullMQ runs the job again after its backoff. The pipeline has already logged and reported the
+ * failure, so the worker does not report it again.
+ */
+export class AuditRetryError extends Error {
+  override readonly name = 'AuditRetryError';
+  constructor(public readonly code: AuditErrorCode) {
+    super(`Transient audit failure (${code}); BullMQ will retry the job`);
+  }
+}

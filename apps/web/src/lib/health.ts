@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Queue } from 'bullmq';
-import { STALE_AUDIT_MS } from '@storelens/shared';
+import { AUDIT_QUEUE } from '@storelens/shared';
 import { db } from './db';
 import { env } from './env';
 import { queues } from './queue';
@@ -161,7 +161,7 @@ export interface WorkerStatusView {
   dispatch: WorkerDispatchStatus | null;
   /** The audit queue; null when Redis did not answer. */
   backlog: QueueBacklog | null;
-  /** Audits created in the last 24 h still queued after STALE_AUDIT_MS; null when unknown. */
+  /** Audits created in the last 24 h still queued after AUDIT_QUEUE.warnAfterMs; null when unknown. */
   stuckQueued: { count: number; oldestCreatedAt: Date | null } | null;
 }
 
@@ -181,7 +181,7 @@ async function loadStuckQueuedAudits(now: Date): Promise<WorkerStatusView['stuck
   const where = {
     status: 'queued' as const,
     createdAt: {
-      lt: new Date(now.getTime() - STALE_AUDIT_MS),
+      lt: new Date(now.getTime() - AUDIT_QUEUE.warnAfterMs),
       gte: new Date(now.getTime() - 24 * 3_600_000),
     },
   };
@@ -229,7 +229,7 @@ export function workerWarnings(view: WorkerStatusView): WorkerWarning[] {
   if (!backlog) warnings.push({ kind: 'redis_unreachable' });
   else if (
     backlog.oldestWaitingSeconds !== null &&
-    backlog.oldestWaitingSeconds * 1000 > STALE_AUDIT_MS
+    backlog.oldestWaitingSeconds * 1000 > AUDIT_QUEUE.warnAfterMs
   ) {
     warnings.push({
       kind: 'queue_backlog',

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event } from '@sentry/node';
 import type { Env } from '../../src/env';
+import { AuditRetryError } from '../../src/pipeline/errors';
 import { MemoryAuditRepository, type AuditRecord } from '../../src/pipeline/repository';
 import { runAudit } from '../../src/pipeline/run-audit';
 import type { Storage } from '../../src/services/storage';
@@ -187,10 +188,7 @@ describe('runAudit error reporting', () => {
 
   it('reports internal failures and a failed failure write, without store or email', async () => {
     class BrokenRepo extends MemoryAuditRepository {
-      override async markStarted(): Promise<void> {
-        throw new Error('write for https://shop-test.com (owner@example.org) failed');
-      }
-      override async markFailed(): Promise<void> {
+      override async markFailed(): Promise<boolean> {
         throw new Error('database unavailable');
       }
     }
@@ -200,6 +198,13 @@ describe('runAudit error reporting', () => {
       env,
       repo: new BrokenRepo(record('https://shop-test.com')),
       storage,
+      // An unexpected error (a bug, not a DNS answer) whose message names the store and email.
+      dnsLookup: async () =>
+        ({
+          get length(): number {
+            throw new Error('lookup for https://shop-test.com (owner@example.org) broke');
+          },
+        }) as unknown as string[],
     });
 
     expect(outcome).toEqual({ status: 'failed', errorCode: 'INTERNAL' });
@@ -207,15 +212,38 @@ describe('runAudit error reporting', () => {
     const calls = sentry.captureException.mock.calls as Array<[Error, unknown]>;
     const [failure, failureContext] = calls[0] ?? [];
     const [markFailed, markFailedContext] = calls[1] ?? [];
-    expect(failure?.message).toBe('write for [redacted] ([redacted]) failed');
+    expect(failure?.message).toBe('lookup for [redacted] ([redacted]) broke');
     expect(failureContext).toEqual({
       level: 'error',
-      tags: { auditId: 'audit_1', stage: 'setup', code: 'INTERNAL' },
+      tags: { auditId: 'audit_1', stage: 'validate_url', code: 'INTERNAL' },
     });
     expect(markFailed?.message).toBe('database unavailable');
     expect(markFailedContext).toEqual({
       level: 'error',
       tags: { auditId: 'audit_1', stage: 'mark_failed' },
+    });
+  });
+
+  it('reports a failed claim without store or email and leaves the audit in line', async () => {
+    class BrokenRepo extends MemoryAuditRepository {
+      override async claim(): Promise<never> {
+        throw new Error('write for https://shop-test.com (owner@example.org) failed');
+      }
+    }
+    const repo = new BrokenRepo(record('https://shop-test.com'));
+    // Thrown to BullMQ so the job is retried: the audit was never taken out of the queue.
+    await expect(
+      runAudit({ auditId: 'audit_1', jobId: 'job_1', env, repo, storage, canRetry: true }),
+    ).rejects.toBeInstanceOf(AuditRetryError);
+    expect(repo.failure).toBeNull();
+    expect(repo.status).toBe('queued');
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+    const [error, context] =
+      (sentry.captureException.mock.calls as Array<[Error, unknown]>)[0] ?? [];
+    expect(error?.message).toBe('write for [redacted] ([redacted]) failed');
+    expect(context).toEqual({
+      level: 'error',
+      tags: { auditId: 'audit_1', stage: 'claim', code: 'INTERNAL' },
     });
   });
 
@@ -245,23 +273,37 @@ describe('runAudit error reporting', () => {
   });
 
   it('leaves no job timer behind when the audit fails before it starts', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     try {
       class BrokenRepo extends MemoryAuditRepository {
-        override async markStarted(): Promise<void> {
+        override async claim(): Promise<never> {
           throw new Error('database unavailable');
         }
       }
-      const outcome = await runAudit({
-        auditId: 'audit_1',
-        jobId: 'job_1',
-        env,
-        repo: new BrokenRepo(record('https://shop-test.com')),
-        storage,
-      });
-      expect(outcome).toEqual({ status: 'failed', errorCode: 'INTERNAL' });
+      await expect(
+        runAudit({
+          auditId: 'audit_1',
+          jobId: 'job_1',
+          env,
+          repo: new BrokenRepo(record('https://shop-test.com')),
+          storage,
+        }),
+      ).rejects.toBeInstanceOf(AuditRetryError);
       // The 4-minute job timer used to stay armed with nothing handling its rejection, which
-      // crashed the worker (unhandled rejection) while it ran later jobs.
+      // crashed the worker (unhandled rejection) while it ran later jobs. The heartbeat timer
+      // must not outlive the run either (it would keep a dead run looking alive).
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops the heartbeat when an audit fails', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const repo = new MemoryAuditRepository(record('http://127.0.0.1'));
+      const outcome = await runAudit({ auditId: 'audit_1', jobId: 'job_1', env, repo, storage });
+      expect(outcome).toEqual({ status: 'failed', errorCode: 'BLOCKED_IP' });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

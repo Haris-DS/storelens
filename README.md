@@ -80,7 +80,7 @@ pnpm --filter @storelens/web e2e          # Playwright E2E against a running sta
 
 Without `TURNSTILE_SECRET_KEY` the captcha is bypassed in development only; production refuses anonymous audits without it. Cloudflare's test keys (`1x…AA`, `2x…AB`, `3x…FF`) are accepted so the public audit keeps working, but they provide no bot protection and show a “for testing only” banner — the server logs a warning and caps anonymous audits at 20 an hour across all visitors. Create a Managed widget for your domain at Cloudflare → Turnstile and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Without Supabase variables the app runs in anonymous mode (teaser reports, no sign-in).
 
-Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt); while production runs on Turnstile test keys, 20 anonymous audits an hour from all networks together. Limited responses are `429` with a `Retry-After` header.
+Audit rate limits (`packages/shared/src/rate-limit.ts`, counted in Postgres — ADR-005): 6 audit requests per IP per 10 minutes for everyone, at most 3 audits waiting or running per account or anonymous IP, 3 audits per day per anonymous IP, 25 per day per signed-in account (admins exempt from all but the first); while production runs on Turnstile test keys, 20 anonymous audits an hour from all networks together. Limited responses are `429` with a `Retry-After` header.
 
 Worker (`apps/worker`):
 
@@ -88,6 +88,7 @@ Worker (`apps/worker`):
 pnpm --filter @storelens/worker dev        # BullMQ consumers + Playwright, health on :8080/healthz
 pnpm --filter @storelens/worker test       # unit + browser integration tests (fixture store, no network)
 TEST_DATABASE_URL=postgresql://... pnpm --filter @storelens/worker test   # also runs the Postgres-backed repository tests
+TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://... pnpm --filter @storelens/worker test   # plus the queue recovery tests (throwaway Redis only)
 docker build -f apps/worker/Dockerfile -t storelens-worker .              # container image (Playwright base) for container hosts; production runs on GitHub Actions without it
 ```
 

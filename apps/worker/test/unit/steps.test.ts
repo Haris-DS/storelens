@@ -17,7 +17,9 @@ const record = {
 describe('StepTracker', () => {
   it('tracks step state, progress and status transitions and writes after each change', async () => {
     const repo = new MemoryAuditRepository(record);
-    const t = new StepTracker('a1', repo);
+    const claim = await repo.claim('a1');
+    if (!claim.ok) throw new Error('claim failed');
+    const t = new StepTracker('a1', repo, claim.run);
     expect(t.steps).toHaveLength(PIPELINE_STEPS.length);
     await t.start('validate_url');
     expect(repo.progress.at(-1)?.status).toBe('crawling');
@@ -41,8 +43,21 @@ describe('StepTracker', () => {
       throw new Error('db down');
     };
     const errors: unknown[] = [];
-    const t = new StepTracker('a1', repo, (e) => errors.push(e));
+    const t = new StepTracker('a1', repo, 1, (e) => errors.push(e));
     await expect(t.start('validate_url')).resolves.toBeUndefined();
     expect(errors).toHaveLength(1);
+  });
+  it('drops the progress of a run once another run claimed the audit (ADR-016)', async () => {
+    const repo = new MemoryAuditRepository(record);
+    const claim = await repo.claim('a1');
+    if (!claim.ok) throw new Error('claim failed');
+    const t = new StepTracker('a1', repo, claim.run);
+    await t.start('validate_url');
+    expect(repo.progress).toHaveLength(1);
+    repo.supersede(); // a duplicate delivery: another worker claims the audit as run 2
+    await t.done('validate_url');
+    await t.start('run_checks');
+    expect(repo.progress).toHaveLength(1);
+    expect(repo.status).toBe('crawling');
   });
 });
