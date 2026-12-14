@@ -68,16 +68,17 @@ interface ProductForms {
   all: ElementSnapshot[];
   /** Forms that add the page's own product. Empty when no form says which product it adds. */
   own: ElementSnapshot[];
-  /** Forms that add another product (recommendation and pack-size cards). */
+  /** Forms that say they add another product (recommendation and pack-size cards). */
   other: Set<number>;
 }
 
 const productFormsCache = new WeakMap<PageView, ProductForms>();
 
 /**
- * The page's product forms, split by the product they add. Other products' forms are only told
- * apart once the page's own form is identified by id; otherwise (older captures, themes without
- * ids) every product form counts as the page's, as before.
+ * The page's product forms, split by the product they add. When the page's product id is known,
+ * a form that names a different product is another product's, even if the page's own form was
+ * not captured. Without the page's id (older captures) or a form's id (themes that leave it
+ * out), the form counts as the page's, as before.
  */
 function productForms(page: PageView): ProductForms {
   const cached = productFormsCache.get(page);
@@ -87,7 +88,7 @@ function productForms(page: PageView): ProductForms {
   const ids = new Map(all.map((f) => [f.idx, formProductId(page, f)]));
   const own = pageId ? all.filter((f) => ids.get(f.idx) === pageId) : [];
   const other = new Set(
-    own.length > 0
+    pageId
       ? all
           .filter((f) => ids.get(f.idx) !== undefined && ids.get(f.idx) !== pageId)
           .map((f) => f.idx)
@@ -193,8 +194,34 @@ export function primaryAddToCart(page: PageView): ElementSnapshot | undefined {
 /** Whether the page has a product form whose purchase button was not visible when captured. */
 export function hasProductFormWithoutButton(page: PageView): boolean {
   const forms = productForms(page);
-  const candidates = forms.own.length > 0 ? forms.own : forms.all;
+  const candidates =
+    forms.own.length > 0 ? forms.own : forms.all.filter((f) => !forms.other.has(f.idx));
   return candidates.length > 0 && findAddToCartButtons(page).length === 0;
+}
+
+/**
+ * Visible purchase buttons in forms that say they add a different product than the page's, such
+ * as pack-size or recommendation cards, with the product each adds. They are never taken for the
+ * page's own button.
+ */
+export function otherProductButtons(
+  page: PageView,
+): { button: ElementSnapshot; productId: string }[] {
+  const forms = productForms(page);
+  return forms.all
+    .filter((f) => forms.other.has(f.idx))
+    .flatMap((form) => {
+      const productId = formProductId(page, form) ?? '';
+      return page
+        .descendantsOf(form)
+        .filter(
+          (e) =>
+            isStandIn(e) ||
+            (e.visible && e.tag === 'button' && (e.type === 'submit' || e.name === 'add')),
+        )
+        .map((button) => ({ button, productId }));
+    })
+    .sort((a, b) => byPosition(a.button, b.button));
 }
 
 /** Whether the page's product appears sold out (button label or disabled state). */

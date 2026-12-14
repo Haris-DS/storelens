@@ -53,8 +53,31 @@ async function main() {
       totalsNote: 'Free shipping over $75 · Taxes calculated at checkout',
     },
     collection: { filters: true, sort: true, badges: true },
-    // A page-builder product page (not Dawn), audited by entering its URL.
-    extraProducts: [builderFixtureProduct()],
+    // Page-builder product pages (not Dawn), audited by entering their URLs.
+    extraProducts: [
+      builderFixtureProduct(),
+      // A placeholder and a real arrival estimate under the button; savings in dollars.
+      builderFixtureProduct(
+        {
+          productId: 3002,
+          noteBelowButton:
+            '<p class="eta-note">Delivery date calculated at checkout</p><p class="eta">Order today and it arrives in 3–5 business days.</p>',
+          packSavingTexts: ['Save $5', 'Save $20', 'Save $12.50'],
+        },
+        'daily-greens-delivery-savings',
+      ),
+      // No purchase form for this product; the only visible submit is another product's.
+      builderFixtureProduct(
+        {
+          productId: 3003,
+          purchaseControl: 'absent',
+          noteBelowButton: 'Delivery estimate unavailable',
+          packSavingTexts: [null, null, null],
+          packRegularPrices: ['$43.99', '$224.94', '$69.99'],
+        },
+        'daily-greens-no-purchase-form',
+      ),
+    ],
   });
 
   const types: Record<string, string> = {

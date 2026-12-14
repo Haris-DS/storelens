@@ -2,6 +2,7 @@ import { defineCheck, result } from '../../define-check';
 import {
   findAddToCartButtons,
   hasProductFormWithoutButton,
+  otherProductButtons,
   primaryAddToCart,
 } from '../../lib/shopify';
 import { ADD_TO_CART_RE } from '../../lib/text';
@@ -47,6 +48,18 @@ export default defineCheck({
       if (hasProductFormWithoutButton(page)) {
         return result.notDetectable(
           'The product form was captured, but its purchase button was not visible, so its position could not be measured. Some page builders show the button only after a script runs.',
+        );
+      }
+      const others = otherProductButtons(page);
+      if (others.length > 0) {
+        const ids = [...new Set(others.map((o) => o.productId).filter(Boolean))];
+        const [first] = others;
+        const what =
+          others.length === 1 && first
+            ? `The only visible purchase button (“${buttonLabel(first.button)}”) is in a form for another product${ids.length ? ` (ID ${ids[0]})` : ''}`
+            : `The visible purchase buttons are in forms for other products${ids.length ? ` (IDs ${ids.join(', ')})` : ''}`;
+        return result.notDetectable(
+          `The page’s own purchase button was not found in the capture. ${what}, so ${others.length === 1 ? 'it was' : 'they were'} not measured.`,
         );
       }
       if (findAddToCartButtons(page).length === 0 && !page.dom.hasProductForm) {

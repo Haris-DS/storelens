@@ -1,7 +1,7 @@
 import { defineCheck, result } from '../../define-check';
 import { primaryAddToCart } from '../../lib/shopify';
 import type { ElementSnapshot, Evidence } from '@storelens/shared';
-import { classifyDeliveryText, type DeliveryTextKind } from '../../lib/text';
+import { classifyDeliveryText, clip, type DeliveryTextKind } from '../../lib/text';
 import { verticalGap } from '../../lib/geometry';
 
 export default defineCheck({
@@ -60,11 +60,13 @@ export default defineCheck({
     const arrival = ranked('arrival')[0];
     const dispatch = ranked('dispatch')[0];
     const cadence = ranked('cadence')[0];
+    const unavailable = ranked('unavailable')[0];
+    const deferred = ranked('deferred')[0];
     const label = atc ? buttonName(atc) : '';
     const where = (el: ElementSnapshot) => (atc ? positionFrom(el, atc, label) : '');
 
     if (arrival) {
-      const quote = `“${arrival.text.slice(0, 120)}”`;
+      const quote = `“${clip(arrival.text, 120)}”`;
       if (!atc) {
         return result.notDetectable(
           `An arrival estimate is shown (${quote}), but the purchase button was not found in the capture, so its distance from the button could not be measured.`,
@@ -73,7 +75,7 @@ export default defineCheck({
       if (near(arrival)) {
         return result.pass(
           [page.evidenceFor(arrival, `Arrival estimate ${quote} sits ${where(arrival)}.`)],
-          { summary: `Delivery estimate: “${arrival.text.slice(0, 80)}”.` },
+          { summary: `Delivery estimate: “${clip(arrival.text, 80)}”.` },
         );
       }
       return result.warning(
@@ -88,28 +90,46 @@ export default defineCheck({
     }
 
     // Wording that looks like an estimate but is not one, shown so the merchant sees why.
-    const lookalikes: Evidence[] = cadence
-      ? [
-          page.evidenceFor(
-            cadence,
-            `“${cadence.text.slice(0, 120)}” is a subscription schedule, not an arrival estimate for the first order.`,
-          ),
-        ]
-      : [];
+    const lookalikes: Evidence[] = [
+      ...(deferred
+        ? [
+            page.evidenceFor(
+              deferred,
+              `“${clip(deferred.text, 120)}” leaves the delivery date to checkout; it gives no arrival date or time.`,
+            ),
+          ]
+        : []),
+      ...(cadence
+        ? [
+            page.evidenceFor(
+              cadence,
+              `“${clip(cadence.text, 120)}” is a subscription schedule, not an arrival estimate for the first order.`,
+            ),
+          ]
+        : []),
+    ];
 
     if (dispatch) {
       return result.warning(
         [
           page.evidenceFor(
             dispatch,
-            `“${dispatch.text.slice(0, 120)}” says when the order ships, not when it arrives${atc ? `; it is ${where(dispatch)}` : ''}.`,
+            `“${clip(dispatch.text, 120)}” says when the order ships, not when it arrives${atc ? `; it is ${where(dispatch)}` : ''}.`,
           ),
           ...lookalikes,
         ],
         {
-          summary: `Only dispatch timing is shown (“${dispatch.text.slice(0, 60)}”), not when the order arrives.`,
+          summary: `Only dispatch timing is shown (“${clip(dispatch.text, 60)}”), not when the order arrives.`,
           confidence: 0.8,
         },
+      );
+    }
+
+    // A delivery-date widget with nothing to show: the capture cannot tell whether shoppers
+    // (who may enter a postcode or be elsewhere) see a date.
+    if (unavailable) {
+      return result.notDetectable(
+        `The page showed “${clip(unavailable.text, 80)}” when it was captured, with no arrival date or time. Whether shoppers see an estimate could not be determined from this capture.`,
       );
     }
 

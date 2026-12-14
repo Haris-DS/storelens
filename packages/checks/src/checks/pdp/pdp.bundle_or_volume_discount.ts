@@ -4,7 +4,14 @@ import { padBox, type PageView } from '../../context';
 import { byPosition, unionBox } from '../../lib/geometry';
 import { findVariantControls, primaryAddToCart, productTitle } from '../../lib/shopify';
 import { PRICE_RE } from '../../lib/prices';
-import { BUNDLE_RE, SAVING_RE, packSize, productBaseName } from '../../lib/text';
+import {
+  BUNDLE_RE,
+  SAVING_RE,
+  clip,
+  packSize,
+  productBaseName,
+  savingPhrase,
+} from '../../lib/text';
 
 export default defineCheck({
   id: 'pdp.bundle_or_volume_discount',
@@ -55,22 +62,22 @@ export default defineCheck({
     if (tiers.length > 0 && sizes.size >= 2) {
       const unit = plural(tiers.find((t) => t.unit)?.unit ?? ownPack?.unit ?? 'pack');
       const counts = [...sizes].sort((a, b) => a - b);
-      const best = bestSaving(tiers.flatMap((t) => (t.saving ? [t.saving] : [])));
+      const savings = savingsWording(tiers.flatMap((t) => (t.saving ? [t.saving] : [])));
       const shown = [...tiers].sort((a, b) => b.count - a.count).slice(0, 3);
       return result.pass(
         shown.map((t) =>
           page.evidenceFor(
             t.title,
-            `Pack size “${t.title.text.slice(0, 80)}”: ${[t.price, t.saving]
+            `Pack size “${clip(t.title.text, 80)}”: ${[t.price, t.saving]
               .filter((x): x is string => x !== undefined)
-              .map((x) => `“${x.slice(0, 60)}”`)
+              .map((x) => `“${clip(x, 80)}”`)
               .join(', ')}.`,
             { crop: t.crop },
           ),
         ),
         {
-          summary: best
-            ? `Pack sizes of this product are sold with a visible saving, up to “${best}”.`
+          summary: savings
+            ? `Pack sizes of this product are sold ${savings}.`
             : `Pack sizes of this product are sold at their own prices (${listCounts(counts)} ${unit}).`,
         },
       );
@@ -108,11 +115,11 @@ export default defineCheck({
             ? [
                 page.evidenceFor(
                   titleEl,
-                  `“${titleEl.text.slice(0, 80)}” is sold as one product. No saving is shown, so no discount is reported.`,
+                  `“${clip(titleEl.text, 80)}” is sold as one product. No saving is shown, so no discount is reported.`,
                 ),
               ]
             : []),
-          page.evidenceFor(atc, `Its purchase button (“${atc.text.slice(0, 60)}”).`),
+          page.evidenceFor(atc, `Its purchase button (“${clip(atc.text, 60)}”).`),
         ],
         { summary: `This product is a ${name} with its own purchase button.` },
       );
@@ -144,8 +151,8 @@ export default defineCheck({
 
     if (hit) {
       return result.pass(
-        [page.evidenceFor(hit, `Bundle / volume offer found: “${hit.text.slice(0, 100)}”.`)],
-        { summary: `Offer: “${hit.text.slice(0, 60)}”.` },
+        [page.evidenceFor(hit, `Bundle / volume offer found: “${clip(hit.text, 100)}”.`)],
+        { summary: `Offer: “${clip(hit.text, 60)}”.` },
       );
     }
     const apps = ctx.appsIn('bundles_volume_discounts');
@@ -282,12 +289,46 @@ function packTiers(
   return tiers;
 }
 
-/** The largest saving quoted, e.g. "Save 47%" out of "Save 43%", "Save 47%". */
-function bestSaving(savings: string[]): string | undefined {
-  const figure = (s: string) => Number(/(\d+(\.\d+)?) ?%/.exec(s)?.[1] ?? 0);
-  const best = [...savings].sort((a, b) => figure(b) - figure(a))[0];
-  if (!best) return undefined;
-  return (SAVING_RE.exec(best)?.[0] ?? best).trim();
+/**
+ * How the summary names the savings, each with its whole amount: the largest when they can be
+ * compared (all percentages, or all amounts in one currency), "with a visible saving, up to
+ * “Save 47%”"; otherwise each one, "with visible savings: “Save 10%” and “Save $20”".
+ */
+function savingsWording(texts: string[]): string | undefined {
+  const phrases = [
+    ...new Set(
+      texts.flatMap((t) => {
+        const phrase = savingPhrase(t);
+        return phrase ? [phrase] : [];
+      }),
+    ),
+  ];
+  if (phrases.length === 0) return undefined;
+  const figures = phrases.map((phrase) => {
+    const percent = /(\d+(?:\.\d+)?)\s?%/.exec(phrase);
+    if (percent) return { phrase, unit: '%', value: Number(percent[1]) };
+    const amount = /([$€£])\s?(\d+(?:,\d{3})*(?:\.\d{1,2})?)/.exec(phrase);
+    return {
+      phrase,
+      unit: amount?.[1] ?? '',
+      value: Number((amount?.[2] ?? '').replace(/,/g, '')),
+    };
+  });
+  const [first] = figures;
+  const comparable =
+    first !== undefined &&
+    first.unit !== '' &&
+    figures.every((f) => f.unit === first.unit && Number.isFinite(f.value));
+  if (comparable) {
+    const best = [...figures].sort((a, b) => b.value - a.value)[0] ?? first;
+    return `with a visible saving, up to “${best.phrase}”`;
+  }
+  const quoted = phrases.slice(0, 3).map((p) => `“${p}”`);
+  const list =
+    quoted.length > 1
+      ? `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`
+      : quoted[0];
+  return `with visible savings: ${list}`;
 }
 
 function singular(unit: string): string {

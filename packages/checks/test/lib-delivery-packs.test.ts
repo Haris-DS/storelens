@@ -5,6 +5,7 @@ import {
   packSize,
   productBaseName,
   SAVING_RE,
+  savingPhrase,
 } from '../src/index';
 
 describe('classifyDeliveryText', () => {
@@ -35,6 +36,27 @@ describe('classifyDeliveryText', () => {
     expect(classifyDeliveryText('Ships within 2 days. Delivered every month.')).toBe('dispatch');
   });
 
+  it.each([
+    ['Delivery estimate unavailable', 'unavailable'],
+    ['Delivery date: unavailable', 'unavailable'],
+    ['Enter your zip code to see your delivery date', 'unavailable'],
+    ['Delivery date calculated at checkout', 'deferred'],
+    ['Delivery times are shown at checkout', 'deferred'],
+  ] as const)('“%s” is a placeholder (%s), not an arrival estimate', (text, kind) => {
+    expect(classifyDeliveryText(text)).toBe(kind);
+  });
+
+  it('needs a date, range or time for an arrival estimate', () => {
+    expect(classifyDeliveryText('Estimated delivery')).toBeNull();
+    expect(classifyDeliveryText('Get it by')).toBeNull();
+    expect(classifyDeliveryText('Get it by Friday')).toBe('arrival');
+    expect(classifyDeliveryText('Arrives tomorrow')).toBe('arrival');
+    expect(classifyDeliveryText('Delivery in 24 hours')).toBe('arrival');
+    expect(classifyDeliveryText('Delivery estimate unavailable. Arrives in 3–5 days.')).toBe(
+      'arrival',
+    );
+  });
+
   it('ignores wording without timing', () => {
     expect(classifyDeliveryText('Free shipping on orders over $50')).toBeNull();
     expect(classifyDeliveryText('Worldwide Shipping Available')).toBeNull();
@@ -46,6 +68,12 @@ describe('mentionsShipping', () => {
     expect(mentionsShipping('Delivery every 30 Days. Cancel anytime.')).toBe(false);
     expect(mentionsShipping('Free shipping. Delivered every month.')).toBe(true);
     expect(mentionsShipping('Free delivery on orders over $50')).toBe(true);
+  });
+  it('ignores a placeholder for a delivery date and counts an arrival time', () => {
+    expect(mentionsShipping('Delivery date calculated at checkout')).toBe(false);
+    expect(mentionsShipping('Delivery estimate unavailable')).toBe(false);
+    expect(mentionsShipping('Arrives in 3–5 business days')).toBe(true);
+    expect(mentionsShipping('Shipping calculated at checkout')).toBe(true);
   });
 });
 
@@ -71,9 +99,28 @@ describe('pack sizes', () => {
 
 describe('SAVING_RE', () => {
   it('needs a figure', () => {
-    for (const t of ['Save 47%', 'Save $20', '20% off', 'Regular Price $69.99', 'You save $5'])
+    for (const t of ['Save 47%', 'Save $20', '20% off', 'You save $5', '$10 off'])
       expect(SAVING_RE.test(t)).toBe(true);
     for (const t of ['Total Saving', 'Bundle & Save', 'Subscribe & save'])
       expect(SAVING_RE.test(t)).toBe(false);
+  });
+
+  it('does not read a regular price shown alone as a saving', () => {
+    expect(SAVING_RE.test('Regular price $69.99')).toBe(false);
+    expect(savingPhrase('Regular price $69.99')).toBeUndefined();
+  });
+});
+
+describe('savingPhrase', () => {
+  it.each([
+    ['Save $20', 'Save $20'],
+    ['Save $12.50 today', 'Save $12.50'],
+    ['You save: $1,204.99 on this pack', 'You save: $1,204.99'],
+    ['Save 47%', 'Save 47%'],
+    ['Save up to 30% when you subscribe', 'Save up to 30%'],
+    ['Now 15.5% off', '15.5% off'],
+    ['$10.75 off your first order', '$10.75 off'],
+  ] as const)('keeps the whole amount in “%s”', (text, phrase) => {
+    expect(savingPhrase(text)).toBe(phrase);
   });
 });

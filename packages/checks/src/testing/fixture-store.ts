@@ -55,18 +55,21 @@ export interface FixtureProduct {
 /**
  * The page-builder product (`builderProductPage`): a two-bottle pack sold by subscription or as a
  * single purchase, with pack-size cards for other products lower on the page. Its handle is
- * `2-bottles-of-daily-greens`.
+ * `2-bottles-of-daily-greens` unless another is given.
  */
-export function builderFixtureProduct(options: BuilderProductPageOptions = {}): FixtureProduct {
+export function builderFixtureProduct(
+  options: BuilderProductPageOptions = {},
+  handle = '2-bottles-of-daily-greens',
+): FixtureProduct {
   const id = options.productId ?? 3001;
   const title = options.title ?? '2 Bottles of Daily Greens';
   return {
-    handle: '2-bottles-of-daily-greens',
+    handle,
     html: builderProductPage({ ...options, productId: id, title }),
     json: {
       id,
       title,
-      handle: '2-bottles-of-daily-greens',
+      handle,
       vendor: 'Fixture Store',
       type: 'Supplements',
       price: 4499,

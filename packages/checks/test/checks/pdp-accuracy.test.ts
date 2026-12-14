@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import atcAboveFold from '../../src/checks/pdp/pdp.atc_above_fold_mobile';
 import bundle from '../../src/checks/pdp/pdp.bundle_or_volume_discount';
 import deliveryEstimate from '../../src/checks/pdp/pdp.delivery_estimate';
+import expressPayments from '../../src/checks/pdp/pdp.express_payments';
+import overlayBlocksBuy from '../../src/checks/pdp/pdp.overlay_blocks_buy';
 import priceClarity from '../../src/checks/pdp/pdp.price_clarity';
 import shippingReturns from '../../src/checks/pdp/pdp.shipping_returns_near_atc';
+import stickyAtc from '../../src/checks/pdp/pdp.sticky_atc';
+import trustBadges from '../../src/checks/pdp/pdp.trust_badges';
+import tapTargets from '../../src/checks/global/global.tap_targets';
 import {
   buildContext,
   builderProductPage,
@@ -13,7 +18,7 @@ import {
   SHOPIFY_PLATFORM,
 } from '../../src/testing/index';
 import type { CheckContext } from '../../src/index';
-import { findAddToCartButtons, primaryAddToCart } from '../../src/lib/shopify';
+import { findAddToCartButtons, pageProductId, primaryAddToCart } from '../../src/lib/shopify';
 import { evaluate, expectEvidence } from '../helpers';
 
 /*
@@ -115,6 +120,75 @@ describe('purchase control on a page-builder product page', () => {
     expect(primaryAddToCart(mobilePage(ctx))?.text).toBe('SUBSCRIBE NOW');
     expect(evaluate(atcAboveFold, ctx).summary).toMatch(/0\.5 screens below the fold/);
   });
+
+  it('does not measure another product’s button when the page’s own purchase form is missing', async () => {
+    // The page sells product 3001, but no form for it was captured. The only visible submit
+    // button is in the single bottle's card, whose form says it adds product 3101.
+    const ctx = await contextFor(builderProductPage({ purchaseControl: 'absent' }), 'product', {
+      ...mobile,
+    });
+    const page = mobilePage(ctx);
+    expect(pageProductId(page)).toBe('3001');
+    const other = page.elements.find(
+      (e) => e.visible && e.tag === 'button' && e.text === 'SUBSCRIBE NOW',
+    );
+    expect(other).toBeDefined();
+    expect(findAddToCartButtons(page)).toEqual([]);
+    expect(primaryAddToCart(page)).toBeUndefined();
+
+    const res = evaluate(atcAboveFold, ctx);
+    expect(res.status).toBe('not_detectable');
+    expect(res.summary).toMatch(/another product/i);
+    expect(res.summary).toMatch(/not measured/i);
+    expect(res.summary).not.toMatch(/screens below the fold/);
+  });
+
+  it('keeps the earlier behaviour for an older capture without product ids', async () => {
+    // Without the page's product id the forms cannot be told apart, so the visible submit
+    // button is measured, as before this change.
+    const capture = await captureFixture(builderProductPage({ purchaseControl: 'absent' }), {
+      pageType: 'product',
+      device: 'mobile',
+    });
+    delete capture.product;
+    delete capture.dom.shopify;
+    const ctx = buildContext([capture]);
+    expect(primaryAddToCart(mobilePage(ctx))?.tag).toBe('button');
+    expect(evaluate(atcAboveFold, ctx).status).toBe('fail');
+  });
+});
+
+describe('checks that use the purchase control, when the page’s own form is missing', () => {
+  const dependents = [
+    expressPayments,
+    overlayBlocksBuy,
+    priceClarity,
+    stickyAtc,
+    trustBadges,
+    shippingReturns,
+    tapTargets,
+  ];
+
+  it.each(dependents.map((c) => [c.id, c] as const))(
+    '%s does not cite another product’s button as the purchase button',
+    async (_id, check) => {
+      const ctx = await contextFor(builderProductPage({ purchaseControl: 'absent' }), 'product', {
+        ...mobile,
+      });
+      const page = mobilePage(ctx);
+      const other = page.elements.find(
+        (e) => e.visible && e.tag === 'button' && e.text === 'SUBSCRIBE NOW',
+      );
+      if (!other) throw new Error('fixture changed');
+      const otherSelector = page.evidenceFor(other, 'x').selector;
+      const res = evaluate(check, ctx);
+      expect(res.evidence.map((e) => e.selector)).not.toContain(otherSelector);
+      // Neither named as the purchase button nor used to measure distances from it.
+      const words = `${res.summary ?? ''} ${res.evidence.map((e) => e.note).join(' ')}`;
+      expect(words).not.toMatch(/“SUBSCRIBE NOW”/);
+      expect(words).not.toMatch(/far from the add-to-cart/);
+    },
+  );
 });
 
 describe('pdp.bundle_or_volume_discount: offers, multipacks and lookalikes', () => {
@@ -208,6 +282,68 @@ describe('pdp.bundle_or_volume_discount: offers, multipacks and lookalikes', () 
     const res = evaluate(bundle, ctx);
     expect(res.status).toBe('pass');
     expect(res.evidence[0]?.text).toMatch(/Buy 2, save 10%/);
+  });
+
+  it('keeps the whole amount of a money saving in the summary: “Save $20”', async () => {
+    const ctx = await contextFor(
+      builderProductPage({ packSavingTexts: ['Save $5', 'Save $20', 'Save $12.50'] }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(bundle, ctx);
+    expect(res.status).toBe('pass');
+    expect(res.summary).toBe(
+      'Pack sizes of this product are sold with a visible saving, up to “Save $20”.',
+    );
+    const notes = res.evidence.map((e) => e.note).join(' ');
+    expect(notes).toContain('“Save $12.50”');
+    expect(notes).toContain('“Save $5”');
+  });
+
+  it('keeps the decimals of a money saving: “Save $104.99”', async () => {
+    const ctx = await contextFor(
+      builderProductPage({ packSavingTexts: ['Save $19', 'Save $104.99', 'Save $50.98'] }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(bundle, ctx);
+    expect(res.status).toBe('pass');
+    expect(res.summary).toBe(
+      'Pack sizes of this product are sold with a visible saving, up to “Save $104.99”.',
+    );
+  });
+
+  it('does not count a regular price shown alone as a saving: “Regular price $69.99”', async () => {
+    const ctx = await contextFor(
+      builderProductPage({
+        packSavingTexts: [null, null, null],
+        packRegularPrices: ['$43.99', '$224.94', '$69.99'],
+      }),
+      'product',
+      { ...mobile },
+    );
+    const page = mobilePage(ctx);
+    expect(page.elements.some((e) => e.visible && e.text === 'Regular Price $69.99')).toBe(true);
+    const res = evaluate(bundle, ctx);
+    expect(res.status).toBe('pass');
+    expect(res.summary).toBe(
+      'Pack sizes of this product are sold at their own prices (1, 2, 3 and 6 bottles).',
+    );
+    expect(res.summary).not.toMatch(/save|saving|regular|discount/i);
+  });
+
+  it('lists savings that cannot be compared instead of naming a largest one', async () => {
+    const ctx = await contextFor(
+      builderProductPage({ packSavingTexts: ['Save 10%', 'Save $20', 'Save €15'] }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(bundle, ctx);
+    expect(res.status).toBe('pass');
+    expect(res.summary).not.toMatch(/up to/);
+    expect(res.summary).toContain('“Save 10%”');
+    expect(res.summary).toContain('“Save $20”');
+    expect(res.summary).toContain('“Save €15”');
   });
 });
 
@@ -307,6 +443,57 @@ describe('pdp.delivery_estimate: arrival, schedule, dispatch and returns wording
     expect(res.status).toBe('not_detectable');
     expect(res.summary).toMatch(/purchase (button|control)/i);
   });
+
+  it('does not pass on “Delivery estimate unavailable” beside the button', async () => {
+    const ctx = await contextFor(
+      productPage({ deliveryEstimate: 'Delivery estimate unavailable' }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(deliveryEstimate, ctx);
+    // The widget gave the capture no date; shoppers elsewhere may get one, so it is uncertain.
+    expect(res.status).toBe('not_detectable');
+    expect(res.summary).toContain('“Delivery estimate unavailable”');
+    expect(res.summary).toMatch(/no arrival date or time/i);
+  });
+
+  it('does not pass on “Delivery date calculated at checkout” beside the button', async () => {
+    const ctx = await contextFor(
+      productPage({ deliveryEstimate: 'Delivery date calculated at checkout' }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(deliveryEstimate, ctx);
+    expect(res.status).toBe('fail');
+    expect(res.summary).toBe('No delivery estimate on the product page.');
+    expect(res.evidence[0]?.text).toMatch(/Add to cart/);
+    const notes = res.evidence.map((e) => e.note).join(' ');
+    expect(notes).toContain('“Delivery date calculated at checkout”');
+    expect(notes).toMatch(/no arrival date or time/i);
+  });
+
+  it('cites the real estimate when placeholder wording is also beside the button', async () => {
+    const ctx = await contextFor(
+      productPage({
+        shippingNote: 'Delivery date: unavailable',
+        returnsNote: 'Delivery date calculated at checkout',
+        deliveryEstimate: 'Arrives in 3–5 business days',
+      }),
+      'product',
+      { ...mobile },
+    );
+    const page = mobilePage(ctx);
+    const atc = primaryAddToCart(page);
+    const note = page.elements.find((e) => e.visible && e.text === 'Arrives in 3–5 business days');
+    if (!atc || !note) throw new Error('fixture changed');
+    const res = evaluate(deliveryEstimate, ctx);
+    expect(res.status).toBe('pass');
+    expect(res.summary).toBe('Delivery estimate: “Arrives in 3–5 business days”.');
+    expect(res.evidence[0]?.text).toBe('Arrives in 3–5 business days');
+    expect(res.evidence[0]?.note).toContain(
+      `${note.box.y - (atc.box.y + atc.box.h)}px below the “Add to cart” button`,
+    );
+  });
 });
 
 describe('other checks that use the purchase control, on the reproduced page', () => {
@@ -319,6 +506,22 @@ describe('other checks that use the purchase control, on the reproduced page', (
     expect(res.evidence.map((e) => e.selector ?? '')).not.toContain('body > main');
     expect(res.evidence[0]?.text).toBe('SUBSCRIBE NOW');
     expect(res.evidence[0]?.selector).not.toMatch(/s-pack/);
+  });
+
+  it('pdp.shipping_returns_near_atc: cites the arrival time, not a delivery-date placeholder', async () => {
+    const ctx = await contextFor(
+      builderProductPage({
+        noteBelowButton:
+          '<p>Delivery date calculated at checkout</p><p>Order today and it arrives in 3–5 business days.</p>',
+      }),
+      'product',
+      { ...mobile },
+    );
+    const res = evaluate(shippingReturns, ctx);
+    expect(res.evidence[0]?.text).toBe('Order today and it arrives in 3–5 business days.');
+    expect(res.evidence.map((e) => e.note).join(' ')).not.toContain(
+      '“Delivery date calculated at checkout”',
+    );
   });
 
   it('pdp.price_clarity: measures the price against the page’s own purchase control', async () => {

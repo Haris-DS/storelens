@@ -283,12 +283,14 @@ export interface BuilderProductPageOptions extends StoreChromeOptions {
    * How the purchase control renders. Page builders often hide the theme's real submit button
    * and show a styled link that submits the form by script (`link`). `button` shows the real
    * button; `hidden` shows neither, as in a capture taken before the builder's script ran.
+   * `absent` renders no form for this product at all, as when the builder's purchase section
+   * did not load; other products' forms further down are unchanged.
    */
-  purchaseControl?: 'link' | 'button' | 'hidden';
+  purchaseControl?: 'link' | 'button' | 'hidden' | 'absent';
   buttonLabel?: string;
   /** Selling-plan picker: one-time or subscription, with its delivery schedule. */
   subscription?: boolean;
-  /** Text under the purchase button, such as an arrival estimate. */
+  /** Text or HTML under the purchase button, such as an arrival estimate. */
   noteBelowButton?: string | null;
   /** Height of the content between the product section and the pack-size cards. */
   contentHeight?: number;
@@ -299,6 +301,13 @@ export interface BuilderProductPageOptions extends StoreChromeOptions {
   packCards?: boolean;
   /** Pack-size cards show a saving and a regular price (default) or only their price. */
   packSavings?: boolean;
+  /**
+   * The saving on each pack-size card (single, 6-pack, 3-pack) when `packSavings` is on;
+   * `null` shows none on that card, leaving its price and regular price.
+   */
+  packSavingTexts?: readonly [string | null, string | null, string | null];
+  /** The regular price on each pack-size card (single, 6-pack, 3-pack). */
+  packRegularPrices?: readonly [string, string, string];
   /** A fixed bar at the bottom of the screen with its own purchase button. */
   stickyBar?: boolean;
   /** A shipping policy panel that is in the DOM but hidden. */
@@ -326,6 +335,8 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
     contentHeight = 6000,
     packCards = true,
     packSavings = true,
+    packSavingTexts = ['Save 43%', 'Save 47%', 'Save 45%'],
+    packRegularPrices = ['$43.99', '$224.94', '$112.47'],
     stickyBar = false,
     hiddenShippingPolicy = true,
     newsletter = true,
@@ -337,7 +348,7 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
     heading: string,
     priceText: string,
     unit: string,
-    saving: string,
+    saving: string | null,
     regular: string,
     action: 'submit' | 'link',
     badge = '',
@@ -349,7 +360,7 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
       <form method="post" action="/cart/add" data-productid="${id}">
         <input type="hidden" name="id" value="${id}1">
         <div class="recharge_options"><span class="au-a1">Auto Subscription Price</span> <span class="au-a2">Single Purchase</span></div>
-        <div class="p-prdt-price"><span class="sub-price">${priceText}</span> <span>${unit}</span>${packSavings ? ` <button type="button" class="rc_saving">${saving}</button>` : ''}</div>
+        <div class="p-prdt-price"><span class="sub-price">${priceText}</span> <span>${unit}</span>${packSavings && saving ? ` <button type="button" class="rc_saving">${saving}</button>` : ''}</div>
         ${packSavings ? `<p>Regular Price <span class="rg_price">${regular}</span></p>` : ''}
         ${
           action === 'submit'
@@ -378,7 +389,10 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
     <h1 class="product-single__title">${title}</h1>
     <div class="tagline">Daily greens support*</div>
     <div class="p_price rc-widget-product-price"><span class="money">${price}</span></div>
-    <form method="post" action="/cart/add" class="product-form product-form-product-template" data-productid="${productId}" data-product-form>
+    ${
+      purchaseControl === 'absent'
+        ? ''
+        : `<form method="post" action="/cart/add" class="product-form product-form-product-template" data-productid="${productId}" data-product-form>
       <input type="hidden" name="form_type" value="product">
       ${
         subscription
@@ -399,8 +413,9 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
       <button type="submit" name="add" class="btn product-form__cart-submit${purchaseControl === 'button' ? '' : ' is-hidden'}" data-add-to-cart><span>${purchaseControl === 'button' ? buttonLabel : 'Subscribe Now'}</span></button>
       ${purchaseControl === 'link' ? `<a class="btn product-form__cart-submit jumpbutton addToCart" href="#add"><span class="purchase-btn">${buttonLabel}</span></a>` : ''}
       <input type="hidden" name="product-id" value="${productId}">
-    </form>
-    ${noteBelowButton ? `<p class="product-single__note">${noteBelowButton}</p>` : ''}
+    </form>`
+    }
+    ${noteBelowButton ? `<div class="product-single__note">${noteBelowButton}</div>` : ''}
   </div>
 </div>
 `;
@@ -410,9 +425,9 @@ export function builderProductPage(options: BuilderProductPageOptions = {}): str
 ${
   packCards
     ? `<section class="shogun-root pack-compare" id="s-pack-compare">
-  ${packCard(3101, 'Daily Greens', '$24.99', 'Per Bottle', 'Save 43%', '$43.99', 'submit')}
-  ${packCard(3106, '6 Bottles of Daily Greens', '$119.95', 'Total Saving', 'Save 47%', '$224.94', 'link', 'MOST POPULAR')}
-  ${packCard(3103, '3 Bottles of Daily Greens', '$61.49', 'Total Saving', 'Save 45%', '$112.47', 'link')}
+  ${packCard(3101, 'Daily Greens', '$24.99', 'Per Bottle', packSavingTexts[0], packRegularPrices[0], 'submit')}
+  ${packCard(3106, '6 Bottles of Daily Greens', '$119.95', 'Total Saving', packSavingTexts[1], packRegularPrices[1], 'link', 'MOST POPULAR')}
+  ${packCard(3103, '3 Bottles of Daily Greens', '$61.49', 'Total Saving', packSavingTexts[2], packRegularPrices[2], 'link')}
 </section>`
     : ''
 }
