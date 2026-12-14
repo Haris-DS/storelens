@@ -1,5 +1,6 @@
 import type { ElementSnapshot } from '@storelens/shared';
 import { IDX_ATTR, type PageView } from '../context';
+import { looksLikePrice, parsePrice } from './prices';
 import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text';
 import { byPosition } from './geometry';
 
@@ -270,7 +271,9 @@ const otherProductCache = new WeakMap<PageView, Set<number>>();
  * Elements that show another product than the page's: recommendation and related sections, cards
  * that link to one other product, and cards around a form that adds another product. A container
  * holding the page's title, its own product form or its purchase button is never one of them, so
- * the page's own price and offers are kept.
+ * the page's own price and offers are kept. A card around a link also stops short of the page's
+ * own purchase details (its price and selling-plan inputs): an ordinary link to another product
+ * (“Prefer chocolate?”) among them does not make them that product's.
  */
 function otherProductElements(page: PageView): Set<number> {
   const cached = otherProductCache.get(page);
@@ -330,6 +333,49 @@ function otherProductElements(page: PageView): Set<number> {
 
   // Cards that link to exactly one other product.
   if (ownHandle) {
+    const inOtherLink = (e: ElementSnapshot) =>
+      $(`[${IDX_ATTR}="${e.idx}"]`)
+        .closest('a[href]')
+        .toArray()
+        .some((a) => {
+          const h = productHandle((a as { attribs?: Record<string, string> }).attribs?.href);
+          return h !== undefined && h !== ownHandle;
+        });
+    const inOtherForm = (e: ElementSnapshot) => {
+      const form = formOf(page, e);
+      return form !== undefined && forms.other.has(form.idx);
+    };
+    const notOthers = (e: ElementSnapshot) => !out.has(e.idx) && !inOtherForm(e) && !inOtherLink(e);
+    // The page's own price: the first price after the title that the product data names (its
+    // price or compare-at price), else the first price after the title.
+    const after = title?.idx ?? -1;
+    const prices = page.elements
+      .filter(
+        (e) =>
+          e.visible &&
+          e.idx > after &&
+          e.text.length <= 40 &&
+          looksLikePrice(e.text) &&
+          notOthers(e),
+      )
+      .sort((a, b) => a.idx - b.idx);
+    const product = page.capture.product;
+    const amounts = product
+      ? [product.price, product.compareAtPrice].filter((a): a is number => a !== null && a > 0)
+      : [];
+    const named = (e: ElementSnapshot) => {
+      const value = parsePrice(e.text);
+      return value !== null && amounts.includes(Math.round(value * 100));
+    };
+    const ownPrice = prices.find(named) ?? prices[0];
+    const details = [
+      ...(ownPrice ? [ownPrice] : []),
+      ...page.select('[name*="selling_plan"]').filter(notOthers),
+    ];
+    const detailsSelector = details.map((e) => `[${IDX_ATTR}="${e.idx}"]`).join(', ');
+    const holdsDetails = (node: Node) =>
+      detailsSelector !== '' && (node.is(detailsSelector) || node.find(detailsSelector).length > 0);
+
     const handlesIn = (node: Node) =>
       new Set(
         node
@@ -342,10 +388,14 @@ function otherProductElements(page: PageView): Set<number> {
       const handle = productHandle($(n).attr('href'));
       if (!handle || handle === ownHandle) return;
       const card = growCard($(n), (node) => {
+        if (holdsDetails(node)) return false;
         const handles = handlesIn(node);
         return handles.size === 1 && handles.has(handle);
       });
+      // A link whose surroundings are the page's own is only that link (unless it is the page's
+      // own purchase control).
       if (card) mark(card);
+      else if (!holdsOwn($(n))) mark($(n));
     });
   }
 

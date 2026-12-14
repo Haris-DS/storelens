@@ -162,6 +162,14 @@ export interface ProductPageOptions extends StoreChromeOptions {
   recommendationCard?: 'dawn' | 'plain' | null;
   /** A subscription option in this product's own form (a selling plan radio with this label). */
   subscriptionOffer?: string | null;
+  /**
+   * Put the price and `subscriptionOffer` in a purchase-details section of their own, between the
+   * title and the product form (the offer's inputs join the form through their `form` attribute),
+   * so the title and the buy form sit outside the section.
+   */
+  purchaseDetailsSection?: boolean;
+  /** An ordinary link to another product inside the purchase-details section. */
+  alternativeLink?: { handle: string; text: string } | null;
 }
 
 /** The other product in `recommendationCard`: a greens powder on sale, with subscribe & save. */
@@ -221,6 +229,8 @@ export function productPage(options: ProductPageOptions = {}): string {
     installmentsForm = false,
     recommendationCard = null,
     subscriptionOffer = null,
+    purchaseDetailsSection = false,
+    alternativeLink = null,
     ...chrome
   } = options;
 
@@ -250,6 +260,20 @@ export function productPage(options: ProductPageOptions = {}): string {
     }
   })();
 
+  const priceMarkup = `<div class="price" id="price-template">
+      <span class="price-item price-item--sale">${price}</span>
+      ${compareAtPrice ? `<s class="price-item price-item--regular price--compare">${compareAtPrice}</s>` : ''}
+      ${savingsText ? `<span class="badge price__badge-sale">${savingsText}</span>` : ''}
+    </div>`;
+  // Outside the form, the offer's inputs name it in their `form` attribute.
+  const formAttr = purchaseDetailsSection ? ' form="product-form-template"' : '';
+  const offerMarkup = subscriptionOffer
+    ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once"${formAttr} checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"${formAttr}> ${subscriptionOffer}</label></fieldset>`
+    : '';
+  const alternativeMarkup = alternativeLink
+    ? `<p class="purchase-details__alternative"><a href="/products/${alternativeLink.handle}">${alternativeLink.text}</a></p>`
+    : '';
+
   const content = `
 <style>
   .product { display: grid; gap: 16px; }
@@ -271,11 +295,7 @@ export function productPage(options: ProductPageOptions = {}): string {
   <div class="product__info">
     <h1 class="product__title">${title}</h1>
     ${ratingNearTitle ? '<div class="product-rating" aria-label="4.8 out of 5 stars"><span class="stars">★★★★★</span> <span class="rating-count">4.8 (212 reviews)</span></div>' : ''}
-    <div class="price" id="price-template">
-      <span class="price-item price-item--sale">${price}</span>
-      ${compareAtPrice ? `<s class="price-item price-item--regular price--compare">${compareAtPrice}</s>` : ''}
-      ${savingsText ? `<span class="badge price__badge-sale">${savingsText}</span>` : ''}
-    </div>
+    ${purchaseDetailsSection ? `<section class="purchase-details">${priceMarkup}${offerMarkup}${alternativeMarkup}</section>` : priceMarkup}
     ${urgency ? `<p class="inventory inventory--low">${urgency}</p>` : ''}
     ${countdown ? '<div class="countdown-timer" data-countdown="true">Sale ends in <span class="timer">02:14:09</span></div>' : ''}
     ${installmentsForm ? '<form method="post" action="/cart/add" id="product-form-installment-template" class="installment caption-large"><input type="hidden" name="id" value="123"><p class="shopify-installments">Pay in 4 interest-free installments of $12.25 with Shop Pay</p></form>' : ''}
@@ -284,7 +304,7 @@ export function productPage(options: ProductPageOptions = {}): string {
         <input type="hidden" name="id" value="123">
         ${variantMarkup}
         ${giftOption ? '<label><input type="checkbox" name="properties[Gift wrap]"> Add gift wrap (+$5)</label>' : ''}
-        ${subscriptionOffer ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once" checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"> ${subscriptionOffer}</label></fieldset>` : ''}
+        ${purchaseDetailsSection ? '' : offerMarkup}
         <div class="product-form__buttons">
           <button type="submit" name="add" class="btn-primary product-form__submit"${soldOut ? ' disabled' : ''}>${soldOut ? 'Sold out' : 'Add to cart'}</button>
           ${expressPayments ? '<div class="shopify-payment-button" data-shopify="payment-button"><button type="button" class="shopify-payment-button__button">Buy it now</button></div>' : ''}

@@ -38,6 +38,9 @@ const BRAND_HEAD = `<meta property="og:site_name" content="Fixture Store">
   logo: `${FIXTURE_LOGO_PATH}?v=1&width=500`,
 })}</script>`;
 
+/** An ordinary link to another flavour of the protein powder. */
+const chocolateLink = { handle: 'daily-protein-powder-chocolate', text: 'Prefer chocolate?' };
+
 /**
  * A Dawn product page for a protein powder (prices in cents), with a "You may also like" card for
  * another product that is on sale and offers subscribe & save.
@@ -139,6 +142,25 @@ async function main() {
         savingsText: 'Save 25%',
         subscriptionOffer: 'Subscribe &amp; save 10%',
       }),
+      // Price, original price and subscription offer in a purchase-details section of their own,
+      // apart from the title and the buy form: alone, with an ordinary link to another flavour,
+      // and with that link next to a page builder's "Customers also bought" card.
+      ...(
+        [
+          ['daily-protein-powder-details', 3007, null, null],
+          ['daily-protein-powder-details-link', 3008, chocolateLink, null],
+          ['daily-protein-powder-details-card', 3009, chocolateLink, 'plain'],
+        ] as const
+      ).map(([handle, id, alternativeLink, recommendationCard]) =>
+        proteinProduct(handle, id, 5900, 7900, {
+          price: '$59.00',
+          compareAtPrice: '$79.00',
+          subscriptionOffer: 'Subscribe &amp; save 10%',
+          purchaseDetailsSection: true,
+          alternativeLink,
+          recommendationCard,
+        }),
+      ),
     ],
   });
 
