@@ -11,7 +11,10 @@ import { z } from 'zod';
 export const BRAND_NAME_SOURCES = ['site_name', 'organization', 'application_name'] as const;
 export type BrandNameSource = (typeof BRAND_NAME_SOURCES)[number];
 
-/** Logo formats a report cover may embed. */
+/**
+ * Logo formats a report cover may embed. The worker stores an SVG logo as a PNG drawn from it
+ * (storage refuses SVG files); `image/svg+xml` stays here so a store's SVG logo is accepted.
+ */
 export const BRAND_LOGO_TYPES = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
