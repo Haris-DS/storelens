@@ -12,7 +12,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Price is clear, with compare-at price and savings shown on sale items',
   whyItMatters:
     'An unclear or hard-to-find price is a top reason shoppers leave a product page; on sale items, a visible “was” price and savings do the selling.',

@@ -1,5 +1,10 @@
 import { defineCheck, result } from '../../define-check';
-import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify';
+import {
+  findAddToCartButtons,
+  hasProductFormWithoutButton,
+  primaryAddToCart,
+} from '../../lib/shopify';
+import { ADD_TO_CART_RE } from '../../lib/text';
 import { isFullyAboveFold } from '../../lib/geometry';
 
 export default defineCheck({
@@ -12,7 +17,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 5,
   defaultEffort: 2,
-  version: 1,
+  version: 2,
   title: 'Add-to-cart button is visible without scrolling on mobile',
   whyItMatters:
     'On a phone the first screen is all many shoppers see; if the price and add-to-cart button are below it, a share of ready buyers never acts.',
@@ -39,6 +44,11 @@ export default defineCheck({
 
     const atc = primaryAddToCart(page);
     if (!atc) {
+      if (hasProductFormWithoutButton(page)) {
+        return result.notDetectable(
+          'The product form was captured, but its purchase button was not visible, so its position could not be measured. Some page builders show the button only after a script runs.',
+        );
+      }
       if (findAddToCartButtons(page).length === 0 && !page.dom.hasProductForm) {
         return result.notDetectable(
           'No add-to-cart button or product form was found on the page we captured.',
@@ -51,18 +61,22 @@ export default defineCheck({
     const fully = isFullyAboveFold(atc.box, vp);
     const partially = atc.aboveFold;
     const distance = Math.max(0, atc.box.y + atc.box.h - vp.height);
-    const screens = (atc.box.y / vp.height).toFixed(1);
+    const screensDown = (atc.box.y / vp.height).toFixed(1);
+    const screensBelow = (distance / vp.height).toFixed(1);
+    const label = buttonLabel(atc);
+    // "Add to cart" in summaries; the control's own words when it says something else.
+    const name = ADD_TO_CART_RE.test(label) ? 'Add to cart' : `The “${label}” button`;
 
     if (fully) {
       return result.pass(
         [
           page.evidenceFor(
             atc,
-            `The add-to-cart button (“${atc.text}”) is fully visible in the first mobile screen (top at ${atc.box.y}px of ${vp.height}px).`,
+            `The purchase button (“${label}”) is fully visible in the first mobile screen (top at ${atc.box.y}px of ${vp.height}px).`,
           ),
         ],
         {
-          summary: 'Add to cart is visible without scrolling.',
+          summary: `${name} is visible without scrolling.`,
         },
       );
     }
@@ -71,11 +85,11 @@ export default defineCheck({
         [
           page.evidenceFor(
             atc,
-            `The add-to-cart button sits ${distance}px below the first mobile screen (${screens} screens down).`,
+            `The purchase button (“${label}”) ends ${distance}px below the first mobile screen; its top is ${screensDown} screens down the page.`,
           ),
         ],
         {
-          summary: `Add to cart is just below the fold (${distance}px).`,
+          summary: `${name} is just below the fold (${distance}px).`,
         },
       );
     }
@@ -83,12 +97,18 @@ export default defineCheck({
       [
         page.evidenceFor(
           atc,
-          `The add-to-cart button is ${distance}px below the first mobile screen — about ${screens} screens down.`,
+          `The purchase button (“${label}”) ends ${distance}px below the first mobile screen; its top is ${screensDown} screens down the page.`,
         ),
       ],
       {
-        summary: `Add to cart is ${screens} screens below the fold on mobile.`,
+        summary: `${name} is ${screensBelow} screens below the fold on mobile.`,
       },
     );
   },
 });
+
+/** The words on a button, for evidence notes. */
+function buttonLabel(el: { text: string; ariaLabel?: string; value?: string }): string {
+  const label = (el.text || el.ariaLabel || el.value || '').replace(/\s+/g, ' ').trim();
+  return label.length > 0 ? label.slice(0, 60) : 'purchase';
+}
