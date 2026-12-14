@@ -42,7 +42,8 @@ async function storedPdf(
   return { status: row?.status ?? null, url: row?.url ?? null };
 }
 
-async function markQueued(auditId: string, document: ReportDocument): Promise<void> {
+/** Stamps a new render request on the document's row; the job carries the same `requestedAt`. */
+async function markQueued(auditId: string, document: ReportDocument): Promise<Date> {
   const prisma = db();
   const requestedAt = new Date();
   if (document === 'audit') {
@@ -50,13 +51,14 @@ async function markQueued(auditId: string, document: ReportDocument): Promise<vo
       where: { id: auditId },
       data: { pdfStatus: 'queued', pdfRequestedAt: requestedAt },
     });
-    return;
+    return requestedAt;
   }
   await prisma.auditDocument.upsert({
     where: { auditId_type: { auditId, type: document } },
     create: { auditId, type: document, status: 'queued', requestedAt },
     update: { status: 'queued', requestedAt },
   });
+  return requestedAt;
 }
 
 /**
@@ -87,8 +89,8 @@ export function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Pr
       return NextResponse.json({ type: document, status: 'ready', url: pdf.url });
     if (pdf.status === 'queued' || pdf.status === 'rendering')
       return NextResponse.json({ type: document, status: pdf.status, url: null });
-    await markQueued(id, document);
-    await enqueuePdf(id, document);
+    const requestedAt = await markQueued(id, document);
+    await enqueuePdf(id, document, requestedAt);
     return NextResponse.json({ type: document, status: 'queued', url: null }, { status: 202 });
   });
 }

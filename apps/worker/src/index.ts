@@ -71,7 +71,13 @@ async function main(): Promise<void> {
     QUEUE_NAMES.pdf,
     track(async (job) => {
       const data = PdfJobDataSchema.parse(job.data);
-      await runPdfJob({ auditId: data.auditId, document: data.document, prisma, env });
+      await runPdfJob({
+        auditId: data.auditId,
+        document: data.document,
+        requestedAt: data.requestedAt ? new Date(data.requestedAt) : undefined,
+        prisma,
+        env,
+      });
     }),
     { connection, concurrency: 1, lockDuration: 120_000 },
   );

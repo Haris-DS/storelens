@@ -12,6 +12,8 @@ const browserState = vi.hoisted(() => ({
   /** Document the fake print page says it rendered (undefined = the type requested; null = a
    * page without the marker, as served by a web release older than the pack). */
   renders: undefined as string | null | undefined,
+  /** Runs when the print page loads: lets a test change the audit while a render is running. */
+  onGoto: undefined as (() => void) | undefined,
 }));
 
 vi.mock('playwright', () => ({
@@ -24,6 +26,7 @@ vi.mock('playwright', () => ({
             goto: async (u: string) => {
               url = u;
               browserState.visited.push(u);
+              browserState.onGoto?.();
             },
             waitForSelector: async () => null,
             getAttribute: async () =>
@@ -45,53 +48,75 @@ const { captureBrand, brandPage } = await import('../../src/pipeline/steps/brand
 
 type Row = Record<string, unknown>;
 
+/** When the web app stamped the render request on the document's row (markQueued). */
+const REQUESTED = new Date('2026-10-30T08:05:00Z');
+const sameTime = (a: unknown, b: unknown) =>
+  ((a as Date | null | undefined)?.getTime() ?? null) ===
+  ((b as Date | null | undefined)?.getTime() ?? null);
+
 function fakePrisma() {
   const audit: Row = { pdfStatus: null, pdfKey: null, pdfUrl: null };
+  /** The full report's `pdfRequestedAt`, kept apart so `audit` shows only what renders write. */
+  const request = { audit: REQUESTED as Date | null };
   const documents: Row[] = [];
   const prisma = {
     audit: {
-      findUnique: async () => ({
-        id: 'a1',
-        shareToken: 'tok',
-        status: 'done',
-        createdAt: new Date('2026-10-30T08:00:00Z'),
-        finishedAt: new Date('2026-10-30T08:02:00Z'),
-        brand: {
-          name: 'Northwind Supply',
-          nameSource: 'site_name',
-          logoSourceUrl: null,
-          logo: null,
-          capturedAt: '2026-10-30T08:01:00.000Z',
-        },
-        store: { domain: 'northwind.example', brandName: null },
-      }),
-      update: async ({ data }: { data: Row }) => Object.assign(audit, data),
+      findUnique: async ({ select }: { select: Row }) =>
+        'pdfRequestedAt' in select
+          ? { pdfRequestedAt: request.audit }
+          : {
+              id: 'a1',
+              shareToken: 'tok',
+              status: 'done',
+              createdAt: new Date('2026-10-30T08:00:00Z'),
+              finishedAt: new Date('2026-10-30T08:02:00Z'),
+              brand: {
+                name: 'Northwind Supply',
+                nameSource: 'site_name',
+                logoSourceUrl: null,
+                logo: null,
+                capturedAt: '2026-10-30T08:01:00.000Z',
+              },
+              store: { domain: 'northwind.example', brandName: null },
+            },
+      updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+        if (!sameTime(where.pdfRequestedAt, request.audit)) return { count: 0 };
+        Object.assign(audit, data);
+        return { count: 1 };
+      },
     },
     auditDocument: {
-      upsert: async ({
-        where,
-        create,
-        update,
-      }: {
-        where: { auditId_type: { type: string } };
-        create: Row;
-        update: Row;
-      }) => {
+      findUnique: async ({ where }: { where: { auditId_type: { type: string } } }) => {
         const row = documents.find((d) => d.type === where.auditId_type.type);
-        if (row) return Object.assign(row, update);
-        documents.push({ ...create });
-        return create;
+        return row ? { requestedAt: row.requestedAt } : null;
+      },
+      updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+        const hit = documents.filter(
+          (d) => d.type === where.type && sameTime(d.requestedAt, where.requestedAt),
+        );
+        for (const row of hit) Object.assign(row, data);
+        return { count: hit.length };
       },
     },
   };
-  return { prisma, audit, documents };
+  /** What the web app's POST does before queuing a companion: a queued row holding the request. */
+  const requestDocument = (type: string, requestedAt = REQUESTED) =>
+    documents.push({ type, status: 'queued', requestedAt });
+  /** What a market change does to a ready or rendering PDF: its request is withdrawn. */
+  const changeMarket = () => {
+    Object.assign(audit, { pdfStatus: null, pdfKey: null, pdfUrl: null });
+    request.audit = null;
+    documents.splice(0, documents.length);
+  };
+  return { prisma, audit, request, documents, requestDocument, changeMarket };
 }
 
-function fakeStorage() {
+function fakeStorage(onPut?: () => void) {
   const puts: string[] = [];
   const storage = {
     put: async (key: string) => {
       puts.push(key);
+      onPut?.();
       return { key, url: `https://files.example/${key}` };
     },
   } as unknown as Storage;
@@ -103,12 +128,14 @@ const env = { NEXT_PUBLIC_APP_URL: 'https://app.example/', BROWSER_SANDBOX: true
 beforeEach(() => {
   browserState.visited = [];
   browserState.renders = undefined;
+  browserState.onGoto = undefined;
 });
 
 describe('PDF job: one stored file per document type', () => {
   it('renders each companion from its own print page into its own row', async () => {
-    const { prisma, audit, documents } = fakePrisma();
+    const { prisma, audit, documents, requestDocument } = fakePrisma();
     const { storage, puts } = fakeStorage();
+    requestDocument('roadmap');
     await runPdfJob({ auditId: 'a1', document: 'roadmap', prisma: prisma as never, env, storage });
     expect(browserState.visited).toEqual(['https://app.example/r/tok/print/roadmap']);
     expect(puts[0]).toMatch(
@@ -134,8 +161,9 @@ describe('PDF job: one stored file per document type', () => {
   });
 
   it('refuses to store a page that rendered another document', async () => {
-    const { prisma, documents } = fakePrisma();
+    const { prisma, documents, requestDocument } = fakePrisma();
     const { storage, puts } = fakeStorage();
+    requestDocument('findings');
     browserState.renders = 'audit';
     await expect(
       runPdfJob({ auditId: 'a1', document: 'findings', prisma: prisma as never, env, storage }),
@@ -159,6 +187,7 @@ describe('PDF job: one stored file per document type', () => {
 
     const companion = fakePrisma();
     const companionStorage = fakeStorage();
+    companion.requestDocument('roadmap');
     await expect(
       runPdfJob({
         auditId: 'a1',
@@ -174,6 +203,151 @@ describe('PDF job: one stored file per document type', () => {
   it('maps every document to its print path', () => {
     expect(printPath('audit')).toBe('print');
     expect(printPath('technical')).toBe('print/technical');
+  });
+});
+
+describe('PDF job: a render the merchant superseded is never marked ready', () => {
+  it('records a render for the request it was queued with', async () => {
+    const full = fakePrisma();
+    await runPdfJob({
+      auditId: 'a1',
+      requestedAt: REQUESTED,
+      prisma: full.prisma as never,
+      env,
+      storage: fakeStorage().storage,
+    });
+    expect(full.audit).toMatchObject({ pdfStatus: 'ready' });
+
+    const companion = fakePrisma();
+    companion.requestDocument('technical');
+    await runPdfJob({
+      auditId: 'a1',
+      document: 'technical',
+      requestedAt: REQUESTED,
+      prisma: companion.prisma as never,
+      env,
+      storage: fakeStorage().storage,
+    });
+    expect(companion.documents).toEqual([
+      expect.objectContaining({ type: 'technical', status: 'ready' }),
+    ]);
+  });
+
+  it('skips a job whose request was withdrawn before it started: no browser, no file', async () => {
+    const { prisma, audit, documents, changeMarket } = fakePrisma();
+    const { storage, puts } = fakeStorage();
+    changeMarket();
+    await runPdfJob({
+      auditId: 'a1',
+      requestedAt: REQUESTED,
+      prisma: prisma as never,
+      env,
+      storage,
+    });
+    await runPdfJob({
+      auditId: 'a1',
+      document: 'roadmap',
+      requestedAt: REQUESTED,
+      prisma: prisma as never,
+      env,
+      storage,
+    });
+    expect(browserState.visited).toEqual([]);
+    expect(puts).toEqual([]);
+    expect(audit).toEqual({ pdfStatus: null, pdfKey: null, pdfUrl: null });
+    expect(documents).toEqual([]);
+  });
+
+  it.each(['audit', 'roadmap'] as const)(
+    'a %s job for the previous market that finishes after the change is not stored or marked ready',
+    async (document) => {
+      const { prisma, audit, documents, requestDocument, changeMarket } = fakePrisma();
+      const { storage, puts } = fakeStorage();
+      if (document !== 'audit') requestDocument(document);
+      // The merchant reruns the audit with another market while this page renders.
+      browserState.onGoto = changeMarket;
+      await runPdfJob({
+        auditId: 'a1',
+        document,
+        requestedAt: REQUESTED,
+        prisma: prisma as never,
+        env,
+        storage,
+      });
+      expect(browserState.visited).toHaveLength(1);
+      expect(puts).toEqual([]);
+      expect(audit).toEqual({ pdfStatus: null, pdfKey: null, pdfUrl: null });
+      expect(documents).toEqual([]);
+    },
+  );
+
+  it('a change that lands during the upload leaves the file unlinked and the row not ready', async () => {
+    const { prisma, audit, changeMarket } = fakePrisma();
+    const { storage, puts } = fakeStorage(changeMarket);
+    await runPdfJob({
+      auditId: 'a1',
+      requestedAt: REQUESTED,
+      prisma: prisma as never,
+      env,
+      storage,
+    });
+    expect(puts).toHaveLength(1);
+    expect(audit).toEqual({ pdfStatus: null, pdfKey: null, pdfUrl: null });
+  });
+
+  it('a render that fails after the change does not mark the withdrawn row failed', async () => {
+    const { prisma, audit, documents, requestDocument, changeMarket } = fakePrisma();
+    requestDocument('findings');
+    browserState.onGoto = changeMarket;
+    browserState.renders = 'audit';
+    await expect(
+      runPdfJob({
+        auditId: 'a1',
+        document: 'findings',
+        requestedAt: REQUESTED,
+        prisma: prisma as never,
+        env,
+        storage: fakeStorage().storage,
+      }),
+    ).rejects.toThrow(/expected "findings"/);
+    expect(documents).toEqual([]);
+    expect(audit).toEqual({ pdfStatus: null, pdfKey: null, pdfUrl: null });
+  });
+
+  it('an older job is skipped once a newer request replaced it; the newer one is recorded', async () => {
+    const newer = new Date('2026-10-30T09:00:00Z');
+    const { prisma, documents, requestDocument } = fakePrisma();
+    const { storage, puts } = fakeStorage();
+    requestDocument('experiments', newer);
+    const job = (requestedAt: Date) =>
+      runPdfJob({
+        auditId: 'a1',
+        document: 'experiments',
+        requestedAt,
+        prisma: prisma as never,
+        env,
+        storage,
+      });
+    await job(REQUESTED);
+    expect(puts).toEqual([]);
+    expect(documents).toEqual([expect.objectContaining({ status: 'queued', requestedAt: newer })]);
+    await job(newer);
+    expect(puts).toHaveLength(1);
+    expect(documents).toEqual([expect.objectContaining({ status: 'ready', storageKey: puts[0] })]);
+  });
+
+  it('a job from an older web release answers the request its row holds when it starts', async () => {
+    const { prisma, audit, documents, changeMarket } = fakePrisma();
+    const { storage, puts } = fakeStorage();
+    browserState.onGoto = changeMarket;
+    await runPdfJob({ auditId: 'a1', prisma: prisma as never, env, storage });
+    expect(puts).toEqual([]);
+    expect(audit).toEqual({ pdfStatus: null, pdfKey: null, pdfUrl: null });
+    // A companion with no row (its request withdrawn) is not rendered at all.
+    browserState.onGoto = undefined;
+    await runPdfJob({ auditId: 'a1', document: 'roadmap', prisma: prisma as never, env, storage });
+    expect(browserState.visited).toHaveLength(1);
+    expect(documents).toEqual([]);
   });
 });
 

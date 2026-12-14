@@ -148,6 +148,114 @@ async function tryReuseCachedAudit(
   return true;
 }
 
+/** An audit's market choice: everything its market advice (on the web and in the PDF) reads. */
+export interface MarketChoice {
+  targetMarket: string | null;
+  additionalMarkets: string[];
+  marketShares: Prisma.JsonValue | null | undefined;
+}
+
+/** Shares compared per market: Postgres stores JSON keys in its own order. */
+function sharesKey(shares: Prisma.JsonValue | null | undefined): string {
+  if (!shares || typeof shares !== 'object' || Array.isArray(shares))
+    return JSON.stringify(shares ?? null);
+  return JSON.stringify(Object.entries(shares).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/**
+ * Whether a new market choice changes what the report says. Additional markets keep their
+ * order, because the report lists them as given. Pure (exported for tests).
+ */
+export function marketChoiceChanged(stored: MarketChoice, next: MarketChoice): boolean {
+  return (
+    stored.targetMarket !== next.targetMarket ||
+    stored.additionalMarkets.join() !== next.additionalMarkets.join() ||
+    sharesKey(stored.marketShares) !== sharesKey(next.marketShares)
+  );
+}
+
+/**
+ * PDF states a market change makes stale: a ready file shows the old market, and a render in
+ * progress may already have read it. A queued render is left alone: the worker reads the report
+ * when the job starts, so it shows the new market.
+ */
+const STALE_ON_MARKET_CHANGE: Array<'ready' | 'rendering'> = ['ready', 'rendering'];
+
+/**
+ * The full report's hosted PDF back to "not created yet", so the report offers a new render.
+ * Clearing `pdfRequestedAt` also withdraws the request a running render works for, so the worker
+ * will not mark that render ready. The stored file is kept (removed with the audit's other
+ * files); only the status and link are cleared.
+ */
+const PDF_NOT_CREATED = {
+  pdfStatus: null,
+  pdfKey: null,
+  pdfUrl: null,
+  pdfRequestedAt: null,
+} as const satisfies Prisma.AuditUpdateManyMutationInput;
+
+/**
+ * A reused audit adopts the requester's market choice: the market only changes the advice
+ * shown, not what was crawled. When the choice really changes, every hosted PDF of the report
+ * pack that is ready or rendering goes back to "not created yet", in the same transaction as the
+ * market: the full report's fields on the Audit row are cleared, and a companion document's
+ * status row is removed (its status cannot be empty). Stored files are never deleted. An
+ * unchanged choice writes nothing and keeps every PDF.
+ *
+ * Two reruns of one audit can run at once, so the choice is compared with the market the audit
+ * holds when this update takes effect, never with the copy the cache lookup read. The
+ * transaction first locks, in this order (the audit's cascade delete uses the same order):
+ * - the Audit row, FOR UPDATE: a concurrent rerun waits here, then reads this one's result. The
+ *   lock also holds off the worker's full-report state changes and the creation of companion
+ *   rows (their foreign-key check waits on it);
+ * - when the market changes, the audit's AuditDocument rows, FOR UPDATE: a companion render
+ *   cannot start between the reset and the commit.
+ * A render therefore either started before the change, which withdraws it, or starts after the
+ * change commits, and reads the new market.
+ */
+async function adoptMarketChoice(
+  auditId: string,
+  choice: {
+    targetMarket: string;
+    additionalMarkets: string[];
+    marketShares?: Record<string, number>;
+  },
+): Promise<void> {
+  const { targetMarket, additionalMarkets, marketShares } = choice;
+  await db().$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Audit" WHERE "id" = ${auditId} FOR UPDATE`;
+      const stored = await tx.audit.findUnique({
+        where: { id: auditId },
+        select: { targetMarket: true, additionalMarkets: true, marketShares: true },
+      });
+      if (!stored) return;
+      // Shares left out of the request keep their stored value.
+      const next = {
+        targetMarket,
+        additionalMarkets,
+        marketShares: marketShares ?? stored.marketShares,
+      };
+      if (!marketChoiceChanged(stored, next)) return;
+      await tx.$queryRaw`SELECT 1 FROM "AuditDocument" WHERE "auditId" = ${auditId} FOR UPDATE`;
+      await tx.audit.update({
+        where: { id: auditId },
+        data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
+      });
+      await tx.audit.updateMany({
+        where: { id: auditId, pdfStatus: { in: STALE_ON_MARKET_CHANGE } },
+        data: PDF_NOT_CREATED,
+      });
+      await tx.auditDocument.deleteMany({
+        where: { auditId, status: { in: STALE_ON_MARKET_CHANGE } },
+      });
+    },
+    // Read committed: after waiting for the lock, the next statement sees the committed result.
+    // The wait is short: another rerun's transaction, or the worker saving an audit's results.
+    { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 10_000 },
+  );
+}
+
 /**
  * Create (or reuse) an audit: normalize the URL, apply the anonymous rate limit (ADR-005),
  * honour the 24h cache (PRD §2.3), persist Store + Audit, set the claim cookie, and enqueue.
@@ -210,12 +318,8 @@ export async function createAudit(params: CreateAuditParams): Promise<CreateAudi
     );
     const pick = pickCachedAudit(withClaims, params.userId);
     if (pick && (await tryReuseCachedAudit(pick.audit, pick.decision, params.userId))) {
-      // The market only changes the advice shown, so a cached audit adopts the new choice.
       if (targetMarket)
-        await prisma.audit.update({
-          where: { id: pick.audit.id },
-          data: { targetMarket, additionalMarkets, ...(marketShares ? { marketShares } : {}) },
-        });
+        await adoptMarketChoice(pick.audit.id, { targetMarket, additionalMarkets, marketShares });
       return { auditId: pick.audit.id, cached: true };
     }
   }
