@@ -15,3 +15,5 @@ export * from './store-insights';
 export * from './catalog';
 export * from './maintenance';
 export * from './audit-queue';
+export * from './brand';
+export * from './report-documents';

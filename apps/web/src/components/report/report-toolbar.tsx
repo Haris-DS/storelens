@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@storelens/ui';
 import type { ReportData } from '@/lib/report';
+import { ReportDownloads } from './report-downloads';
 
 /** Share link, PDF export and re-run controls (PRD §6). PDF/re-run require an unlocked report. */
 export function ReportToolbar({ data }: { data: ReportData }) {
@@ -118,6 +119,7 @@ export function ReportToolbar({ data }: { data: ReportData }) {
           <RerunButton url={data.store.url} />
         </form>
       ) : null}
+      <ReportDownloads data={data} />
     </div>
   );
 }

@@ -4,6 +4,14 @@ const FIXTURE_HOST = process.env.E2E_FIXTURE_HOST ?? 'fixture-store.com';
 const FIXTURE_PORT = process.env.FIXTURE_PORT ?? '4010';
 const STORE_URL = `http://${FIXTURE_HOST}:${FIXTURE_PORT}`;
 
+/** The pack's companion documents and their titles (REPORT_DOCUMENT_TITLES). */
+const COMPANIONS = [
+  ['roadmap', '30–60–90 Day Growth Roadmap'],
+  ['findings', 'Audit Findings'],
+  ['experiments', 'Experimentation Backlog'],
+  ['technical', 'Technical Results'],
+] as const;
+
 /**
  * PRD §10 E2E: submit URL → progress → report (teaser) → share link → print layout → gated PDF.
  * The email-gate → full report → PDF download leg lives in email-gate.spec.ts (needs Supabase).
@@ -99,17 +107,40 @@ test.describe('audit flow', () => {
       }),
     ).toBeVisible();
 
-    // Print layout: expanded fix steps, report-ready marker for the PDF job.
+    // Print layout: report-ready marker for the PDF job (naming the document it rendered), the
+    // report title, and each shown problem with its recommended action.
     await page.goto(`/r/${token}/print`);
+    const ready = page.getByRole('main').locator('[data-report-ready="true"]').first();
+    await expect(ready).toBeVisible();
+    await expect(ready).toHaveAttribute('data-report-document', 'audit');
     await expect(
-      page.getByRole('main').locator('[data-report-ready="true"]').first(),
+      page.getByRole('heading', { level: 1, name: 'CRO & Sales Growth Intelligence Audit' }),
     ).toBeVisible();
     await expect(
-      page
-        .getByRole('main')
-        .getByText(/What (to|we’ll) change:/)
-        .first(),
+      page.getByRole('main').getByText('Recommended action', { exact: true }).first(),
     ).toBeVisible();
+
+    // Cover: the worker read the store's declared name and logo from its home page and kept a
+    // copy of the logo; the cover embeds that copy (not the store's URL) at its own proportions.
+    await expect(page.locator('.pr-pack-store')).toHaveText('Fixture Store');
+    const logo = page.locator('img.pr-pack-logo');
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute('src', /^data:image\/png;base64,/);
+    const ratio = await logo.evaluate((img: HTMLImageElement) => {
+      const box = img.getBoundingClientRect();
+      return box.width / box.height;
+    });
+    expect(ratio).toBeCloseTo(339 / 60, 0); // the fixture's 339 × 60 wordmark
+
+    // Each companion document of the pack has its own print page, title and marker.
+    for (const [document, title] of COMPANIONS) {
+      await page.goto(`/r/${token}/print/${document}`);
+      await expect(
+        page.locator(`[data-report-ready="true"][data-report-document="${document}"]`),
+      ).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+      await expect(page.locator('.pr-pack-store')).toHaveText('Fixture Store');
+    }
   });
 
   test('rate limit: a 4th anonymous audit from the same IP is refused', async ({ request }) => {

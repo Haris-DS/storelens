@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleDashed,
   Gauge,
+  Info,
   Search,
   ShoppingCart,
   XCircle,
@@ -15,6 +16,7 @@ import { scoreVerdict, type Lens, type SignalCheck, type SiteSignals } from '@st
 import { Badge, ScoreBar, ScoreDial, cn, scoreColor } from '@storelens/ui';
 import type { CroStrategy } from '@/lib/strategy';
 import { issueAnchor, type IssueItem, type ReportSummary } from '@/lib/report-model';
+import type { ReportCoverage } from '@/lib/report-coverage';
 
 // ---------------------------------------------------------------------------------------------
 // Layout primitives
@@ -98,6 +100,7 @@ export function ReportHero({
   print,
   toolbar,
   banner,
+  coverage,
   compact = false,
 }: {
   domain: string;
@@ -111,6 +114,8 @@ export function ReportHero({
   print: boolean;
   toolbar?: ReactNode;
   banner?: ReactNode;
+  /** What the audit recorded about its page views and PageSpeed data. */
+  coverage?: ReportCoverage;
 }) {
   const verdict = scoreVerdict(strategy.verdict === 'unknown' ? null : score);
   const scored = lenses.filter((l) => l.score != null && !l.locked);
@@ -175,6 +180,8 @@ export function ReportHero({
         ))}
       </div>
 
+      {coverage ? <CoverageSummary coverage={coverage} /> : null}
+
       {compact ? null : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Counter label="Issues found" value={summary.totalIssues} />
@@ -204,6 +211,29 @@ export function ReportHero({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The audit's own record of what it covered, said once: page views captured or skipped, and why
+ * speed has no PageSpeed data. Nothing is shown for what the audit did not record.
+ */
+export function CoverageSummary({ coverage }: { coverage: ReportCoverage }) {
+  const { pageViews, speed } = coverage;
+  if (!pageViews && !speed) return null;
+  return (
+    <p
+      className="flex max-w-3xl gap-2 text-xs leading-relaxed text-muted-foreground"
+      data-testid="report-coverage"
+    >
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span>
+        <span className="font-medium text-foreground">Coverage:</span>{' '}
+        {pageViews ? `${pageViews.text}.` : null}
+        {pageViews && speed ? ' ' : null}
+        {speed ? speed.text : null}
+      </span>
+    </p>
   );
 }
 

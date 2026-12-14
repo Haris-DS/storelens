@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -34,6 +35,15 @@ export interface FixtureStoreOptions {
   latencyMs?: number;
   /** Fixed port (default: random free port). */
   port?: number;
+}
+
+/** Path of the fixture store's logo file (a 339 × 60 PNG wordmark). */
+export const FIXTURE_LOGO_PATH = '/cdn/shop/files/fixture-store-logo.png';
+
+let logoBytes: Buffer | null = null;
+function fixtureLogo(): Buffer {
+  logoBytes ??= readFileSync(new URL('./assets/fixture-store-logo.png', import.meta.url));
+  return logoBytes;
 }
 
 export interface FixtureStore {
@@ -235,6 +245,13 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
       }
       case url.pathname === '/cart':
         return html(cartPage({ items: Math.max(1, cartFor(req, res).length), ...options.cart }));
+      // The store's wordmark (339 × 60 PNG), at the path Shopify serves theme files from. Only
+      // pages that declare it (e.g. the E2E stack's home page) point at it.
+      case url.pathname === FIXTURE_LOGO_PATH: {
+        res.writeHead(200, { 'content-type': 'image/png' });
+        res.end(fixtureLogo());
+        return;
+      }
       case url.pathname.startsWith('/img/'): {
         res.writeHead(200, { 'content-type': 'image/svg+xml' });
         res.end(

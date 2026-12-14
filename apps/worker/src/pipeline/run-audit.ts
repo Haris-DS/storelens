@@ -31,6 +31,7 @@ import {
   type ClaimResult,
 } from './repository';
 import { StepTracker } from './steps';
+import { captureBrand } from './steps/brand';
 import { captureAll } from './steps/capture-all';
 import { detectPlatform, hasShopifyHints } from './steps/detect-platform';
 import { discoverPages } from './steps/discover-pages';
@@ -373,6 +374,31 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
               : 'PageSpeed Insights not configured',
           );
 
+        // 5b. Brand for report covers: declared name + a stored copy of the logo ---------
+        // Best effort and time-boxed: a store without a usable logo gets a name-only cover.
+        const auditBrowser = browser;
+        const brand = await Promise.race([
+          captureBrand({
+            auditId,
+            captures: captured.captures,
+            storage,
+            log,
+            fetchImage: async (url, maxBytes) => {
+              const context = await auditBrowser.newContext('desktop');
+              try {
+                await throttle.wait();
+                return await new BrowserHttpClient(context, log).fetchBytes(url, {
+                  maxBytes,
+                  timeoutMs: 15_000,
+                });
+              } finally {
+                await context.close().catch(() => undefined);
+              }
+            },
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 25_000).unref()),
+        ]).catch(() => null);
+
         // 6. Deterministic checks -------------------------------------------------------
         await tracker.start('run_checks');
         const store = { url: origin, domain: validated.domain, hostname: new URL(origin).hostname };
@@ -438,6 +464,7 @@ export async function runAudit(options: RunAuditOptions): Promise<RunAuditOutcom
           apiCostCents: 0,
           personalization: llm.personalization,
           steps: tracker.completedSteps('persist'),
+          brand,
         });
         if (!saved) {
           // This run no longer holds the audit: delivered twice (a worker lost its lock while

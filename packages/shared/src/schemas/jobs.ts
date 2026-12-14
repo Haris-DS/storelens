@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ReportDocumentSchema } from '../report-documents';
 
 /** BullMQ queue names. */
 export const QUEUE_NAMES = {
@@ -15,6 +16,15 @@ export type AuditJobData = z.infer<typeof AuditJobDataSchema>;
 
 export const PdfJobDataSchema = z.object({
   auditId: z.string().min(1),
+  /** Which document of the report pack to render; jobs queued before the pack mean the full report. */
+  document: ReportDocumentSchema.default('audit'),
+  /**
+   * When this render was requested: the `requestedAt` the web app stamped on the document's row.
+   * The worker only records the render while the row still holds this request, so a render the
+   * merchant superseded (for example by changing the audit's market) is never marked ready.
+   * Jobs queued by older web releases carry none.
+   */
+  requestedAt: z.iso.datetime().optional(),
 });
 export type PdfJobData = z.infer<typeof PdfJobDataSchema>;
 
