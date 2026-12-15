@@ -6,7 +6,8 @@ import {
   formatPercent,
   presetRange,
 } from '@storelens/analytics';
-import { FunnelChart, KpiCard, RankedBars, TrendChart } from '@storelens/ui';
+import { FunnelChart, KpiCard } from '@storelens/ui';
+import { RankedBars, TrendChart } from './lazy-charts';
 
 const PANEL = 'rounded-2xl border border-border bg-card p-5 shadow-elevated';
 
