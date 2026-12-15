@@ -34,11 +34,16 @@ const ProductsJsonSchema = z.object({
       handle: z.string(),
       title: z.string().optional(),
       images: z.array(z.unknown()).optional(),
-      variants: z.array(z.object({ available: z.boolean().optional() })).optional(),
+      variants: z
+        .array(z.object({ available: z.boolean().optional(), price: z.unknown().optional() }))
+        .optional(),
       published_at: z.string().nullable().optional(),
     }),
   ),
 });
+
+/** The part of `/products/<handle>.js` that says whether a product costs anything (in cents). */
+const ProductPriceSchema = z.object({ price: z.number(), price_max: z.number().optional() });
 
 const CollectionsJsonSchema = z.object({
   collections: z.array(
@@ -117,6 +122,24 @@ export function pickProductLink(
   return (
     merch.find((l) => (counts.get(PRODUCT_PATH_RE.exec(urlPath(l))?.[1] ?? l) ?? 0) > 1) ?? merch[0]
   );
+}
+
+/** How many linked products may be looked up while searching for one that costs something. */
+const MAX_PRICE_CHECKS = 3;
+
+/** A collection with fewer products than this shows little of how shoppers browse the store. */
+const MIN_COLLECTION_PRODUCTS = 4;
+
+/**
+ * Whether every variant is listed at zero, as free gifts and downloads are. A price that is missing
+ * or unreadable does not make a product free.
+ */
+function isListedFree(variants: readonly { price?: unknown }[] | undefined): boolean {
+  if (!variants || variants.length === 0) return false;
+  return variants.every(({ price }) => {
+    if (typeof price === 'number') return price === 0;
+    return typeof price === 'string' && /^\s*0+(?:[.,]0+)?\s*$/.test(price);
+  });
 }
 
 const GENERIC_PRODUCT_RE = /\/(products?|item|p|dp)\/[^/?#]+\/?$/i;
@@ -198,11 +221,17 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
       const res = await http.fetch(url, { timeoutMs: 10_000 }).catch(() => null);
       const parsed =
         res && res.status === 200 ? CollectionsJsonSchema.safeParse(safeJson(res.body)) : null;
-      const best = parsed?.success
+      const listed = parsed?.success
         ? parsed.data.collections.filter(
             (c) => c.handle !== 'frontpage' && (c.products_count ?? 1) > 0,
-          )[0]
-        : undefined;
+          )
+        : [];
+      // A one-product collection says nothing about browsing, so take the first one with a real
+      // choice of products, or else the largest.
+      const size = (c: (typeof listed)[number]) => c.products_count ?? MIN_COLLECTION_PRODUCTS;
+      const best =
+        listed.find((c) => size(c) >= MIN_COLLECTION_PRODUCTS) ??
+        [...listed].sort((a, b) => size(b) - size(a))[0];
       if (best) collection = `${origin}/collections/${best.handle}`;
     }
   }
@@ -220,17 +249,52 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
   if (entryProduct) notes.push('Audited the product page you entered.');
   if (entryCollection) notes.push('Audited the collection page you entered.');
 
+  // Free gifts and downloads sit in many orders, so they rank high in best-seller lists, but their
+  // page says nothing about how the store sells. A few links are looked up to skip them; a free
+  // product is used only when nothing else is found.
+  let freeProduct: { url: string; note: string } | null = null;
+  const freeHandles = new Set<string>();
+  let priceChecks = 0;
+  const handleIn = (url: string) => PRODUCT_PATH_RE.exec(pathOf(url))?.[1] ?? null;
+  const isFree = async (handle: string): Promise<boolean> => {
+    const url = `${origin}/products/${handle}.js`;
+    if (priceChecks >= MAX_PRICE_CHECKS || !robots.canFetch(url)) return false;
+    priceChecks += 1;
+    await input.throttle();
+    const res = await http.fetch(url, { timeoutMs: 10_000 }).catch(() => null);
+    const parsed =
+      res && res.status === 200 ? ProductPriceSchema.safeParse(safeJson(res.body)) : null;
+    return parsed?.success === true && (parsed.data.price_max ?? parsed.data.price) === 0;
+  };
+  const pickFromLinks = async (
+    from: readonly string[],
+    note: string,
+    allowed: (url: string) => boolean = () => true,
+  ): Promise<boolean> => {
+    for (;;) {
+      const link = pickProductLink(from, (l) => allowed(l) && !freeHandles.has(handleIn(l) ?? ''));
+      if (!link) return false;
+      const handle = handleIn(link);
+      if (handle && (await isFree(handle))) {
+        freeHandles.add(handle);
+        freeProduct ??= { url: link, note };
+        // Out of lookups: the remaining links cannot be told from gifts, so try the next source.
+        if (priceChecks >= MAX_PRICE_CHECKS) return false;
+        continue;
+      }
+      product = link;
+      productHandle = handle;
+      notes.push(note);
+      return true;
+    }
+  };
+
   const bestSelling = `${origin}/collections/all?sort_by=best-selling`;
   if (!product && robots.canFetch(bestSelling)) {
     await input.throttle();
     const res = await http.fetch(bestSelling, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = pickProductLink(extractLinks(res.body, origin));
-      if (first) {
-        product = first;
-        productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
-        notes.push('Product chosen from best-selling sort.');
-      }
+      await pickFromLinks(extractLinks(res.body, origin), 'Product chosen from best-selling sort.');
     }
   }
 
@@ -248,36 +312,44 @@ export async function discoverPages(input: DiscoverInput): Promise<DiscoveredPag
             (p.variants ?? []).some((v) => v.available !== false) &&
             (p.images ?? []).length > 0,
         );
-        const pick = candidates[0] ?? parsed.data.products[0];
+        const note = 'Product chosen from /products.json (first available product with images).';
+        const gift = candidates[0];
+        const pick =
+          candidates.find((p) => !isListedFree(p.variants)) ??
+          (gift ? undefined : parsed.data.products[0]);
         if (pick) {
           product = `${origin}/products/${pick.handle}`;
           productHandle = pick.handle;
-          notes.push('Product chosen from /products.json (first available product with images).');
+          notes.push(note);
+        } else if (gift) {
+          freeHandles.add(gift.handle);
+          freeProduct ??= { url: `${origin}/products/${gift.handle}`, note };
         }
       }
     }
   }
 
   if (!product) {
-    const first = pickProductLink(links, (l) => robots.canFetch(l));
-    if (first) {
-      product = first;
-      productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
-      notes.push('Product chosen from the first product link on the homepage.');
-    }
+    await pickFromLinks(links, 'Product chosen from the first product link on the homepage.', (l) =>
+      robots.canFetch(l),
+    );
   }
 
   if (!product && collection && robots.canFetch(collection)) {
     await input.throttle();
     const res = await http.fetch(collection, { timeoutMs: 15_000 }).catch(() => null);
     if (res && res.status === 200) {
-      const first = pickProductLink(extractLinks(res.body, origin));
-      if (first) {
-        product = first;
-        productHandle = PRODUCT_PATH_RE.exec(pathOf(first))?.[1] ?? null;
-        notes.push('Product chosen from the collection page.');
-      }
+      await pickFromLinks(
+        extractLinks(res.body, origin),
+        'Product chosen from the collection page.',
+      );
     }
+  }
+
+  if (!product && freeProduct) {
+    product = freeProduct.url;
+    productHandle = handleIn(freeProduct.url);
+    notes.push(freeProduct.note);
   }
 
   if (!product)

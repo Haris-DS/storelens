@@ -1,6 +1,14 @@
 import { defineCheck, result } from '../../define-check';
-import { findAddToCartButtons, primaryAddToCart } from '../../lib/shopify';
-import { ADD_TO_CART_RE } from '../../lib/text';
+import { looksLikePrice } from '../../lib/prices';
+import { findAddToCartButtons, primaryAddToCart, productTitle } from '../../lib/shopify';
+import { ADD_TO_CART_RE, clip } from '../../lib/text';
+
+/** Names themes and apps give the bar that follows the shopper with the buy button. */
+const STICKY_BAR_NAME_RE = /sticky-?(atc|add|cart|buy|bar)|product-sticky|sticky-product/i;
+
+/** Buttons that do something else than buying: closing the bar, or opening the cart or a chat. */
+const NOT_BUYING_RE =
+  /^\W*(close|dismiss|menu|search|chat( with us)?|contact( us)?|help|(view |go to |your )?(cart|bag|basket)|(proceed to )?check ?out)\W*$/i;
 
 export default defineCheck({
   id: 'pdp.sticky_atc',
@@ -12,7 +20,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 2,
+  version: 3,
   title: 'Sticky add-to-cart bar on mobile product pages',
   whyItMatters:
     'Shoppers read reviews and descriptions far down the page; a sticky bar lets them buy the moment they decide instead of scrolling back up.',
@@ -69,9 +77,7 @@ export default defineCheck({
         !e.visible &&
         (e.position === 'fixed' ||
           e.position === 'sticky' ||
-          e.classes.some((c) =>
-            /sticky-?(atc|add|cart|buy|bar)|product-sticky|sticky-product/i.test(c),
-          )) &&
+          e.classes.some((c) => STICKY_BAR_NAME_RE.test(c))) &&
         page.descendantsOf(e).some((d) => ADD_TO_CART_RE.test(d.text) || d.name === 'add'),
     );
 
@@ -100,6 +106,39 @@ export default defineCheck({
           ),
         ],
         { confidence: 0.7 },
+      );
+    }
+
+    // A bar can lead to the options first, with a label of its own ("Choose your size"). Its name,
+    // and the product's name or price next to the button, tell it from other fixed bars.
+    const title = productTitle(page)?.text;
+    for (const bar of page.elements) {
+      const named =
+        bar.classes.some((c) => STICKY_BAR_NAME_RE.test(c)) ||
+        (bar.id !== undefined && STICKY_BAR_NAME_RE.test(bar.id));
+      if (!named || (bar.position !== 'fixed' && bar.position !== 'sticky')) continue;
+      if (bar.visible && (bar.box.h > 160 || bar.box.w < page.viewport.width * 0.6)) continue;
+      const inside = page.descendantsOf(bar);
+      const button = inside.find(
+        (d) =>
+          (d.tag === 'button' || d.tag === 'a' || d.role === 'button') &&
+          /\p{L}{2}/u.test(d.text) &&
+          !NOT_BUYING_RE.test(d.text),
+      );
+      const showsProduct = [bar, ...inside].some(
+        (d) =>
+          d.idx !== button?.idx &&
+          (looksLikePrice(d.text) || (title !== undefined && title !== '' && d.text === title)),
+      );
+      if (!button || !showsProduct) continue;
+      return result.pass(
+        [
+          page.evidenceFor(
+            bar,
+            `A sticky bar for this product has the button “${clip(button.text, 40)}”. It does not say “Add to cart”, so it may lead to the purchase options instead of adding the product.`,
+          ),
+        ],
+        { summary: `Sticky bar with the button “${clip(button.text, 40)}”.`, confidence: 0.7 },
       );
     }
 

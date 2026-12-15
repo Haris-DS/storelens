@@ -1,4 +1,6 @@
 import { defineCheck, result } from '../../define-check';
+import { findCustomerMedia } from '../../lib/shopify';
+import { clip } from '../../lib/text';
 
 /** Containers that hold customer photos or videos (review apps and UGC galleries). */
 const UGC_CONTAINERS = [
@@ -30,7 +32,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 1,
+  version: 2,
   title: 'Customer photos or videos appear on the product page',
   whyItMatters:
     'Photos from real customers show fit, size and quality in a way studio images cannot, and they make reviews far more believable.',
@@ -67,6 +69,20 @@ export default defineCheck({
           ),
         ],
         { summary: 'Customer photos shown on the product page.', confidence: 0.8 },
+      );
+    }
+
+    const shared = findCustomerMedia(page);
+    if (shared) {
+      const kind = shared.media.tag === 'video' ? 'videos' : 'photos';
+      return result.pass(
+        [
+          page.evidenceFor(
+            shared.media,
+            `Customer ${kind} are shown under “${clip(shared.heading, 60)}”.`,
+          ),
+        ],
+        { summary: `Customer ${kind} shown on the product page.`, confidence: 0.7 },
       );
     }
 

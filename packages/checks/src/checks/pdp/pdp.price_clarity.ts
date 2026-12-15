@@ -1,5 +1,12 @@
 import { defineCheck, result } from '../../define-check';
-import { COMPARE_AT_CLASS_RE, looksLikePrice, parsePrice, SAVINGS_RE } from '../../lib/prices';
+import {
+  isCompareAtPrice,
+  isPlainPrice,
+  looksLikePrice,
+  parsePrice,
+  SAVINGS_RE,
+  UNIT_PRICE_RE,
+} from '../../lib/prices';
 import { belongsToOtherProduct, primaryAddToCart, productTitle } from '../../lib/shopify';
 
 export default defineCheck({
@@ -12,7 +19,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 3,
+  version: 4,
   title: 'Price is clear, with compare-at price and savings shown on sale items',
   whyItMatters:
     'An unclear or hard-to-find price is a top reason shoppers leave a product page; on sale items, a visible “was” price and savings do the selling.',
@@ -48,13 +55,32 @@ export default defineCheck({
     const priceEls = page.elements.filter(
       (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text) && own(e),
     );
+    // "$1.00/day" is often marked up as a price of its own inside the words around it.
+    const perUnit = (e: (typeof page.elements)[number]) =>
+      [e, ...page.ancestorsOf(e)].some((a) => a.text.length <= 40 && UNIT_PRICE_RE.test(a.text));
+    const crossedOut = (e: (typeof page.elements)[number]) =>
+      isCompareAtPrice(e) ||
+      page.ancestorsOf(e).some((a) => a.text.length <= 40 && isCompareAtPrice(a));
+    // What the product costs: not a saving, a daily price, a shipping threshold or the old price.
+    const sellingPrices = priceEls.filter(
+      (e) => isPlainPrice(e.text) && !perUnit(e) && !crossedOut(e) && !e.fixedAncestor,
+    );
+    const bySize = (els: typeof priceEls) =>
+      [...els].sort((a, b) => (b.fontSizePx ?? 0) - (a.fontSizePx ?? 0) || a.box.y - b.box.y)[0];
     const mainPrice =
       page
         .selectVisible(
           '.price__regular .price-item--regular, .price-item--sale, .price__sale .price-item--sale, .product__price, .product-price, [itemprop="price"], .price .money, .product-single__price, .price__current, .current-price',
         )
         .find((e) => (looksLikePrice(e.text) || e.text.length > 0) && own(e)) ??
-      priceEls.sort((a, b) => (b.fontSizePx ?? 0) - (a.fontSizePx ?? 0) || a.box.y - b.box.y)[0];
+      // A page that sells packs shows a price for each; the product data says which one is meant.
+      bySize(
+        sellingPrices.filter(
+          (e) => product && Math.round((parsePrice(e.text) ?? -1) * 100) === product.price,
+        ),
+      ) ??
+      bySize(sellingPrices) ??
+      bySize(priceEls);
 
     if (!mainPrice) {
       return result.fail(
@@ -79,19 +105,15 @@ export default defineCheck({
 
     // Near title (within 300px) or near ATC.
     const nearTitle = title ? Math.abs(mainPrice.box.y - title.box.y) <= 300 : true;
-    const nearAtc = atc ? Math.abs(mainPrice.box.y - atc.box.y) <= 500 : true;
+    // With packs in rows, the price of each pack leads down to the button.
+    const nearAtc = atc
+      ? [mainPrice, ...sellingPrices].some((e) => Math.abs(e.box.y - atc.box.y) <= 500)
+      : true;
 
     // On sale? A compare-at price is a short price element, not a section that holds prices.
     const compareEl = page.elements.find(
       (e) =>
-        e.visible &&
-        e.text.length <= 40 &&
-        looksLikePrice(e.text) &&
-        own(e) &&
-        (e.tag === 's' ||
-          e.tag === 'del' ||
-          e.tag === 'strike' ||
-          e.classes.some((c) => COMPARE_AT_CLASS_RE.test(c))),
+        e.visible && e.text.length <= 40 && looksLikePrice(e.text) && own(e) && isCompareAtPrice(e),
     );
     const onSale = product
       ? product.compareAtPrice !== null && product.compareAtPrice > product.price

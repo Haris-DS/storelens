@@ -1,3 +1,5 @@
+import type { ElementSnapshot } from '@storelens/shared';
+
 /** Price text detection and parsing. Conservative by design. */
 
 const CURRENCY_SYMBOLS =
@@ -41,6 +43,38 @@ export function countPrices(text: string): number {
 /** Class names that usually mark a compare-at (struck-through) price. */
 export const COMPARE_AT_CLASS_RE =
   /compare|was-price|old-price|regular-price|price--on-sale|price__sale|original|strike|rrp|msrp/i;
+
+/** A price shown as the old one: a crossed-out tag or style, or a telling class name. */
+export function isCompareAtPrice(e: ElementSnapshot): boolean {
+  return (
+    e.struck === true ||
+    e.tag === 's' ||
+    e.tag === 'del' ||
+    e.tag === 'strike' ||
+    e.classes.some((c) => COMPARE_AT_CLASS_RE.test(c))
+  );
+}
+
+/** One price with nothing else but words like "From" or "Now": not "SAVE $10" or "over $50". */
+export function isPlainPrice(text: string): boolean {
+  if (countPrices(text) !== 1) return false;
+  const rest = text
+    .replace(PRICE_RE_GLOBAL, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return (
+    rest === '' ||
+    /^(?:(?:from|now|only|just|price|sale|regular|total|each|usd|cad|aud|nzd|gbp|eur) ?)+$/i.test(
+      rest,
+    )
+  );
+}
+
+/** A price for part of the product, such as "$1.00/day" or "$0.50 per serving". */
+export const UNIT_PRICE_RE = new RegExp(
+  `(?:${PRICE_RE.source})\\s?(?:\\/|an? |per |each )\\s?(?:\\d+\\s?)?(?:day|night|serving|scoop|dose|use|wash|cup|capsule|tablet|gumm(?:y|ies)|pill|stick|sachet|ml|cl|l|g|kg|oz|fl\\.? ?oz|lb)s?\\b`,
+  'i',
+);
 
 /**
  * Text that states a saving: "Save 20%", "Save $10", "-20%", "20% off", "You save …".

@@ -1,6 +1,9 @@
 import { defineCheck, result } from '../../define-check';
 import { FILTER_RE, SORT_RE } from '../../lib/text';
 
+/** Fewer products than this are all in view at once; there is nothing to filter or sort. */
+const MIN_PRODUCTS = 4;
+
 export default defineCheck({
   id: 'collection.filters_sort',
   category: 'navigation_discovery',
@@ -11,7 +14,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 1,
+  version: 2,
   title: 'Collection pages offer filters and sorting',
   whyItMatters:
     'Shoppers who can narrow a collection by size, color or price find a product they want much faster — and those who cannot, leave.',
@@ -103,6 +106,12 @@ export default defineCheck({
 
     if (filterControl && sortControl)
       return result.pass(evidence, { summary: 'Filters and sorting are available.' });
+
+    if (productCount > 0 && productCount < MIN_PRODUCTS && !filterControl && !sortControl) {
+      return result.notDetectable(
+        `The collection we captured lists only ${productCount} product${productCount === 1 ? '' : 's'}, too few to need filters or sorting, so larger collections could not be assessed.`,
+      );
+    }
 
     const missing = [!filterControl && 'filters', !sortControl && 'sorting']
       .filter(Boolean)

@@ -6,11 +6,13 @@ import {
   collectionPage,
   homePage,
   builderProductPage,
+  packPickerPage,
   productPage,
   type BuilderProductPageOptions,
   type CartPageOptions,
   type CollectionPageOptions,
   type HomePageOptions,
+  type PackPickerPageOptions,
   type ProductPageOptions,
 } from './store-builder';
 
@@ -43,6 +45,11 @@ export interface FixtureStoreOptions {
    * when the merchant enters its URL.
    */
   extraProducts?: FixtureProduct[];
+  /**
+   * List a free download before the store's own product in /products.json, as stores do that add a
+   * gift to every order.
+   */
+  freeGiftFirst?: boolean;
 }
 
 export interface FixtureProduct {
@@ -93,6 +100,66 @@ export function builderFixtureProduct(
     },
   };
 }
+
+/**
+ * The supplement sold in packs (`packPickerPage`), with the subscription plan its form can submit.
+ * Its handle is `magnesium-glycinate` unless another is given.
+ */
+export function packPickerFixtureProduct(
+  options: PackPickerPageOptions = {},
+  handle = 'magnesium-glycinate',
+  id = 4100,
+): FixtureProduct {
+  const title = 'Magnesium Glycinate 400 mg';
+  return {
+    handle,
+    html: packPickerPage({ shopifyProductId: id, ...options }),
+    json: {
+      id,
+      title,
+      handle,
+      vendor: 'Fixture Store',
+      type: 'Supplements',
+      price: 2895,
+      compare_at_price: 3895,
+      available: true,
+      images: ['/img/1.png', '/img/2.png', '/img/3.png', '/img/4.png'],
+      media: [{ media_type: 'image' }],
+      options: [{ name: 'Title', values: ['Default Title'] }],
+      variants: [
+        {
+          id: 41001,
+          title: 'Default Title',
+          available: true,
+          price: 2895,
+          compare_at_price: 3895,
+        },
+      ],
+      requires_selling_plan: false,
+      selling_plan_groups: [
+        {
+          id: 690029,
+          name: 'Deliveries',
+          options: [{ name: 'Deliver', position: 1, values: ['Every 30 days'] }],
+          selling_plans: [
+            { id: 690030, name: 'Deliver every 30 days', recurring_deliveries: true },
+          ],
+        },
+      ],
+      description: '<p>Magnesium glycinate, 60 capsules per jar.</p>',
+      tags: [],
+    },
+  };
+}
+
+/** The free download of `freeGiftFirst`, as /products.json lists it. */
+const FREE_GIFT = {
+  id: 1900,
+  title: 'Evening Routine Workbook',
+  handle: 'evening-routine-workbook',
+  images: [{ src: '/img/1.png' }],
+  variants: [{ id: 19001, title: 'Default Title', available: true, price: '0.00' }],
+};
 
 /** Path of the fixture store's logo file (a 339 × 60 PNG wordmark). */
 export const FIXTURE_LOGO_PATH = '/cdn/shop/files/fixture-store-logo.png';
@@ -276,7 +343,7 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
       case url.pathname === '/collections.json':
         return json({ collections: [{ handle: 'hoodies', title: 'Hoodies', products_count: 8 }] });
       case url.pathname === '/products.json':
-        return json({ products: [PRODUCT] });
+        return json({ products: [...(options.freeGiftFirst ? [FREE_GIFT] : []), PRODUCT] });
       case url.pathname === `/products/${PRODUCT.handle}.js` ||
         url.pathname === `/products/${PRODUCT.handle}.json`:
         return json(url.pathname.endsWith('.json') ? { product: PRODUCT } : PRODUCT);

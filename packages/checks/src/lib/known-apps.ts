@@ -14,7 +14,7 @@ export interface AppSignature {
 
 export const KNOWN_APPS: readonly AppSignature[] = [
   // Reviews
-  { name: 'Judge.me', category: 'reviews', pattern: /judge\.me/ },
+  { name: 'Judge.me', category: 'reviews', pattern: /judge\.?me/ },
   { name: 'Loox', category: 'reviews', pattern: /loox\.io/ },
   { name: 'Yotpo Reviews', category: 'reviews', pattern: /yotpo\.com/ },
   { name: 'Stamped', category: 'reviews', pattern: /stamped\.io/ },

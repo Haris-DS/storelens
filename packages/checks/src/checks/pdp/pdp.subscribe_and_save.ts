@@ -6,6 +6,7 @@ import {
   ownProductText,
   settledByListedPlans,
   subscriptionOwner,
+  unannouncedPlan,
   type OfferOwner,
 } from '../../lib/shopify';
 import { clip } from '../../lib/text';
@@ -36,7 +37,7 @@ export default defineCheck({
   tags: ['aov'],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 3,
+  version: 4,
   title: 'Replenishable products offer subscribe & save',
   whyItMatters:
     'For products people run out of, a subscribe-and-save option turns a one-off order into repeat revenue and gives shoppers a reason to buy today (a lower price).',
@@ -48,7 +49,7 @@ export default defineCheck({
       'Install a subscription app that uses Shopify’s native selling plans (Settings → Apps and sales channels → Shopify App Store, category: subscriptions).',
       'Create a plan: e.g. every 30 / 60 days, 10–15% off, cancel anytime.',
       'Add the app’s purchase-options block to the product template (Online Store → Themes → Customize → Products → Default product → Add block), directly above the Buy buttons ({{themeName}}).',
-      'Show the subscription price, the saving and “Cancel or skip anytime” in the option label.',
+      'Show the subscription price, the saving, the delivery frequency and “Cancel or skip anytime” in the option label, with the one-time choice next to it, so nobody starts a subscription without seeing it.',
       'Place a test order to confirm the plan appears in checkout and the customer portal works.',
     ],
     freeOption:
@@ -60,6 +61,52 @@ export default defineCheck({
   evaluate(ctx) {
     const page = ctx.page('product', 'mobile') ?? ctx.page('product', 'desktop');
     if (!page) return result.notDetectable('The product page could not be captured.');
+
+    // A subscription the shopper never chose is a problem, not an offer.
+    const hidden = unannouncedPlan(page);
+    if (hidden) {
+      const plan = hidden.name ? `the plan “${clip(hidden.name, 60)}”` : 'a subscription plan';
+      const evidence = [
+        page.evidenceFor(
+          hidden.button,
+          `“${clip(hidden.button.text || hidden.button.ariaLabel || 'Add to cart', 40)}” submits ${plan}, which Shopify’s product data lists with recurring deliveries. Nothing visible around the button says so or offers a one-time purchase.`,
+        ),
+      ];
+      if (hidden.mention) {
+        const { text, el } = hidden.mention;
+        const note = `“${clip(text, 100)}”`;
+        const gap = el ? Math.round(el.box.y - (hidden.button.box.y + hidden.button.box.h)) : 0;
+        evidence.push(
+          el && page.inChrome(el)
+            ? page.evidenceFor(
+                el,
+                `The page mentions it only in the site’s header or footer: ${note}.`,
+              )
+            : el
+              ? page.evidenceFor(
+                  el,
+                  `The first mention on the page is ${note}, ${Math.abs(gap)}px ${gap >= 0 ? 'below' : 'above'} the button.`,
+                )
+              : page.evidenceText(text, `The page mentions it away from the button: ${note}.`),
+        );
+      }
+      const name = hidden.name;
+      const cart = [ctx.page('cart_drawer', page.device), ctx.page('cart', page.device)].find(
+        (p) => name && p?.bodyText.toLowerCase().includes(name.toLowerCase()),
+      );
+      if (cart && name) {
+        evidence.push(
+          cart.evidenceText(
+            name,
+            `After our test visit added the product, the cart lists it as “${clip(name, 60)}”.`,
+          ),
+        );
+      }
+      return result.fail(evidence, {
+        summary: 'Add to cart starts a subscription that the purchase area does not mention.',
+        confidence: 0.9,
+      });
+    }
 
     // What Shopify's own product data says about this product's plans, when it was captured.
     const listed = listedPlans(page);

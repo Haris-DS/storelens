@@ -366,6 +366,7 @@ export function extractDomSnapshot(opts: ExtractOptions): DomSnapshot {
       selector: uniqueSelector(el).slice(0, 1000),
       interactive: interactiveTest(el),
     };
+    if (s.textDecorationLine.includes('line-through')) snap.struck = true;
     const ownId = idOf(el);
     if (ownId) snap.id = ownId.slice(0, 200);
     const role = el.getAttribute('role');

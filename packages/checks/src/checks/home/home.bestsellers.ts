@@ -1,5 +1,5 @@
 import { defineCheck, result } from '../../define-check';
-import { looksLikePrice } from '../../lib/prices';
+import { productCards } from '../../lib/shopify';
 
 export default defineCheck({
   id: 'home.bestsellers',
@@ -11,7 +11,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 3,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Homepage shows a product grid with prices',
   whyItMatters:
     'Many visitors want to see products and prices immediately; a featured-collection grid on the homepage shortens the path to the product page.',
@@ -36,25 +36,9 @@ export default defineCheck({
     const page = ctx.page('home', 'mobile') ?? ctx.page('home', 'desktop');
     if (!page) return result.notDetectable('The homepage could not be captured.');
 
-    const productLinks = page.linksMatching(/\/products\/[^/?#]+/, { visibleOnly: true });
-    const distinctProducts = new Set(productLinks.map((l) => l.href?.split('?')[0] ?? ''));
-
-    const priceEls = page.elements.filter(
-      (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text),
-    );
-
-    // Prices near product links (same card): any price element within 320px vertically of a product link.
-    const pricedProducts = new Set<string>();
-    for (const link of productLinks) {
-      const href = link.href?.split('?')[0] ?? '';
-      if (
-        priceEls.some(
-          (p) => Math.abs(p.box.y - link.box.y) <= 320 && Math.abs(p.box.x - link.box.x) <= 400,
-        )
-      ) {
-        pricedProducts.add(href);
-      }
-    }
+    const { cards, prices: priceEls } = productCards(page);
+    const distinctProducts = new Set(cards.keys());
+    const pricedProducts = new Set([...cards].filter(([, c]) => c.priced).map(([href]) => href));
 
     if (distinctProducts.size < 2) {
       return result.fail(
@@ -69,7 +53,7 @@ export default defineCheck({
       );
     }
 
-    const firstLink = productLinks[0];
+    const firstLink = [...cards.values()][0]?.links[0];
     const firstPrice = priceEls[0];
     const evidence = [];
     if (firstLink)

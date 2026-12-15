@@ -15,7 +15,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 2,
+  version: 3,
   title: 'Shipping and returns information sits next to the add-to-cart button',
   whyItMatters:
     '“How much is shipping?” and “Can I return it?” are the two questions shoppers ask right before tapping Add to cart; answering them there removes the hesitation.',

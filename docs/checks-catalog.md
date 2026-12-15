@@ -949,7 +949,7 @@ Steps:
 2. Install a subscription app that uses Shopify’s native selling plans (Settings → Apps and sales channels → Shopify App Store, category: subscriptions).
 3. Create a plan: e.g. every 30 / 60 days, 10–15% off, cancel anytime.
 4. Add the app’s purchase-options block to the product template (Online Store → Themes → Customize → Products → Default product → Add block), directly above the Buy buttons ({{themeName}}).
-5. Show the subscription price, the saving and “Cancel or skip anytime” in the option label.
+5. Show the subscription price, the saving, the delivery frequency and “Cancel or skip anytime” in the option label, with the one-time choice next to it, so nobody starts a subscription without seeing it.
 6. Place a test order to confirm the plan appears in checkout and the customer portal works.
 
 - _Free option:_ Several subscription apps have free plans; Shopify’s own Subscriptions app is free for basic plans.

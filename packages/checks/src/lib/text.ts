@@ -88,9 +88,12 @@ export const ESTIMATE_AT_CHECKOUT_RE = new RegExp(
   'i',
 );
 
-/** A recurring subscription schedule: "Delivered every 30 days", "Ships monthly". */
+/**
+ * A recurring subscription schedule: "Delivered every 30 days", "Ships monthly". "Every day" alone
+ * is how often a product is used ("Take it every day for 90 days"), not how often it is delivered.
+ */
 export const DELIVERY_CADENCE_RE =
-  /\b(every|each) (\d+|other|two|three|four|six|eight|twelve)? ?(days?|weeks?|months?)\b|\bevery (mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(delivered|delivery|deliveries|ships?|shipped|shipments?) (monthly|weekly|quarterly|bi-?weekly|bi-?monthly)\b|\b(monthly|weekly|quarterly) (delivery|deliveries|shipments?)\b/i;
+  /\b(every|each) (?:(?:\d+|other|two|three|four|six|eight|twelve) ?days?|(?:\d+|other|two|three|four|six|eight|twelve)? ?(?:weeks?|months?))\b|\bevery (mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(delivered|delivery|deliveries|ships?|shipped|shipments?) (monthly|weekly|quarterly|bi-?weekly|bi-?monthly)\b|\b(monthly|weekly|quarterly) (delivery|deliveries|shipments?)\b/i;
 
 /** A return-policy window: "30-day returns", "Return within 30 days". */
 export const RETURN_WINDOW_RE = /\b(returns?|returned|refunds?|exchanges?|money[- ]back)\b/i;
@@ -367,3 +370,34 @@ export function snippetAround(text: string, re: RegExp, context = 60): string | 
   const end = Math.min(text.length, m.index + m[0].length + context);
   return normalizeText(text.slice(start, end));
 }
+
+/**
+ * Wording that tells a shopper an order repeats: subscription terms in the larger store languages,
+ * or a delivery schedule.
+ */
+const RECURRING_ORDER_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:subscri(?:be|bed|ption|ptions)|auto-?(?:ship|renews?|renewal|deliver(?:y|ies)|replenish)|recurring (?:orders?|payments?|charges?|billing|deliver(?:y|ies)|shipments?|purchases?)|renews? (?:automatically|every|each|monthly|weekly|yearly|annually|until)|cancel(?: or (?:skip|pause))? any ?time|abo|abonnements?|abonnieren|s['’]abonner|suscr[ií]b\\p{L}*|suscripci[oó]n(?:es)?|abbonament\\p{L}*|assinaturas?|abonnemang|prenumer\\p{L}*|подписк\\p{L}*)(?![\\p{L}\\p{N}])|اشتراك|定期(?:便|購入|购)|订阅|訂閱|구독|${DELIVERY_CADENCE_RE.source}`,
+  'giu',
+);
+
+/** A newsletter or text-message sign-up also says "Subscribe". */
+const SIGN_UP_RE =
+  /\b(newsletter|e-?mails?|inbox|mailing list|sms|text (?:messages?|alerts?)|updates|first to know|(?:off|discount on) your (?:first|next) order)\b/i;
+
+/** The wording in a text that says an order repeats, with a few words around it. */
+export function recurringOrderWording(text: string): string | undefined {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  for (const m of clean.matchAll(RECURRING_ORDER_RE)) {
+    const around = clean.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60);
+    if (/^subscribed?$/i.test(m[0]) && SIGN_UP_RE.test(around)) continue;
+    const sentence = clean
+      .split(/(?<=[.!?][†‡*§]*)\s+/)
+      .find((s) => s.includes(m[0]) && s.length <= 100);
+    return (sentence ?? m[0]).replace(/[†‡*§]+$/, '');
+  }
+  return undefined;
+}
+
+/** A choice to buy once, next to a subscription. Not "one-time offer" or "take once daily". */
+export const ONE_TIME_RE =
+  /\b(?:one[- ]?time|single) (?:purchase|order|buy|delivery|payment)\b|^\W*one[- ]?time\W*$|\b(?:buy|purchase|order|deliver(?:ed)?) (?:just |only )?once\b|\beinmal(?:ige[rsn]? (?:kauf|lieferung|bestellung)|kauf)\b|\bachat unique\b|\bcompra [uú]nica\b/i;
