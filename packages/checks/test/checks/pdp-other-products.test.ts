@@ -316,3 +316,138 @@ describe('an ordinary link to another product inside the product’s own purchas
     );
   });
 });
+
+/*
+ * A recommendation card can hold the other product's own subscription selector. A `selling_plan`
+ * field says that some product has a subscription, not which one: its form or its place does. Here Vanilla Protein is sold once only and Chocolate Protein, in a card without a heading
+ * or recommendation class names, has the selector.
+ */
+describe('a recommendation card with the other product’s selling_plan selector', () => {
+  const vanillaPage = (options: ProductPageOptions) =>
+    productPage({ ...protein, title: 'Vanilla Protein', price: '$49.00', ...options });
+  const vanilla = { ...summary(4900, null), title: 'Vanilla Protein' };
+  const mobile = (ctx: CheckContext) => {
+    const page = ctx.page('product', 'mobile');
+    if (!page) throw new Error('no product page');
+    return page;
+  };
+  const replenishableNote =
+    'The product looks replenishable (the page mentions “Protein”) but offers no subscribe & save option.';
+
+  it.each([
+    ['without visible subscription copy', null, replenishableNote],
+    [
+      'with visible “Subscribe & save 15%” copy',
+      'Subscribe &amp; save 15%',
+      `${replenishableNote}\nThe subscription offer “Subscribe & save 15%” belongs to another product shown on the page, so it was not counted.`,
+    ],
+  ])('does not give the audited product a subscription %s', async (_n, offer, expected) => {
+    const ctx = await context(vanillaPage({ sellingPlanCard: { offer } }), vanilla);
+    const page = mobile(ctx);
+    const plans = page.select('[name="selling_plan"]');
+    expect(plans).toHaveLength(1);
+    for (const plan of plans) expect(belongsToOtherProduct(page, plan)).toBe(true);
+
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('fail');
+    expect(sub.summary).toBe('Replenishable product without a subscription option (hypothesis).');
+    expect(notes(sub)).toBe(expected);
+
+    // The card's struck-through $65.00 and “Save 20%” are not the audited product's either.
+    const price = evaluate(priceClarity, ctx);
+    expect(price.status).toBe('pass');
+    expect(price.summary).toBe('Price is clear.');
+    expect(notes(price)).toBe('Price shown: “$49.00” at 20px.');
+  });
+
+  it.each([
+    ['in its form', {}],
+    ['in a purchase-details section', { purchaseDetailsSection: true }],
+    [
+      'in a section with its price and a link to another flavour',
+      {
+        purchaseDetailsSection: true,
+        alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?' },
+      },
+    ],
+    [
+      'in a section with only a link to another flavour',
+      {
+        purchaseDetailsSection: 'offer',
+        alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?' },
+      },
+    ],
+  ] as [string, ProductPageOptions][])(
+    'still credits the audited product’s own subscription %s',
+    async (_n, options) => {
+      const ctx = await context(
+        vanillaPage({
+          subscriptionOffer: 'Subscribe &amp; save 10%',
+          sellingPlanCard: { offer: 'Subscribe &amp; save 15%' },
+          ...options,
+        }),
+        vanilla,
+      );
+      const page = mobile(ctx);
+      const owners = page
+        .select('[name="selling_plan"]')
+        .map((e) => [e.tag, belongsToOtherProduct(page, e)]);
+      expect(owners).toEqual([
+        ['input', false],
+        ['select', true],
+      ]);
+      const sub = evaluate(subscribe, ctx);
+      expect(sub.status).toBe('pass');
+      expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+      expect(notes(evaluate(priceClarity, ctx))).toContain('Price shown: “$49.00” at 20px.');
+      expect(notes(evaluate(priceClarity, ctx))).not.toMatch(/\$65\.00|\$52\.00|Save 20%/);
+    },
+  );
+
+  it.each([
+    ['below it, with only a link and the selector', { bare: true }],
+    ['in its own column, under the buy form', { inColumn: true }],
+  ])('does not credit a card %s', async (_n, card) => {
+    for (const offer of [null, 'Subscribe &amp; save 15%']) {
+      const ctx = await context(vanillaPage({ sellingPlanCard: { offer, ...card } }), vanilla);
+      const sub = evaluate(subscribe, ctx);
+      expect(sub.status, String(offer)).toBe('fail');
+      expect(notes(sub)).toContain(replenishableNote);
+      expect(notes(evaluate(priceClarity, ctx))).toBe('Price shown: “$49.00” at 20px.');
+    }
+  });
+
+  it('keeps own purchase options that name no form, next to a link to another flavour', async () => {
+    // Some page builders sync these fields to the buy form with a script.
+    const html = vanillaPage({
+      subscriptionOffer: 'Subscribe &amp; save 10%',
+      purchaseDetailsSection: 'offer',
+      alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?' },
+      sellingPlanCard: { offer: 'Subscribe &amp; save 15%' },
+    }).replaceAll(' form="product-form-template"', '');
+    const ctx = await context(html, vanilla);
+    const page = mobile(ctx);
+    expect(
+      page.select('[name="selling_plan"]').map((e) => [e.tag, belongsToOtherProduct(page, e)]),
+    ).toEqual([
+      ['input', false],
+      ['select', true],
+    ]);
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+  });
+
+  it('still credits the audited product’s own selling plan when no offer copy is recognised', async () => {
+    const ctx = await context(
+      vanillaPage({ subscriptionOffer: 'Monthly', sellingPlanCard: { offer: null } }),
+      vanilla,
+    );
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe(
+      'The product form includes a Shopify selling plan (subscription) option.',
+    );
+    expect(sub.evidence[0]?.selector).toContain('#product-form-template');
+  });
+});

@@ -272,8 +272,8 @@ const otherProductCache = new WeakMap<PageView, Set<number>>();
  * that link to one other product, and cards around a form that adds another product. A container
  * holding the page's title, its own product form or its purchase button is never one of them, so
  * the page's own price and offers are kept. A card around a link also stops short of the page's
- * own purchase details (its price and selling-plan inputs): an ordinary link to another product
- * (“Prefer chocolate?”) among them does not make them that product's.
+ * own purchase details (its price and its own selling-plan fields): an ordinary link to another
+ * product (“Prefer chocolate?”) among them does not make them that product's.
  */
 function otherProductElements(page: PageView): Set<number> {
   const cached = otherProductCache.get(page);
@@ -368,13 +368,42 @@ function otherProductElements(page: PageView): Set<number> {
       return value !== null && amounts.includes(Math.round(value * 100));
     };
     const ownPrice = prices.find(named) ?? prices[0];
-    const details = [
+    const selectorOf = (els: ElementSnapshot[]) =>
+      els.map((e) => `[${IDX_ATTR}="${e.idx}"]`).join(', ');
+    const holds = (node: Node, selector: string) =>
+      selector !== '' && (node.is(selector) || node.find(selector).length > 0);
+
+    // A selling-plan field says that a product has a subscription, not which product: a
+    // recommendation card can hold one too. Outside the page's own form (already a boundary), it
+    // is the page's own when its `form` attribute names that form.
+    const ownForms = [...ownIdx].map((i) => $(`form[${IDX_ATTR}="${i}"]`)).filter((f) => f.length);
+    const ownFormIds = new Set(ownForms.map((f) => f.attr('id')).filter((id) => id));
+    const formAttr = (e: ElementSnapshot) => $(`[${IDX_ATTR}="${e.idx}"]`).attr('form');
+    const plans = page.select('[name*="selling_plan"]').filter(notOthers);
+    const details = selectorOf([
       ...(ownPrice ? [ownPrice] : []),
-      ...page.select('[name*="selling_plan"]').filter(notOthers),
-    ];
-    const detailsSelector = details.map((e) => `[${IDX_ATTR}="${e.idx}"]`).join(', ');
-    const holdsDetails = (node: Node) =>
-      detailsSelector !== '' && (node.is(detailsSelector) || node.find(detailsSelector).length > 0);
+      ...plans.filter((e) => ownFormIds.has(formAttr(e))),
+    ]);
+    // One that names no form, but sits between the page's title and buy form or beside them, is
+    // the page's own too, unless it comes with a picture: a card shows its product, while a link
+    // among the purchase options is only text.
+    const titleSelector = title ? selectorOf([title]) : '';
+    const columns = ownForms
+      .map((f) => {
+        let node = f;
+        while (node.length > 0 && !pageLevel(node) && !holds(node, titleSelector))
+          node = node.parent();
+        return node;
+      })
+      .filter((node) => node.length > 0 && !pageLevel(node));
+    const loosePlans = selectorOf(
+      plans.filter(
+        (e) =>
+          formAttr(e) === undefined &&
+          formOf(page, e) === undefined &&
+          columns.some((c) => c.find(selectorOf([e])).length > 0),
+      ),
+    );
 
     const handlesIn = (node: Node) =>
       new Set(
@@ -387,11 +416,14 @@ function otherProductElements(page: PageView): Set<number> {
     $('a[href]').each((_i, n) => {
       const handle = productHandle($(n).attr('href'));
       if (!handle || handle === ownHandle) return;
-      const card = growCard($(n), (node) => {
-        if (holdsDetails(node)) return false;
+      const fits = (node: Node) => {
+        if (holds(node, details)) return false;
         const handles = handlesIn(node);
         return handles.size === 1 && handles.has(handle);
-      });
+      };
+      let card = growCard($(n), fits);
+      if (card && holds(card, loosePlans) && card.find('img').length === 0)
+        card = growCard($(n), (node) => fits(node) && !holds(node, loosePlans));
       // A link whose surroundings are the page's own is only that link (unless it is the page's
       // own purchase control).
       if (card) mark(card);

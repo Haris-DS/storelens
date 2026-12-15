@@ -165,11 +165,19 @@ export interface ProductPageOptions extends StoreChromeOptions {
   /**
    * Put the price and `subscriptionOffer` in a purchase-details section of their own, between the
    * title and the product form (the offer's inputs join the form through their `form` attribute),
-   * so the title and the buy form sit outside the section.
+   * so the title and the buy form sit outside the section. `'offer'` leaves the price outside too.
    */
-  purchaseDetailsSection?: boolean;
+  purchaseDetailsSection?: boolean | 'offer';
   /** An ordinary link to another product inside the purchase-details section. */
   alternativeLink?: { handle: string; text: string } | null;
+  /**
+   * A card for another product (Chocolate Protein, on sale) below this one, with that product's
+   * own `selling_plan` selector. It has no heading, recommendation class name or product form:
+   * only its `/products/…` links say whose it is. `offer` is its visible subscription copy.
+   * `bare` leaves only the product link and the selector; `inColumn` puts the card in this
+   * product's own column, under the buy form.
+   */
+  sellingPlanCard?: { offer: string | null; bare?: boolean; inColumn?: boolean } | null;
 }
 
 /** The other product in `recommendationCard`: a greens powder on sale, with subscribe & save. */
@@ -197,6 +205,21 @@ function recommendationCardMarkup(kind: 'dawn' | 'plain'): string {
     <div class="gp-pricing"><s class="gp-was">$59.99</s> <span class="gp-now">$39.99</span> <span class="gp-save">Save 33%</span></div>
     <p class="gp-meta">30 servings</p>
     <p class="gp-text">Subscribe &amp; save 15% on every order</p>
+  </div></div></div>`;
+}
+
+/** The other product in `sellingPlanCard`. */
+function sellingPlanCardMarkup({
+  offer,
+  bare = false,
+}: NonNullable<ProductPageOptions['sellingPlanCard']>): string {
+  const img = `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'></svg>" alt="Chocolate Protein" width="400" height="400" style="width:100%;height:auto">`;
+  return `<div class="gp-section"><div class="gp-row"><div class="gp-col">
+    ${bare ? '' : `<a href="/products/chocolate-protein" class="gp-image-link">${img}</a>`}
+    <a href="/products/chocolate-protein" class="gp-title">Chocolate Protein</a>
+    ${bare ? '' : '<div class="gp-pricing"><s class="gp-was">$65.00</s> <span class="gp-now">$52.00</span> <span class="gp-save">Save 20%</span></div>'}
+    ${offer ? `<p class="gp-text">${offer}</p>` : ''}
+    <label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="690015">Monthly</option></select></label>
   </div></div></div>`;
 }
 
@@ -231,6 +254,7 @@ export function productPage(options: ProductPageOptions = {}): string {
     subscriptionOffer = null,
     purchaseDetailsSection = false,
     alternativeLink = null,
+    sellingPlanCard = null,
     ...chrome
   } = options;
 
@@ -295,7 +319,8 @@ export function productPage(options: ProductPageOptions = {}): string {
   <div class="product__info">
     <h1 class="product__title">${title}</h1>
     ${ratingNearTitle ? '<div class="product-rating" aria-label="4.8 out of 5 stars"><span class="stars">★★★★★</span> <span class="rating-count">4.8 (212 reviews)</span></div>' : ''}
-    ${purchaseDetailsSection ? `<section class="purchase-details">${priceMarkup}${offerMarkup}${alternativeMarkup}</section>` : priceMarkup}
+    ${purchaseDetailsSection === true ? '' : priceMarkup}
+    ${purchaseDetailsSection ? `<section class="purchase-details">${purchaseDetailsSection === true ? priceMarkup : ''}${offerMarkup}${alternativeMarkup}</section>` : ''}
     ${urgency ? `<p class="inventory inventory--low">${urgency}</p>` : ''}
     ${countdown ? '<div class="countdown-timer" data-countdown="true">Sale ends in <span class="timer">02:14:09</span></div>' : ''}
     ${installmentsForm ? '<form method="post" action="/cart/add" id="product-form-installment-template" class="installment caption-large"><input type="hidden" name="id" value="123"><p class="shopify-installments">Pay in 4 interest-free installments of $12.25 with Shop Pay</p></form>' : ''}
@@ -311,6 +336,7 @@ export function productPage(options: ProductPageOptions = {}): string {
         </div>
       </form>
     </product-form>
+    ${sellingPlanCard?.inColumn ? sellingPlanCardMarkup(sellingPlanCard) : ''}
     ${shippingNote ? `<p class="product__shipping-note">${shippingNote}</p>` : ''}
     ${returnsNote ? `<p class="product__returns-note">${returnsNote}</p>` : ''}
     ${deliveryEstimate ? `<p class="delivery-estimate">${deliveryEstimate}</p>` : ''}
@@ -328,6 +354,7 @@ ${
     : ''
 }
 ${recommendationCard ? recommendationCardMarkup(recommendationCard) : ''}
+${sellingPlanCard && !sellingPlanCard.inColumn ? sellingPlanCardMarkup(sellingPlanCard) : ''}
 ${stickyAtc ? `<div class="sticky-atc" id="StickyAtc"><span class="price">${price}</span><button type="button" class="btn-primary sticky-atc__button">Add to cart</button></div>` : ''}
 `;
   return storeChrome(content, chrome);

@@ -52,7 +52,7 @@ function proteinProduct(
   compareAtPrice: number | null,
   options: ProductPageOptions,
 ): FixtureProduct {
-  const title = 'Daily Protein Powder';
+  const title = options.title ?? 'Daily Protein Powder';
   return {
     handle,
     html: productPage({
@@ -159,6 +159,29 @@ async function main() {
           purchaseDetailsSection: true,
           alternativeLink,
           recommendationCard,
+        }),
+      ),
+      // Vanilla Protein, sold once only, above an unlabelled card for Chocolate Protein that holds
+      // Chocolate's own subscription selector: without and with visible subscription copy, and
+      // next to a subscription of Vanilla's own.
+      ...(
+        [
+          ['vanilla-protein', 3010, null, null],
+          ['vanilla-protein-card-offer', 3011, 'Subscribe &amp; save 15%', null],
+          [
+            'vanilla-protein-own-offer',
+            3012,
+            'Subscribe &amp; save 15%',
+            'Subscribe &amp; save 10%',
+          ],
+        ] as const
+      ).map(([handle, id, offer, subscriptionOffer]) =>
+        proteinProduct(handle, id, 4900, null, {
+          title: 'Vanilla Protein',
+          price: '$49.00',
+          recommendationCard: null,
+          subscriptionOffer,
+          sellingPlanCard: { offer },
         }),
       ),
     ],
