@@ -2,8 +2,10 @@ import type { Page } from 'playwright';
 import {
   CartStateSchema,
   ProductSummarySchema,
+  SELLING_PLANS_MAX,
   type CartState,
   type ProductSummary,
+  type SellingPlans,
 } from '@storelens/shared';
 import { z } from 'zod';
 
@@ -36,6 +38,22 @@ const ShopifyProductJsonSchema = z.object({
       }),
     )
     .optional(),
+  // Malformed selling plans leave that field unknown; they never cost the rest of the product data.
+  requires_selling_plan: z.boolean().optional().catch(undefined),
+  selling_plan_groups: z
+    .array(
+      z.object({
+        selling_plans: z.array(
+          z.object({
+            id: z.union([z.number(), z.string()]).optional().catch(undefined),
+            name: z.string().optional().catch(undefined),
+            recurring_deliveries: z.boolean().optional().catch(undefined),
+          }),
+        ),
+      }),
+    )
+    .optional()
+    .catch(undefined),
 });
 export type ShopifyProductJson = z.infer<typeof ShopifyProductJsonSchema>;
 
@@ -51,6 +69,33 @@ function stripHtml(html: string): string {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** A plan's id as form fields submit it, or null when JSON parsing may have rounded it. */
+function sellingPlanId(id: number | string | undefined): string | null {
+  if (typeof id === 'number') return Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  return id !== undefined && /^\d{1,20}$/.test(id) ? id : null;
+}
+
+/**
+ * The product's selling plans. Undefined when the JSON leaves them out or contradicts itself (a
+ * required plan, or a group, without any plan): that is unknown, not "no plans".
+ */
+function toSellingPlans(p: ShopifyProductJson): SellingPlans | undefined {
+  const groups = p.selling_plan_groups;
+  if (!groups) return undefined;
+  const plans = groups.flatMap((g) => g.selling_plans);
+  if (plans.length === 0 && (groups.length > 0 || p.requires_selling_plan === true)) {
+    return undefined;
+  }
+  return {
+    count: plans.length,
+    plans: plans.slice(0, SELLING_PLANS_MAX).map((plan) => ({
+      id: sellingPlanId(plan.id),
+      name: (plan.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 100),
+      recurring: plan.recurring_deliveries ?? null,
+    })),
+  };
 }
 
 /** Normalize Shopify's `/products/<handle>.js` JSON into our ProductSummary. */
@@ -93,6 +138,7 @@ export function toProductSummary(
           .map((t) => t.trim())
           .filter(Boolean)
     ).slice(0, 100),
+    sellingPlans: toSellingPlans(p),
   });
   return { summary, firstAvailableVariantId: available?.id ?? null };
 }
