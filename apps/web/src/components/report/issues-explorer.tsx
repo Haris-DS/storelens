@@ -1,11 +1,13 @@
 'use client';
 
 import { Wrench } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { LensKey } from '@storelens/analytics';
 import { findingBasis } from '@storelens/shared';
 import { FindingCard, cn } from '@storelens/ui';
 import { proofPlanFor } from '@/lib/strategy';
+import { inPageTarget } from '@/lib/report-navigation';
 import { issueAnchor, SEVERITY_META, type IssueItem, type Severity } from '@/lib/report-model';
 import { FindingActions } from './finding-actions';
 
@@ -25,6 +27,12 @@ const SEVERITY_DOT: Record<Severity, string> = {
   medium: 'bg-primary',
   low: 'bg-muted-foreground',
 };
+
+/** The tab that lists an item when no lens is chosen. */
+function tabOf(item: IssueItem): Tab {
+  if (item.severity !== null) return item.technical ? 'technical' : 'all';
+  return item.finding.status === 'pass' ? 'passed' : 'unverified';
+}
 
 /**
  * Interactive issue list: filter by severity (Critical → Low, plus passed and unverifiable
@@ -47,6 +55,25 @@ export function IssuesExplorer({
 }) {
   const [tab, setTab] = useState<Tab>('all');
   const [lens, setLens] = useState<LensKey | 'all'>('all');
+
+  // Links elsewhere in the report ("Fix", roadmap items) can point to a card that the current
+  // filters hide. Show it before the browser follows the link, which otherwise does nothing.
+  useEffect(() => {
+    if (print) return;
+    const reveal = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+      const id = inPageTarget(link?.getAttribute('href') ?? null);
+      if (!id || document.getElementById(id)) return;
+      const item = items.find((i) => issueAnchor(i.finding.checkId) === id);
+      if (!item) return;
+      flushSync(() => {
+        setLens('all');
+        setTab(tabOf(item));
+      });
+    };
+    document.addEventListener('click', reveal, true);
+    return () => document.removeEventListener('click', reveal, true);
+  }, [items, print]);
 
   const counts = useMemo(() => {
     const all = items.filter((i) => i.severity);

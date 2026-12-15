@@ -333,6 +333,8 @@ export function FindingCard({
     <article
       id={id}
       className={cn(
+        // Links to a card stop below the sticky header (and the menu strip on small screens).
+        'scroll-mt-40 lg:scroll-mt-32',
         'rounded-xl border border-border border-l-4 bg-card p-4 shadow-sm sm:p-5',
         toneBorder[tone],
         finding.progress === 'done' && 'opacity-70',

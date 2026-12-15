@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -21,6 +21,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { cn } from '@storelens/ui';
+import { useReportNavigation } from './use-report-navigation';
 
 export type ReportSectionId =
   | 'overview'
@@ -69,25 +70,23 @@ export interface SidebarSection {
   badge?: number;
 }
 
-/** Highlights the section currently in view. */
-function useActiveSection(ids: string[]): string | null {
-  const [active, setActive] = useState<string | null>(ids[0] ?? null);
-  useEffect(() => {
-    const els = ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
-    if (els.length === 0) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
-      },
-      { rootMargin: '-80px 0px -60% 0px', threshold: 0 },
-    );
-    els.forEach((e) => obs.observe(e));
-    return () => obs.disconnect();
-  }, [ids]);
-  return active;
+/** Space kept between the highlighted item and the edge of the menu, so its neighbours show. */
+const REVEAL_PX = 48;
+
+/** Scrolls the menu itself (never the page) so the highlighted item can be seen. */
+function revealActive(nav: HTMLElement | null) {
+  const item = nav?.querySelector('[aria-current]');
+  if (!nav || !item) return;
+  const menu = nav.getBoundingClientRect();
+  const box = item.getBoundingClientRect();
+  if (menu.width === 0) return; // the menu of the other screen size
+  const off = (start: number, end: number, from: number, to: number) =>
+    start < from + REVEAL_PX || end > to - REVEAL_PX ? (start + end - from - to) / 2 : 0;
+  nav.scrollBy({
+    left: off(box.left, box.right, menu.left, menu.right),
+    top: off(box.top, box.bottom, menu.top, menu.bottom),
+    behavior: 'instant',
+  });
 }
 
 /**
@@ -101,7 +100,13 @@ export function ReportSidebar({
   sections: SidebarSection[];
   footer?: React.ReactNode;
 }) {
-  const active = useActiveSection(sections.map((s) => s.id));
+  const active = useReportNavigation(sections.map((s) => s.id));
+  const strip = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    revealActive(strip.current);
+    revealActive(sidebar.current);
+  }, [active]);
   const link = (s: SidebarSection, vertical: boolean) => {
     const Icon = ICONS[s.id];
     const on = active === s.id;
@@ -131,6 +136,7 @@ export function ReportSidebar({
   return (
     <>
       <nav
+        ref={strip}
         aria-label="Report sections"
         className="sticky top-16 z-20 -mx-4 overflow-x-auto border-b border-border bg-background/85 px-4 py-2 backdrop-blur lg:hidden print:hidden"
       >
@@ -138,8 +144,9 @@ export function ReportSidebar({
       </nav>
       <aside className="hidden lg:block print:hidden">
         <nav
+          ref={sidebar}
           aria-label="Report sections"
-          className="sticky top-20 max-h-[calc(100dvh-6rem)] space-y-0.5 overflow-y-auto overscroll-contain"
+          className="sticky top-20 max-h-[calc(100dvh-6rem)] space-y-0.5 overflow-y-auto"
         >
           <div className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
             Report
