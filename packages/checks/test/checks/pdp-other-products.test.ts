@@ -404,12 +404,9 @@ describe('a recommendation card with the other product’s selling_plan selector
     },
   );
 
-  it.each([
-    ['below it, with only a link and the selector', { bare: true }],
-    ['in its own column, under the buy form', { inColumn: true }],
-  ])('does not credit a card %s', async (_n, card) => {
+  it('does not credit a card below it with only a link and the selector', async () => {
     for (const offer of [null, 'Subscribe &amp; save 15%']) {
-      const ctx = await context(vanillaPage({ sellingPlanCard: { offer, ...card } }), vanilla);
+      const ctx = await context(vanillaPage({ sellingPlanCard: { offer, bare: true } }), vanilla);
       const sub = evaluate(subscribe, ctx);
       expect(sub.status, String(offer)).toBe('fail');
       expect(notes(sub)).toContain(replenishableNote);
@@ -417,25 +414,17 @@ describe('a recommendation card with the other product’s selling_plan selector
     }
   });
 
-  it('keeps own purchase options that name no form, next to a link to another flavour', async () => {
-    // Some page builders sync these fields to the buy form with a script.
-    const html = vanillaPage({
-      subscriptionOffer: 'Subscribe &amp; save 10%',
-      purchaseDetailsSection: 'offer',
-      alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?' },
-      sellingPlanCard: { offer: 'Subscribe &amp; save 15%' },
-    }).replaceAll(' form="product-form-template"', '');
-    const ctx = await context(html, vanilla);
-    const page = mobile(ctx);
-    expect(
-      page.select('[name="selling_plan"]').map((e) => [e.tag, belongsToOtherProduct(page, e)]),
-    ).toEqual([
-      ['input', false],
-      ['select', true],
-    ]);
-    const sub = evaluate(subscribe, ctx);
-    expect(sub.status).toBe('pass');
-    expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+  it('does not let the card hide a missing original price on a discounted product', async () => {
+    const ctx = await context(vanillaPage({ sellingPlanCard: { offer: null } }), {
+      ...vanilla,
+      compareAtPrice: 5900,
+    });
+    const price = evaluate(priceClarity, ctx);
+    expect(price.status).toBe('fail');
+    expect(price.summary).toBe(
+      'Price issues: the product is discounted but the original price is not shown.',
+    );
+    expect(notes(price)).toBe('Price shown: “$49.00” at 20px.');
   });
 
   it('still credits the audited product’s own selling plan when no offer copy is recognised', async () => {
@@ -449,5 +438,151 @@ describe('a recommendation card with the other product’s selling_plan selector
       'The product form includes a Shopify selling plan (subscription) option.',
     );
     expect(sub.evidence[0]?.selector).toContain('#product-form-template');
+  });
+});
+
+/*
+ * An option that no form claims, next to a link to another product in the page's own purchase
+ * area, could be either product's: a card's options and the page's own options beside a flavour
+ * link have the same markup. The check then says what is missing instead of guessing.
+ */
+describe('a subscription option whose product the capture does not settle', () => {
+  const flavourLink = { handle: 'chocolate-protein', text: 'Prefer chocolate?' };
+  const vanillaContext = (options: ProductPageOptions) =>
+    context(productPage({ ...protein, title: 'Vanilla Protein', price: '$49.00', ...options }), {
+      ...summary(4900, null),
+      title: 'Vanilla Protein',
+    });
+  const ownOptions: ProductPageOptions = {
+    subscriptionOffer: 'Subscribe &amp; save 10%',
+    purchaseDetailsSection: 'offer',
+  };
+  const unconnected = (quote: string) =>
+    `A subscription option${quote} is shown next to a link to another product, and nothing in the capture connects it to this product’s purchase form. Whether it belongs to this product could not be determined.`;
+  const othersOnly = (what: string) =>
+    `The page’s own purchase area was not found in the capture, and the only subscription ${what} belongs to another product. Whether this product offers a subscription could not be determined.`;
+  const expectUndecided = (ctx: CheckContext, summaryText: string) => {
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('not_detectable');
+    expect(sub.summary).toBe(summaryText);
+    expect(sub.evidence).toEqual([]);
+  };
+  const expectOwnPriceOnly = (ctx: CheckContext) => {
+    const price = evaluate(priceClarity, ctx);
+    expect(price.status).toBe('pass');
+    expect(notes(price)).toBe('Price shown: “$49.00” at 20px.');
+  };
+
+  it.each([
+    ['text-only', null, { bare: true }, ''],
+    ['text-only', 'Subscribe &amp; save 15%', { bare: true }, ' (“Subscribe & save 15%”)'],
+    ['full', null, {}, ''],
+    ['full', 'Subscribe &amp; save 15%', {}, ' (“Subscribe & save 15%”)'],
+  ] as const)(
+    'is not decided for a %s card in the product’s own column (copy: %s)',
+    async (_n, offer, card, quote) => {
+      const ctx = await vanillaContext({ sellingPlanCard: { offer, inColumn: true, ...card } });
+      expectUndecided(ctx, unconnected(quote));
+      expectOwnPriceOnly(ctx);
+    },
+  );
+
+  it('is not decided when the link and the selector sit loose in the product’s own column', async () => {
+    const html = productPage({ ...protein, price: '$49.00', shippingNote: 'SLOT' }).replace(
+      '<p class="product__shipping-note">SLOT</p>',
+      '<a href="/products/chocolate-protein">Chocolate Protein</a> <p>Subscribe &amp; save 15%</p> <select name="selling_plan"><option value="">One-time purchase</option><option value="690015">Monthly</option></select>',
+    );
+    const ctx = await context(html, summary(4900, null));
+    expectUndecided(ctx, unconnected(' (“Subscribe & save 15%”)'));
+  });
+
+  it.each([
+    ['a picture link', { ...flavourLink, picture: true }],
+    ['a text link', flavourLink],
+  ])('is not decided for own options that name no form beside %s', async (_n, alternativeLink) => {
+    const ctx = await vanillaContext({ ...ownOptions, offerNamesForm: false, alternativeLink });
+    expectUndecided(ctx, unconnected(' (“Subscribe & save 10%”)'));
+    expectOwnPriceOnly(ctx);
+  });
+
+  it.each([
+    ['name the product’s form, beside a picture link', { ...flavourLink, picture: true }, true],
+    ['name the product’s form, beside a text link', flavourLink, true],
+    ['name no form, with no other product beside them', null, false],
+  ])('is the product’s own when the options %s', async (_n, alternativeLink, offerNamesForm) => {
+    const ctx = await vanillaContext({ ...ownOptions, offerNamesForm, alternativeLink });
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+    expect(notes(evaluate(priceClarity, ctx))).toContain('Price shown: “$49.00” at 20px.');
+  });
+
+  it('does not hold back a confirmed offer because another option is unclear', async () => {
+    const ctx = await vanillaContext({
+      subscriptionOffer: 'Subscribe &amp; save 10%',
+      sellingPlanCard: { offer: 'Subscribe &amp; save 15%', bare: true, inColumn: true },
+    });
+    const sub = evaluate(subscribe, ctx);
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+  });
+
+  it.each([
+    ['without copy', null, undefined, 'option on the page'],
+    ['with copy', 'Subscribe &amp; save 15%', undefined, 'offer (“Subscribe & save 15%”)'],
+    ['with its own add-to-cart button', null, 'button', 'option on the page'],
+    ['with a quick-add form that names no product', null, 'form', 'option on the page'],
+  ] as const)(
+    'is not decided when the own purchase area is missing and only a card %s has a plan',
+    async (_n, offer, addToCart, what) => {
+      const ctx = await vanillaContext({
+        purchaseForm: false,
+        sellingPlanCard: { offer, ...(addToCart ? { addToCart } : {}) },
+      });
+      expectUndecided(ctx, othersOnly(what));
+      expectOwnPriceOnly(ctx);
+    },
+  );
+
+  const selector =
+    '<select name="selling_plan"><option value="">One-time purchase</option><option value="690015">Monthly</option></select>';
+
+  it('keeps own subscription copy next to a pack-size card that names another product', async () => {
+    const html = productPage({ ...protein, price: '$49.00', shippingNote: 'SLOT' }).replace(
+      '<p class="product__shipping-note">SLOT</p>',
+      `<p>Subscribe &amp; save 10%</p>
+       <div class="pack"><a href="/products/chocolate-protein">Chocolate Protein</a>
+         <form method="post" action="/cart/add"><input type="hidden" name="product-id" value="4002">${selector}<button type="submit">Add to cart</button></form></div>`,
+    );
+    const sub = evaluate(subscribe, await context(html, summary(4900, null)));
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+  });
+
+  it('does not credit a headline above other products’ cards', async () => {
+    const card = (handle: string) =>
+      `<div><a href="/products/${handle}">${handle}</a> ${selector}</div>`;
+    const html = productPage({ ...protein, price: '$49.00' }).replace(
+      '</main>',
+      `<section><h2>Subscribe &amp; save 15%</h2>${card('chocolate-protein')}${card('strawberry-protein')}</section></main>`,
+    );
+    const sub = evaluate(subscribe, await context(html, summary(4900, null)));
+    expect(sub.status).toBe('fail');
+    expect(notes(sub)).toContain(
+      'The subscription offer “Subscribe & save 15%” belongs to another product shown on the page, so it was not counted.',
+    );
+  });
+
+  it('is not decided when the own price is missing along with the purchase area', async () => {
+    const html = productPage({
+      ...protein,
+      price: 'SLOT',
+      purchaseForm: false,
+      sellingPlanCard: { offer: null },
+    }).replace('SLOT', '');
+    expectUndecided(
+      await context(html, summary(4900, null)),
+      'The page’s own purchase area was not found in the capture, so the subscription option on the page could not be matched to this product. Whether this product offers a subscription could not be determined.',
+    );
   });
 });

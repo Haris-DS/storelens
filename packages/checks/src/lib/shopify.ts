@@ -265,49 +265,131 @@ function productHandle(href: string | undefined): string | undefined {
   }
 }
 
-const otherProductCache = new WeakMap<PageView, Set<number>>();
+/**
+ * Whose a subscription option or offer on a product page is: the page's own product's, another
+ * product's, or `unclear` when the capture does not settle it.
+ */
+export type OfferOwner = 'own' | 'other' | 'unclear';
+
+interface PageProducts {
+  /** Elements that show another product than the page's. */
+  other: Set<number>;
+  /** Whether the page's own purchase button was captured. */
+  purchaseArea: boolean;
+  ownerOf: (el: ElementSnapshot) => OfferOwner;
+}
+
+const pageProductsCache = new WeakMap<PageView, PageProducts>();
 
 /**
- * Elements that show another product than the page's: recommendation and related sections, cards
- * that link to one other product, and cards around a form that adds another product. A container
- * holding the page's title, its own product form or its purchase button is never one of them, so
- * the page's own price and offers are kept. A card around a link also stops short of the page's
- * own purchase details (its price and its own selling-plan fields): an ordinary link to another
+ * Which parts of a product page belong to which product.
+ *
+ * Other products' elements are recommendation and related sections, cards that link to one other
+ * product, and cards around a form that adds another product. A container holding the page's
+ * title, its own product form or its purchase button is never one of them, so the page's own
+ * price and offers are kept. A card around a link also stops short of the page's own purchase
+ * details (its price and the selling-plan fields that name its form): an ordinary link to another
  * product (“Prefer chocolate?”) among them does not make them that product's.
+ *
+ * A selling-plan field says that a product has a subscription, not which product. Its form
+ * settles that. A field without a form is another product's inside that product's own section.
+ * In the page's purchase area it is the page's, unless a link to another product stands next to
+ * it: a card's options and the page's own options beside a flavour link look the same there, so
+ * the answer is `unclear`.
  */
-function otherProductElements(page: PageView): Set<number> {
-  const cached = otherProductCache.get(page);
+function pageProducts(page: PageView): PageProducts {
+  const cached = pageProductsCache.get(page);
   if (cached) return cached;
-  const out = new Set<number>();
-  otherProductCache.set(page, out);
 
   const $ = page.$;
+  type Node = ReturnType<typeof $>;
   const forms = productForms(page);
   const ownHandle = page.capture.product?.handle?.toLowerCase() ?? productHandle(page.url);
-
-  const ownIdx = new Set<number>(forms.own.map((f) => f.idx));
   const title = productTitle(page);
-  if (title) ownIdx.add(title.idx);
   const atc = primaryAddToCart(page);
-  if (atc) {
-    const form = formOf(page, atc);
-    ownIdx.add(form && !forms.other.has(form.idx) ? form.idx : atc.idx);
-  }
-  const ownSelector = [...ownIdx].map((i) => `[${IDX_ATTR}="${i}"]`).join(', ');
-  type Node = ReturnType<typeof $>;
-  const holdsOwn = (node: Node) =>
-    ownSelector !== '' && (node.is(ownSelector) || node.find(ownSelector).length > 0);
+
+  const selectorOf = (idxs: Iterable<number>) =>
+    [...idxs].map((i) => `[${IDX_ATTR}="${i}"]`).join(', ');
+  const nodeOf = (idx: number): Node => $(selectorOf([idx]));
+  const holds = (node: Node, selector: string) =>
+    selector !== '' && (node.is(selector) || node.find(selector).length > 0);
   const pageLevel = (node: Node) => {
     const tag = String(node.prop('tagName') ?? '').toLowerCase();
     return tag === '' || PAGE_LEVEL_TAGS.has(tag);
   };
-  const mark = (node: Node) => {
+  const within = (node: Node, container: Node) => {
+    const target: unknown = container.get(0);
+    return [...node.toArray(), ...node.parents().toArray()].some((n) => n === target);
+  };
+  /** The containers of a node below page level, innermost first. */
+  const containersOf = (node: Node): Node[] => {
+    const out: Node[] = [];
+    for (let n = node.parent(); n.length > 0 && !pageLevel(n); n = n.parent()) out.push(n);
+    return out;
+  };
+  const mark = (node: Node, into: Set<number>) => {
     for (const n of [...node.toArray(), ...node.find(`[${IDX_ATTR}]`).toArray()]) {
       const raw = (n as { attribs?: Record<string, string> }).attribs?.[IDX_ATTR];
       const idx = raw === undefined ? Number.NaN : Number.parseInt(raw, 10);
-      if (Number.isFinite(idx)) out.add(idx);
+      if (Number.isFinite(idx)) into.add(idx);
     }
   };
+  const order = new Map<unknown, number>(
+    $('*')
+      .toArray()
+      .map((n, i) => [n, i]),
+  );
+  const at = (node: Node) => order.get(node.get(0)) ?? -1;
+
+  const inNamedSection = (node: Node) => {
+    const names = [...String(node.attr('class') ?? '').split(/\s+/), String(node.attr('id') ?? '')];
+    const tag = String(node.prop('tagName') ?? '').toLowerCase();
+    return tag.includes('-') || names.some((c) => c !== '' && OTHER_PRODUCTS_NAME_RE.test(c));
+  };
+  const namedSections = $(OTHER_PRODUCTS_SELECTOR)
+    .toArray()
+    .map((n) => $(n))
+    .filter((node) => inNamedSection(node) && !pageLevel(node));
+  const otherLinks: { node: Node; handle: string }[] = [];
+  if (ownHandle) {
+    $('a[href]').each((_i, a) => {
+      const handle = productHandle($(a).attr('href'));
+      if (handle && handle !== ownHandle) otherLinks.push({ node: $(a), handle });
+    });
+  }
+  const otherLinkNodes = new Set<unknown>(otherLinks.map((l) => l.node.get(0)));
+
+  // The page's own purchase form or button. One that stands with another product, in a section of
+  // its own without the page's title or price, is that product's: the page's was not captured.
+  const productPrice = pricesNamedByProduct(page);
+  const standsWithOtherProduct = (idx: number) => {
+    const around = containersOf(nodeOf(idx));
+    const ownParts = selectorOf([
+      ...(title ? [title.idx] : []),
+      ...page.elements
+        .filter((e) => e.visible && e.text.length <= 40 && productPrice(e.text))
+        .map((e) => e.idx),
+    ]);
+    if (around.some((node) => holds(node, ownParts))) return false;
+    return around.some(
+      (node) =>
+        namedSections.some((s) => s.get(0) === node.get(0)) ||
+        node
+          .find('a[href]')
+          .toArray()
+          .some((a) => otherLinkNodes.has(a)),
+    );
+  };
+  const purchase = new Set<number>(forms.own.map((f) => f.idx));
+  let purchaseArea = false;
+  if (atc) {
+    const form = formOf(page, atc);
+    const idx = form && !forms.other.has(form.idx) ? form.idx : atc.idx;
+    purchaseArea = purchase.has(idx) || !standsWithOtherProduct(idx);
+    if (purchaseArea) purchase.add(idx);
+  }
+  const ownSelector = selectorOf([...purchase, ...(title ? [title.idx] : [])]);
+  const holdsOwn = (node: Node) => holds(node, ownSelector);
   /** The largest container above `start` (at most CARD_DEPTH levels) that `fits`. */
   const growCard = (start: Node, fits: (node: Node) => boolean): Node | undefined => {
     let card: Node | undefined;
@@ -322,125 +404,192 @@ function otherProductElements(page: PageView): Set<number> {
   };
 
   // Recommendation, related and complementary sections.
-  $(OTHER_PRODUCTS_SELECTOR).each((_i, n) => {
-    const node = $(n);
-    const names = [...String(node.attr('class') ?? '').split(/\s+/), String(node.attr('id') ?? '')];
-    const tag = String(node.prop('tagName') ?? '').toLowerCase();
-    const named =
-      tag.includes('-') || names.some((c) => c !== '' && OTHER_PRODUCTS_NAME_RE.test(c));
-    if (named && !pageLevel(node) && !holdsOwn(node)) mark(node);
-  });
-
-  // Cards that link to exactly one other product.
-  if (ownHandle) {
-    const inOtherLink = (e: ElementSnapshot) =>
-      $(`[${IDX_ATTR}="${e.idx}"]`)
-        .closest('a[href]')
-        .toArray()
-        .some((a) => {
-          const h = productHandle((a as { attribs?: Record<string, string> }).attribs?.href);
-          return h !== undefined && h !== ownHandle;
-        });
-    const inOtherForm = (e: ElementSnapshot) => {
-      const form = formOf(page, e);
-      return form !== undefined && forms.other.has(form.idx);
-    };
-    const notOthers = (e: ElementSnapshot) => !out.has(e.idx) && !inOtherForm(e) && !inOtherLink(e);
-    // The page's own price: the first price after the title that the product data names (its
-    // price or compare-at price), else the first price after the title.
-    const after = title?.idx ?? -1;
-    const prices = page.elements
-      .filter(
-        (e) =>
-          e.visible &&
-          e.idx > after &&
-          e.text.length <= 40 &&
-          looksLikePrice(e.text) &&
-          notOthers(e),
-      )
-      .sort((a, b) => a.idx - b.idx);
-    const product = page.capture.product;
-    const amounts = product
-      ? [product.price, product.compareAtPrice].filter((a): a is number => a !== null && a > 0)
-      : [];
-    const named = (e: ElementSnapshot) => {
-      const value = parsePrice(e.text);
-      return value !== null && amounts.includes(Math.round(value * 100));
-    };
-    const ownPrice = prices.find(named) ?? prices[0];
-    const selectorOf = (els: ElementSnapshot[]) =>
-      els.map((e) => `[${IDX_ATTR}="${e.idx}"]`).join(', ');
-    const holds = (node: Node, selector: string) =>
-      selector !== '' && (node.is(selector) || node.find(selector).length > 0);
-
-    // A selling-plan field says that a product has a subscription, not which product: a
-    // recommendation card can hold one too. Outside the page's own form (already a boundary), it
-    // is the page's own when its `form` attribute names that form.
-    const ownForms = [...ownIdx].map((i) => $(`form[${IDX_ATTR}="${i}"]`)).filter((f) => f.length);
-    const ownFormIds = new Set(ownForms.map((f) => f.attr('id')).filter((id) => id));
-    const formAttr = (e: ElementSnapshot) => $(`[${IDX_ATTR}="${e.idx}"]`).attr('form');
-    const plans = page.select('[name*="selling_plan"]').filter(notOthers);
-    const details = selectorOf([
-      ...(ownPrice ? [ownPrice] : []),
-      ...plans.filter((e) => ownFormIds.has(formAttr(e))),
-    ]);
-    // One that names no form, but sits between the page's title and buy form or beside them, is
-    // the page's own too, unless it comes with a picture: a card shows its product, while a link
-    // among the purchase options is only text.
-    const titleSelector = title ? selectorOf([title]) : '';
-    const columns = ownForms
-      .map((f) => {
-        let node = f;
-        while (node.length > 0 && !pageLevel(node) && !holds(node, titleSelector))
-          node = node.parent();
-        return node;
-      })
-      .filter((node) => node.length > 0 && !pageLevel(node));
-    const loosePlans = selectorOf(
-      plans.filter(
-        (e) =>
-          formAttr(e) === undefined &&
-          formOf(page, e) === undefined &&
-          columns.some((c) => c.find(selectorOf([e])).length > 0),
-      ),
-    );
-
-    const handlesIn = (node: Node) =>
-      new Set(
-        node
-          .find('a[href]')
-          .toArray()
-          .map((a) => productHandle((a as { attribs?: Record<string, string> }).attribs?.href))
-          .filter((h): h is string => h !== undefined),
-      );
-    $('a[href]').each((_i, n) => {
-      const handle = productHandle($(n).attr('href'));
-      if (!handle || handle === ownHandle) return;
-      const fits = (node: Node) => {
-        if (holds(node, details)) return false;
-        const handles = handlesIn(node);
-        return handles.size === 1 && handles.has(handle);
-      };
-      let card = growCard($(n), fits);
-      if (card && holds(card, loosePlans) && card.find('img').length === 0)
-        card = growCard($(n), (node) => fits(node) && !holds(node, loosePlans));
-      // A link whose surroundings are the page's own is only that link (unless it is the page's
-      // own purchase control).
-      if (card) mark(card);
-      else if (!holdsOwn($(n))) mark($(n));
-    });
-  }
+  const other = new Set<number>();
+  for (const node of namedSections) if (!holdsOwn(node)) mark(node, other);
+  // Sections and cards that say themselves which product they show.
+  const identified = new Set(other);
 
   // Cards around forms that add another product (pack-size and upsell cards).
-  const otherForms = forms.all.filter((f) => forms.other.has(f.idx));
-  const formSelector = (idxs: number[]) => idxs.map((i) => `[${IDX_ATTR}="${i}"]`).join(', ');
-  const notOther = formSelector(forms.all.filter((f) => !forms.other.has(f.idx)).map((f) => f.idx));
-  for (const form of otherForms) {
-    const node = $(`[${IDX_ATTR}="${form.idx}"]`);
+  const notOther = selectorOf(forms.all.filter((f) => !forms.other.has(f.idx)).map((f) => f.idx));
+  for (const idx of forms.other) {
+    const node = nodeOf(idx);
     if (node.length === 0) continue;
-    mark(growCard(node, (parent) => notOther === '' || parent.find(notOther).length === 0) ?? node);
+    mark(
+      growCard(node, (parent) => notOther === '' || parent.find(notOther).length === 0) ?? node,
+      identified,
+    );
   }
+
+  /** The form a field submits with: the one its `form` attribute names, else the one around it. */
+  const formFor = (e: ElementSnapshot) => {
+    const named = nodeOf(e.idx).attr('form');
+    if (named === undefined) return formOf(page, e);
+    return page.elements.find((f) => f.tag === 'form' && f.id === named);
+  };
+  const plans = page.select('[name*="selling_plan"]');
+  const ownPlans = plans.filter((e) => {
+    const form = formFor(e);
+    return form !== undefined && purchase.has(form.idx);
+  });
+
+  const inOtherLink = (e: ElementSnapshot) =>
+    nodeOf(e.idx)
+      .closest('a[href]')
+      .toArray()
+      .some((a) => otherLinkNodes.has(a));
+  const inOtherForm = (e: ElementSnapshot) => {
+    const form = formOf(page, e);
+    return form !== undefined && forms.other.has(form.idx);
+  };
+  // The page's own price: the first price after the title that the product data names (its
+  // price or compare-at price), else the first price after the title.
+  const after = title?.idx ?? -1;
+  const prices = page.elements
+    .filter(
+      (e) =>
+        e.visible &&
+        e.idx > after &&
+        e.text.length <= 40 &&
+        looksLikePrice(e.text) &&
+        !other.has(e.idx) &&
+        !inOtherForm(e) &&
+        !inOtherLink(e),
+    )
+    .sort((a, b) => a.idx - b.idx);
+  const namedPrice = prices.find((e) => productPrice(e.text));
+  const ownPrice = namedPrice ?? prices[0];
+
+  // Cards that link to exactly one other product.
+  const details = selectorOf([...(ownPrice ? [ownPrice.idx] : []), ...ownPlans.map((e) => e.idx)]);
+  const handlesIn = (node: Node) =>
+    new Set(
+      node
+        .find('a[href]')
+        .toArray()
+        .map((a) => productHandle($(a).attr('href')))
+        .filter((h): h is string => h !== undefined),
+    );
+  for (const { node, handle } of otherLinks) {
+    const card = growCard(node, (parent) => {
+      if (holds(parent, details)) return false;
+      const handles = handlesIn(parent);
+      return handles.size === 1 && handles.has(handle);
+    });
+    // A link whose surroundings are the page's own is only that link (unless it is the page's
+    // own purchase control).
+    if (card) mark(card, other);
+    else if (!holdsOwn(node)) mark(node, other);
+  }
+  for (const idx of identified) other.add(idx);
+
+  // The purchase area: the smallest container with the title and the page's own form or button.
+  // Without one below page level, everything between the two; without a purchase form or button,
+  // the title's own section.
+  const titleNode = title ? nodeOf(title.idx) : undefined;
+  const purchaseNodes = [...purchase].map(nodeOf).filter((n) => n.length > 0);
+  const area = ((): Node | undefined => {
+    const start = titleNode ?? purchaseNodes[0];
+    if (!start) return undefined;
+    if (!titleNode || purchaseNodes.length === 0) return containersOf(start).at(-1);
+    const titleSelector = selectorOf([title?.idx ?? -1]);
+    return purchaseNodes
+      .map((n) => containersOf(n).find((c) => holds(c, titleSelector)))
+      .filter((c): c is Node => c !== undefined)
+      .sort((a, b) => at(b) - at(a))[0];
+  })();
+  const flat = titleNode ? [titleNode, ...purchaseNodes].map(at) : [];
+  const inArea = (node: Node) =>
+    area
+      ? within(node, area)
+      : flat.length > 1 && at(node) > Math.min(...flat) && at(node) < Math.max(...flat);
+
+  // Links to other products that could be what a nearby option belongs to: not those in sections
+  // and cards that say which product they show, nor those inside the page's own form.
+  const purchaseSelector = selectorOf(purchase);
+  const rivals = otherLinks
+    .map((l) => l.node)
+    .filter(
+      (n) =>
+        !identified.has(Number(n.attr(IDX_ATTR) ?? Number.NaN)) &&
+        (purchaseSelector === '' || n.closest(purchaseSelector).length === 0),
+    );
+  // What separates an option from such a link: the page's title, price, purchase form and the
+  // plans that name it. A price counts when the product data names it or it comes before any link.
+  const between = (from: number, to: number, pos: number) =>
+    pos > Math.min(from, to) && pos < Math.max(from, to);
+  const ownPriceKnown =
+    ownPrice !== undefined &&
+    (ownPrice === namedPrice ||
+      !rivals.some((n) =>
+        between(titleNode ? at(titleNode) : -1, at(nodeOf(ownPrice.idx)), at(n)),
+      ));
+  const anchors = [
+    ...(titleNode ? [at(titleNode)] : []),
+    ...purchaseNodes.map(at),
+    ...(ownPrice && ownPriceKnown ? [at(nodeOf(ownPrice.idx))] : []),
+    ...ownPlans.map((e) => at(nodeOf(e.idx))),
+  ];
+  const separated = (a: Node, b: Node) => anchors.some((pos) => between(at(a), at(b), pos));
+
+  const planOwner = (e: ElementSnapshot): OfferOwner => {
+    const form = formFor(e);
+    if (form && forms.other.has(form.idx)) return 'other';
+    if (form && purchase.has(form.idx)) return 'own';
+    if (identified.has(e.idx)) return 'other';
+    if (form && !standsWithOtherProduct(form.idx)) return other.has(e.idx) ? 'other' : 'own';
+    const node = nodeOf(e.idx);
+    if (!inArea(node) && other.has(e.idx)) return 'other';
+    const section = containersOf(node).at(-1);
+    const near = inArea(node)
+      ? rivals.filter(inArea)
+      : rivals.filter((n) => section !== undefined && within(n, section));
+    return near.some((n) => !separated(node, n)) ? 'unclear' : 'own';
+  };
+  const copyOwner = (e: ElementSnapshot): OfferOwner => {
+    if (identified.has(e.idx) || inOtherForm(e)) return 'other';
+    const form = formOf(page, e);
+    if (form && purchase.has(form.idx)) return 'own';
+    const node = nodeOf(e.idx);
+    if (other.has(e.idx)) return inArea(node) ? 'unclear' : 'other';
+    // Copy goes with the option it describes: the nearest one in the closest container with any.
+    const planSelector = selectorOf(plans.map((p) => p.idx));
+    const around = [node, ...containersOf(node)].find((c) => holds(c, planSelector));
+    if (around) {
+      const nearest = plans
+        .filter((p) => within(nodeOf(p.idx), around))
+        .map((plan) => ({ plan, distance: Math.abs(at(nodeOf(plan.idx)) - at(node)) }))
+        .sort((a, b) => a.distance - b.distance)[0];
+      if (nearest && !separated(node, nodeOf(nearest.plan.idx))) {
+        const owner = planOwner(nearest.plan);
+        // Another product's card in the page's own column says nothing about the copy around it.
+        if (owner !== 'other' || !holdsOwn(around)) return owner;
+      }
+    }
+    const beside = rivals.filter((n) => n.parent().get(0) === node.parent().get(0));
+    return inArea(node) && beside.some((n) => !separated(node, n)) ? 'unclear' : 'own';
+  };
+
+  const planIdxs = new Set(plans.map((p) => p.idx));
+  const out: PageProducts = {
+    other,
+    purchaseArea,
+    ownerOf: (e) => (planIdxs.has(e.idx) ? planOwner(e) : copyOwner(e)),
+  };
+  pageProductsCache.set(page, out);
   return out;
+}
+
+/** Whether a price text is the page's own price or compare-at price, going by its product data. */
+function pricesNamedByProduct(page: PageView): (text: string) => boolean {
+  const product = page.capture.product;
+  const amounts = product
+    ? [product.price, product.compareAtPrice].filter((a): a is number => a !== null && a > 0)
+    : [];
+  return (text) => {
+    if (amounts.length === 0 || !looksLikePrice(text)) return false;
+    const value = parsePrice(text);
+    return value !== null && amounts.includes(Math.round(value * 100));
+  };
 }
 
 /**
@@ -449,10 +598,20 @@ function otherProductElements(page: PageView): Set<number> {
  * offers leave these out.
  */
 export function belongsToOtherProduct(page: PageView, el: ElementSnapshot): boolean {
-  if (otherProductElements(page).has(el.idx)) return true;
+  if (pageProducts(page).other.has(el.idx)) return true;
   // The HTML snapshot may be cut short on very large pages; forms still say which product they add.
   const form = formOf(page, el);
   return form !== undefined && productForms(page).other.has(form.idx);
+}
+
+/** Whose a subscription option (a `selling_plan` field) or a piece of subscription copy is. */
+export function subscriptionOwner(page: PageView, el: ElementSnapshot): OfferOwner {
+  return pageProducts(page).ownerOf(el);
+}
+
+/** Whether the page's own purchase button was captured, rather than only another product's. */
+export function hasOwnPurchaseArea(page: PageView): boolean {
+  return pageProducts(page).purchaseArea;
 }
 
 /**

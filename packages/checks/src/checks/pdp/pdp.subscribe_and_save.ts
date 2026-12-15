@@ -1,5 +1,10 @@
 import { defineCheck, result } from '../../define-check';
-import { belongsToOtherProduct, ownProductText, primaryAddToCart } from '../../lib/shopify';
+import {
+  hasOwnPurchaseArea,
+  ownProductText,
+  subscriptionOwner,
+  type OfferOwner,
+} from '../../lib/shopify';
 import { clip } from '../../lib/text';
 
 /** Visible copy of a subscribe-and-save option (Shopify selling plans or a subscription app). */
@@ -49,8 +54,12 @@ export default defineCheck({
     if (!page) return result.notDetectable('The product page could not be captured.');
 
     // Offers in recommendation, related or pack-size cards are other products' offers.
-    const own = (e: (typeof page.elements)[number]) => !belongsToOtherProduct(page, e);
-    const sellingPlan = page.select('[name="selling_plan"], [name*="selling_plan"]').find(own);
+    const plans = page.select('[name="selling_plan"], [name*="selling_plan"]');
+    const owned =
+      (owner: OfferOwner) =>
+      (e: (typeof page.elements)[number]): boolean =>
+        subscriptionOwner(page, e) === owner;
+    const sellingPlan = plans.find(owned('own'));
     // The most specific matching text: a wrapper whose (cut-off) text also holds the phrase, such
     // as the product column around a recommendation card, never takes the credit.
     const matches = page.elements.filter(
@@ -59,7 +68,7 @@ export default defineCheck({
     const offers = matches.filter(
       (m) => !matches.some((o) => o !== m && page.ancestorsOf(o).some((a) => a.idx === m.idx)),
     );
-    const offer = offers.find(own);
+    const offer = offers.find(owned('own'));
     const apps = ctx.appsIn('subscriptions');
 
     const hit = offer ?? sellingPlan;
@@ -77,10 +86,25 @@ export default defineCheck({
       );
     }
 
-    const otherOffer = offers.find((e) => !own(e));
-    if (otherOffer && !primaryAddToCart(page)) {
+    // An option that could be this product's or another's says nothing certain about either, so it
+    // is neither credited nor used to report a missing subscription.
+    const unclearOffer = offers.find(owned('unclear'));
+    const otherOffer = offers.find(owned('other'));
+    const unclearPlan = plans.some(owned('unclear'));
+    if (!hasOwnPurchaseArea(page)) {
+      if (unclearOffer || unclearPlan) {
+        return result.notDetectable(
+          `The page’s own purchase area was not found in the capture, so the subscription option on the page${unclearOffer ? ` (“${clip(unclearOffer.text, 60)}”)` : ''} could not be matched to this product. Whether this product offers a subscription could not be determined.`,
+        );
+      }
+      if (otherOffer || plans.some(owned('other'))) {
+        return result.notDetectable(
+          `The page’s own purchase area was not found in the capture, and the only subscription ${otherOffer ? `offer (“${clip(otherOffer.text, 80)}”)` : 'option on the page'} belongs to another product. Whether this product offers a subscription could not be determined.`,
+        );
+      }
+    } else if (unclearOffer || unclearPlan) {
       return result.notDetectable(
-        `The page’s own purchase area was not found in the capture, and the only subscription offer (“${clip(otherOffer.text, 80)}”) belongs to another product. Whether this product offers a subscription could not be determined.`,
+        `A subscription option${unclearOffer ? ` (“${clip(unclearOffer.text, 60)}”)` : ''} is shown next to a link to another product, and nothing in the capture connects it to this product’s purchase form. Whether it belongs to this product could not be determined.`,
       );
     }
     const otherNote = otherOffer

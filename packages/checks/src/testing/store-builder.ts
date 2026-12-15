@@ -168,16 +168,26 @@ export interface ProductPageOptions extends StoreChromeOptions {
    * so the title and the buy form sit outside the section. `'offer'` leaves the price outside too.
    */
   purchaseDetailsSection?: boolean | 'offer';
+  /** False when the offer's inputs outside the form do not name it (joined by a script, say). */
+  offerNamesForm?: boolean;
   /** An ordinary link to another product inside the purchase-details section. */
-  alternativeLink?: { handle: string; text: string } | null;
+  alternativeLink?: { handle: string; text: string; picture?: boolean } | null;
+  /** False leaves this product's buy form out, as when the capture missed it. */
+  purchaseForm?: boolean;
   /**
    * A card for another product (Chocolate Protein, on sale) below this one, with that product's
    * own `selling_plan` selector. It has no heading, recommendation class name or product form:
    * only its `/products/…` links say whose it is. `offer` is its visible subscription copy.
    * `bare` leaves only the product link and the selector; `inColumn` puts the card in this
-   * product's own column, under the buy form.
+   * product's own column, under the buy form. `addToCart` gives it a purchase button, alone or in
+   * a form that does not say which product it adds.
    */
-  sellingPlanCard?: { offer: string | null; bare?: boolean; inColumn?: boolean } | null;
+  sellingPlanCard?: {
+    offer: string | null;
+    bare?: boolean;
+    inColumn?: boolean;
+    addToCart?: 'button' | 'form';
+  } | null;
 }
 
 /** The other product in `recommendationCard`: a greens powder on sale, with subscribe & save. */
@@ -212,6 +222,7 @@ function recommendationCardMarkup(kind: 'dawn' | 'plain'): string {
 function sellingPlanCardMarkup({
   offer,
   bare = false,
+  addToCart,
 }: NonNullable<ProductPageOptions['sellingPlanCard']>): string {
   const img = `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'></svg>" alt="Chocolate Protein" width="400" height="400" style="width:100%;height:auto">`;
   return `<div class="gp-section"><div class="gp-row"><div class="gp-col">
@@ -219,7 +230,7 @@ function sellingPlanCardMarkup({
     <a href="/products/chocolate-protein" class="gp-title">Chocolate Protein</a>
     ${bare ? '' : '<div class="gp-pricing"><s class="gp-was">$65.00</s> <span class="gp-now">$52.00</span> <span class="gp-save">Save 20%</span></div>'}
     ${offer ? `<p class="gp-text">${offer}</p>` : ''}
-    <label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="690015">Monthly</option></select></label>
+    ${addToCart === 'form' ? '<form method="post" action="/cart/add" class="gp-form">' : ''}<label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="690015">Monthly</option></select></label>${addToCart ? `<button type="${addToCart === 'form' ? 'submit' : 'button'}" class="gp-button">Add to cart</button>` : ''}${addToCart === 'form' ? '</form>' : ''}
   </div></div></div>`;
 }
 
@@ -253,7 +264,9 @@ export function productPage(options: ProductPageOptions = {}): string {
     recommendationCard = null,
     subscriptionOffer = null,
     purchaseDetailsSection = false,
+    offerNamesForm = true,
     alternativeLink = null,
+    purchaseForm = true,
     sellingPlanCard = null,
     ...chrome
   } = options;
@@ -290,12 +303,12 @@ export function productPage(options: ProductPageOptions = {}): string {
       ${savingsText ? `<span class="badge price__badge-sale">${savingsText}</span>` : ''}
     </div>`;
   // Outside the form, the offer's inputs name it in their `form` attribute.
-  const formAttr = purchaseDetailsSection ? ' form="product-form-template"' : '';
+  const formAttr = purchaseDetailsSection && offerNamesForm ? ' form="product-form-template"' : '';
   const offerMarkup = subscriptionOffer
     ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once"${formAttr} checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"${formAttr}> ${subscriptionOffer}</label></fieldset>`
     : '';
   const alternativeMarkup = alternativeLink
-    ? `<p class="purchase-details__alternative"><a href="/products/${alternativeLink.handle}">${alternativeLink.text}</a></p>`
+    ? `<p class="purchase-details__alternative"><a href="/products/${alternativeLink.handle}">${alternativeLink.picture ? `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'></svg>" alt="" width="40" height="40"> ` : ''}${alternativeLink.text}</a></p>`
     : '';
 
   const content = `
@@ -324,7 +337,9 @@ export function productPage(options: ProductPageOptions = {}): string {
     ${urgency ? `<p class="inventory inventory--low">${urgency}</p>` : ''}
     ${countdown ? '<div class="countdown-timer" data-countdown="true">Sale ends in <span class="timer">02:14:09</span></div>' : ''}
     ${installmentsForm ? '<form method="post" action="/cart/add" id="product-form-installment-template" class="installment caption-large"><input type="hidden" name="id" value="123"><p class="shopify-installments">Pay in 4 interest-free installments of $12.25 with Shop Pay</p></form>' : ''}
-    <product-form>
+    ${
+      purchaseForm
+        ? `<product-form>
       <form method="post" action="/cart/add" id="product-form-template" class="form">
         <input type="hidden" name="id" value="123">
         ${variantMarkup}
@@ -335,7 +350,9 @@ export function productPage(options: ProductPageOptions = {}): string {
           ${expressPayments ? '<div class="shopify-payment-button" data-shopify="payment-button"><button type="button" class="shopify-payment-button__button">Buy it now</button></div>' : ''}
         </div>
       </form>
-    </product-form>
+    </product-form>`
+        : ''
+    }
     ${sellingPlanCard?.inColumn ? sellingPlanCardMarkup(sellingPlanCard) : ''}
     ${shippingNote ? `<p class="product__shipping-note">${shippingNote}</p>` : ''}
     ${returnsNote ? `<p class="product__returns-note">${returnsNote}</p>` : ''}

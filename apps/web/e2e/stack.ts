@@ -88,6 +88,13 @@ function proteinProduct(
   };
 }
 
+/** Vanilla's own purchase options, outside its buy form and beside a picture link to Chocolate. */
+const ownOptions: ProductPageOptions = {
+  subscriptionOffer: 'Subscribe &amp; save 10%',
+  purchaseDetailsSection: 'offer',
+  alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?', picture: true },
+};
+
 async function main() {
   const store = await startFixtureStore({
     port: FIXTURE_PORT,
@@ -184,6 +191,47 @@ async function main() {
           sellingPlanCard: { offer },
         }),
       ),
+      // Pages whose capture does not settle whose the subscription is: Chocolate's text-only card
+      // inside Vanilla's own column, Vanilla's own options beside a picture link that name no form
+      // (and the same options naming it, which settles it), and Vanilla's buy form missing.
+      ...(
+        [
+          [
+            'vanilla-protein-column-card',
+            3013,
+            {
+              sellingPlanCard: { offer: 'Subscribe &amp; save 15%', bare: true, inColumn: true },
+            },
+          ],
+          ['vanilla-protein-flavour-link', 3014, { ...ownOptions, offerNamesForm: false }],
+          ['vanilla-protein-flavour-link-form', 3015, ownOptions],
+          [
+            'vanilla-protein-no-form',
+            3016,
+            { purchaseForm: false, sellingPlanCard: { offer: null } },
+          ],
+          [
+            'vanilla-protein-no-form-offer',
+            3017,
+            { purchaseForm: false, sellingPlanCard: { offer: 'Subscribe &amp; save 15%' } },
+          ],
+        ] as [string, number, ProductPageOptions][]
+      ).map(([handle, id, options]) =>
+        proteinProduct(handle, id, 4900, null, {
+          title: 'Vanilla Protein',
+          price: '$49.00',
+          recommendationCard: null,
+          ...options,
+        }),
+      ),
+      // Vanilla on sale in its product data but without its original price on the page; only
+      // Chocolate's card shows a struck-through price.
+      proteinProduct('vanilla-protein-sale', 3018, 4900, 5900, {
+        title: 'Vanilla Protein',
+        price: '$49.00',
+        recommendationCard: null,
+        sellingPlanCard: { offer: null },
+      }),
     ],
   });
 
