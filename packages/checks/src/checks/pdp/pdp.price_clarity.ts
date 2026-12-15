@@ -1,6 +1,6 @@
 import { defineCheck, result } from '../../define-check';
 import { COMPARE_AT_CLASS_RE, looksLikePrice, parsePrice, SAVINGS_RE } from '../../lib/prices';
-import { primaryAddToCart, productTitle } from '../../lib/shopify';
+import { belongsToOtherProduct, primaryAddToCart, productTitle } from '../../lib/shopify';
 
 export default defineCheck({
   id: 'pdp.price_clarity',
@@ -12,7 +12,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 2,
+  version: 3,
   title: 'Price is clear, with compare-at price and savings shown on sale items',
   whyItMatters:
     'An unclear or hard-to-find price is a top reason shoppers leave a product page; on sale items, a visible “was” price and savings do the selling.',
@@ -42,15 +42,18 @@ export default defineCheck({
     const product = ctx.product;
     const vars = product ? { productName: product.title } : undefined;
 
+    // Prices and offers of other products on the page (recommendation, related and pack-size
+    // cards) are not this product's.
+    const own = (e: (typeof page.elements)[number]) => !belongsToOtherProduct(page, e);
     const priceEls = page.elements.filter(
-      (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text),
+      (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text) && own(e),
     );
     const mainPrice =
       page
         .selectVisible(
           '.price__regular .price-item--regular, .price-item--sale, .price__sale .price-item--sale, .product__price, .product-price, [itemprop="price"], .price .money, .product-single__price, .price__current, .current-price',
         )
-        .find((e) => looksLikePrice(e.text) || e.text.length > 0) ??
+        .find((e) => (looksLikePrice(e.text) || e.text.length > 0) && own(e)) ??
       priceEls.sort((a, b) => (b.fontSizePx ?? 0) - (a.fontSizePx ?? 0) || a.box.y - b.box.y)[0];
 
     if (!mainPrice) {
@@ -78,11 +81,13 @@ export default defineCheck({
     const nearTitle = title ? Math.abs(mainPrice.box.y - title.box.y) <= 300 : true;
     const nearAtc = atc ? Math.abs(mainPrice.box.y - atc.box.y) <= 500 : true;
 
-    // On sale?
+    // On sale? A compare-at price is a short price element, not a section that holds prices.
     const compareEl = page.elements.find(
       (e) =>
         e.visible &&
+        e.text.length <= 40 &&
         looksLikePrice(e.text) &&
+        own(e) &&
         (e.tag === 's' ||
           e.tag === 'del' ||
           e.tag === 'strike' ||
@@ -92,7 +97,7 @@ export default defineCheck({
       ? product.compareAtPrice !== null && product.compareAtPrice > product.price
       : compareEl !== undefined;
     const savings = page.elements.find(
-      (e) => e.visible && e.text.length <= 30 && SAVINGS_RE.test(e.text),
+      (e) => e.visible && e.text.length <= 30 && SAVINGS_RE.test(e.text) && own(e),
     );
 
     if (compareEl)

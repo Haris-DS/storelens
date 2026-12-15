@@ -153,6 +153,85 @@ export interface ProductPageOptions extends StoreChromeOptions {
    * `/cart/add` but holding no button) between the price and the real product form.
    */
   installmentsForm?: boolean;
+  /**
+   * Another product shown in a card below this one, on sale (struck-through compare-at price and
+   * a saving) and with a subscription offer. `'dawn'` renders Dawn's `product-recommendations`
+   * section; `'plain'` renders the same card in a section without recommendation class names,
+   * tied to the other product only by its `/products/…` links.
+   */
+  recommendationCard?: 'dawn' | 'plain' | null;
+  /** A subscription option in this product's own form (a selling plan radio with this label). */
+  subscriptionOffer?: string | null;
+  /**
+   * Put the price and `subscriptionOffer` in a purchase-details section of their own, between the
+   * title and the product form (the offer's inputs join the form through their `form` attribute),
+   * so the title and the buy form sit outside the section. `'offer'` leaves the price outside too.
+   */
+  purchaseDetailsSection?: boolean | 'offer';
+  /** False when the offer's inputs outside the form do not name it (joined by a script, say). */
+  offerNamesForm?: boolean;
+  /** An ordinary link to another product inside the purchase-details section. */
+  alternativeLink?: { handle: string; text: string; picture?: boolean } | null;
+  /** False leaves this product's buy form out, as when the capture missed it. */
+  purchaseForm?: boolean;
+  /**
+   * A card for another product (Chocolate Protein, on sale) below this one, with that product's
+   * own `selling_plan` selector. It has no heading, recommendation class name or product form:
+   * only its `/products/…` links say whose it is. `offer` is its visible subscription copy.
+   * `bare` leaves only the product link and the selector; `inColumn` puts the card in this
+   * product's own column, under the buy form. `addToCart` gives it a purchase button, alone or in
+   * a form that does not say which product it adds.
+   */
+  sellingPlanCard?: {
+    offer: string | null;
+    bare?: boolean;
+    inColumn?: boolean;
+    addToCart?: 'button' | 'form';
+  } | null;
+}
+
+/** The other product in `recommendationCard`: a greens powder on sale, with subscribe & save. */
+function recommendationCardMarkup(kind: 'dawn' | 'plain'): string {
+  const img = `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'></svg>" alt="Greens Powder Tub" width="400" height="400" style="width:100%;height:auto">`;
+  if (kind === 'dawn') {
+    return `<div id="shopify-section-template--1__related-products" class="shopify-section">
+<product-recommendations class="related-products page-width" data-url="/recommendations/products?product_id=123">
+  <h2 class="related-products__heading">You may also like</h2>
+  <ul class="grid product-grid">
+    <li class="grid__item"><div class="card-wrapper product-card-wrapper">
+      <div class="card__media">${img}</div>
+      <h3 class="card__heading"><a href="/products/greens-powder-tub" class="full-unstyled-link">Greens Powder Tub</a></h3>
+      <div class="price price--on-sale"><div class="price__sale"><s class="price-item price-item--regular">$59.99</s> <span class="price-item price-item--sale price-item--last">$39.99</span></div><span class="badge price__badge-sale">Save 33%</span></div>
+      <p class="card__meta">30 servings</p>
+      <p class="card__subscription">Subscribe &amp; save 15% on every order</p>
+    </div></li>
+  </ul>
+</product-recommendations></div>`;
+  }
+  return `<div class="gp-section"><h2 class="gp-heading">Customers also bought</h2>
+  <div class="gp-row"><div class="gp-col">
+    <a href="/products/greens-powder-tub" class="gp-image-link">${img}</a>
+    <a href="/products/greens-powder-tub" class="gp-title">Greens Powder Tub</a>
+    <div class="gp-pricing"><s class="gp-was">$59.99</s> <span class="gp-now">$39.99</span> <span class="gp-save">Save 33%</span></div>
+    <p class="gp-meta">30 servings</p>
+    <p class="gp-text">Subscribe &amp; save 15% on every order</p>
+  </div></div></div>`;
+}
+
+/** The other product in `sellingPlanCard`. */
+function sellingPlanCardMarkup({
+  offer,
+  bare = false,
+  addToCart,
+}: NonNullable<ProductPageOptions['sellingPlanCard']>): string {
+  const img = `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'></svg>" alt="Chocolate Protein" width="400" height="400" style="width:100%;height:auto">`;
+  return `<div class="gp-section"><div class="gp-row"><div class="gp-col">
+    ${bare ? '' : `<a href="/products/chocolate-protein" class="gp-image-link">${img}</a>`}
+    <a href="/products/chocolate-protein" class="gp-title">Chocolate Protein</a>
+    ${bare ? '' : '<div class="gp-pricing"><s class="gp-was">$65.00</s> <span class="gp-now">$52.00</span> <span class="gp-save">Save 20%</span></div>'}
+    ${offer ? `<p class="gp-text">${offer}</p>` : ''}
+    ${addToCart === 'form' ? '<form method="post" action="/cart/add" class="gp-form">' : ''}<label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="690015">Monthly</option></select></label>${addToCart ? `<button type="${addToCart === 'form' ? 'submit' : 'button'}" class="gp-button">Add to cart</button>` : ''}${addToCart === 'form' ? '</form>' : ''}
+  </div></div></div>`;
 }
 
 export function productPage(options: ProductPageOptions = {}): string {
@@ -182,6 +261,13 @@ export function productPage(options: ProductPageOptions = {}): string {
     giftOption = false,
     soldOut = false,
     installmentsForm = false,
+    recommendationCard = null,
+    subscriptionOffer = null,
+    purchaseDetailsSection = false,
+    offerNamesForm = true,
+    alternativeLink = null,
+    purchaseForm = true,
+    sellingPlanCard = null,
     ...chrome
   } = options;
 
@@ -211,6 +297,20 @@ export function productPage(options: ProductPageOptions = {}): string {
     }
   })();
 
+  const priceMarkup = `<div class="price" id="price-template">
+      <span class="price-item price-item--sale">${price}</span>
+      ${compareAtPrice ? `<s class="price-item price-item--regular price--compare">${compareAtPrice}</s>` : ''}
+      ${savingsText ? `<span class="badge price__badge-sale">${savingsText}</span>` : ''}
+    </div>`;
+  // Outside the form, the offer's inputs name it in their `form` attribute.
+  const formAttr = purchaseDetailsSection && offerNamesForm ? ' form="product-form-template"' : '';
+  const offerMarkup = subscriptionOffer
+    ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once"${formAttr} checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"${formAttr}> ${subscriptionOffer}</label></fieldset>`
+    : '';
+  const alternativeMarkup = alternativeLink
+    ? `<p class="purchase-details__alternative"><a href="/products/${alternativeLink.handle}">${alternativeLink.picture ? `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'></svg>" alt="" width="40" height="40"> ` : ''}${alternativeLink.text}</a></p>`
+    : '';
+
   const content = `
 <style>
   .product { display: grid; gap: 16px; }
@@ -232,25 +332,28 @@ export function productPage(options: ProductPageOptions = {}): string {
   <div class="product__info">
     <h1 class="product__title">${title}</h1>
     ${ratingNearTitle ? '<div class="product-rating" aria-label="4.8 out of 5 stars"><span class="stars">★★★★★</span> <span class="rating-count">4.8 (212 reviews)</span></div>' : ''}
-    <div class="price" id="price-template">
-      <span class="price-item price-item--sale">${price}</span>
-      ${compareAtPrice ? `<s class="price-item price-item--regular price--compare">${compareAtPrice}</s>` : ''}
-      ${savingsText ? `<span class="badge price__badge-sale">${savingsText}</span>` : ''}
-    </div>
+    ${purchaseDetailsSection === true ? '' : priceMarkup}
+    ${purchaseDetailsSection ? `<section class="purchase-details">${purchaseDetailsSection === true ? priceMarkup : ''}${offerMarkup}${alternativeMarkup}</section>` : ''}
     ${urgency ? `<p class="inventory inventory--low">${urgency}</p>` : ''}
     ${countdown ? '<div class="countdown-timer" data-countdown="true">Sale ends in <span class="timer">02:14:09</span></div>' : ''}
     ${installmentsForm ? '<form method="post" action="/cart/add" id="product-form-installment-template" class="installment caption-large"><input type="hidden" name="id" value="123"><p class="shopify-installments">Pay in 4 interest-free installments of $12.25 with Shop Pay</p></form>' : ''}
-    <product-form>
+    ${
+      purchaseForm
+        ? `<product-form>
       <form method="post" action="/cart/add" id="product-form-template" class="form">
         <input type="hidden" name="id" value="123">
         ${variantMarkup}
         ${giftOption ? '<label><input type="checkbox" name="properties[Gift wrap]"> Add gift wrap (+$5)</label>' : ''}
+        ${purchaseDetailsSection ? '' : offerMarkup}
         <div class="product-form__buttons">
           <button type="submit" name="add" class="btn-primary product-form__submit"${soldOut ? ' disabled' : ''}>${soldOut ? 'Sold out' : 'Add to cart'}</button>
           ${expressPayments ? '<div class="shopify-payment-button" data-shopify="payment-button"><button type="button" class="shopify-payment-button__button">Buy it now</button></div>' : ''}
         </div>
       </form>
-    </product-form>
+    </product-form>`
+        : ''
+    }
+    ${sellingPlanCard?.inColumn ? sellingPlanCardMarkup(sellingPlanCard) : ''}
     ${shippingNote ? `<p class="product__shipping-note">${shippingNote}</p>` : ''}
     ${returnsNote ? `<p class="product__returns-note">${returnsNote}</p>` : ''}
     ${deliveryEstimate ? `<p class="delivery-estimate">${deliveryEstimate}</p>` : ''}
@@ -267,6 +370,8 @@ ${
 </div></section>`
     : ''
 }
+${recommendationCard ? recommendationCardMarkup(recommendationCard) : ''}
+${sellingPlanCard && !sellingPlanCard.inColumn ? sellingPlanCardMarkup(sellingPlanCard) : ''}
 ${stickyAtc ? `<div class="sticky-atc" id="StickyAtc"><span class="price">${price}</span><button type="button" class="btn-primary sticky-atc__button">Add to cart</button></div>` : ''}
 `;
   return storeChrome(content, chrome);
