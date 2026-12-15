@@ -41,10 +41,16 @@ export function RevenueSection({
   const { metrics, revenue, store } = data;
   if (!metrics || !revenue) {
     if (!canEdit) return null;
+    const open = data.findings.filter((f) => f.status === 'fail' || f.status === 'warning');
+    const studied = open.filter((f) => f.uplift).length;
     return (
       <Section
         title="What are these problems costing you?"
-        subtitle="Add three numbers from Shopify Analytics and every finding gets an estimated monthly revenue range, with the study it is based on."
+        subtitle={
+          studied > 0
+            ? `A published study backs ${studied} of the ${open.length} open findings. Add three numbers from Shopify Analytics to see an estimated monthly revenue range for ${studied === 1 ? 'that one' : `those ${studied}`}, with the study. The others show no estimate.`
+            : 'None of the open findings has a published study behind it, so none can show a revenue estimate. You can still save your numbers for later audits.'
+        }
       >
         <Card>
           <CardContent className="p-5">
@@ -62,7 +68,7 @@ export function RevenueSection({
   return (
     <Section
       title="Where the money is"
-      subtitle={`Estimated monthly revenue at stake across ${revenue.estimatedCount} finding${revenue.estimatedCount === 1 ? '' : 's'} with a published uplift range${revenue.unestimatedCount ? ` (${revenue.unestimatedCount} more have no estimate yet)` : ''}.`}
+      subtitle={`Estimated monthly revenue at stake across ${revenue.estimatedCount} finding${revenue.estimatedCount === 1 ? '' : 's'} with a published uplift range${revenue.unestimatedCount ? ` (${revenue.unestimatedCount} more ${revenue.unestimatedCount === 1 ? 'has' : 'have'} no published range, so no estimate)` : ''}.`}
     >
       <Card>
         <CardContent className="p-5">

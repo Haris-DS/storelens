@@ -15,7 +15,18 @@ export interface StoreMetricsFormProps {
   } | null;
 }
 
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'AED', 'SAR', 'INR', 'PKR', 'JPY'];
+export const CURRENCIES: string[] = [
+  'USD',
+  'EUR',
+  'GBP',
+  'CAD',
+  'AUD',
+  'AED',
+  'SAR',
+  'INR',
+  'PKR',
+  'JPY',
+];
 
 /**
  * Phase 2 (B1): the merchant's traffic & sales inputs. Values come from Shopify Analytics

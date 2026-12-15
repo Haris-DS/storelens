@@ -88,6 +88,11 @@ export interface ReportData {
   metrics: StoreMetricsView | null;
   /** Phase 2 (B1): revenue summary; null until metrics exist. */
   revenue: RevenueSummary | null;
+  /**
+   * Starting values for "Estimate this experiment". Null for everyone but the report's owner and
+   * admins, and for plans without revenue estimates.
+   */
+  experimentInputs: ExperimentInputs | null;
   /** Plan features of the audit owner (what this report may show). */
   features: PlanFeatures;
   /** The page the merchant pasted, reported first ("Your page"); null for homepage audits. */
@@ -142,6 +147,13 @@ export interface StoreMetricsView {
   currency: string;
   source: MetricsSource;
   updatedAt: Date;
+}
+
+export interface ExperimentInputs {
+  /** The store's own numbers, when this viewer may see them. */
+  metrics: Pick<StoreMetricsView, 'monthlySessions' | 'conversionRate' | 'aov' | 'currency'> | null;
+  /** Daily exchange rates, to show the result in US dollars (ADR-017). */
+  rates: UsdRates | null;
 }
 
 export interface RevenueSummary {
@@ -426,6 +438,7 @@ export function buildReportData(
     notDetectable: findings.filter((f) => f.status === 'not_detectable').length,
   };
   const visible = restricted ? actionable.slice(0, FREE_FINDINGS) : findings;
+  const features = viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES);
   const byCategory = CHECK_CATEGORIES.map((category) => ({
     category,
     findings: visible.filter((f) => f.category === category),
@@ -480,8 +493,20 @@ export function buildReportData(
       allFindings: findings,
       visibleFindings: visible,
     }),
+    experimentInputs:
+      (viewer === 'owner' || viewer === 'admin') && !restricted && features.revenueEstimates
+        ? {
+            metrics: metrics && {
+              monthlySessions: metrics.monthlySessions,
+              conversionRate: metrics.conversionRate,
+              aov: metrics.aov,
+              currency: metrics.currency,
+            },
+            rates: options.rates ?? null,
+          }
+        : null,
     coverage,
-    features: viewer === 'admin' ? ALL_FEATURES : (options.features ?? FREE_FEATURES),
+    features,
     entryPage:
       entryUrl && entryKind
         ? {

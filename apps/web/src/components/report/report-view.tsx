@@ -276,7 +276,7 @@ export function ReportView({
               </div>
             ) : null}
             <RoadmapSection strategy={strategy} />
-            <TestsSection strategy={strategy} />
+            <TestsSection strategy={strategy} inputs={canTrack ? data.experimentInputs : null} />
             <MeasurementSection strategy={strategy} />
           </>
         ) : null}

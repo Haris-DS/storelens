@@ -6,7 +6,7 @@ import { currentUser } from './auth';
 import { ownerAccess } from './billing';
 import { hasValidClaim } from './claim';
 import { db } from './db';
-import { usdRatesFor } from './fx';
+import { getUsdRates, usdRatesFor } from './fx';
 import { buildReportData, type ReportData, type ViewerRole } from './report-data';
 
 export type { ReportData, ViewerRole } from './report-data';
@@ -91,8 +91,10 @@ export async function loadReport(
   if (viewer === 'none') return null;
   const storeOwner = viewer === 'owner' ? await isStoreOwner(audit.storeId) : false;
   const { features, paid } = await ownerAccess(audit.userId);
-  // Fetched only when the store's metrics are in a currency other than (or pegged to) USD.
-  const rates = await usdRatesFor(audit.store.metrics?.currency);
+  // The experiment form in the private report takes any currency. Everyone else needs rates only
+  // when the store's metrics are in a currency other than (or pegged to) USD.
+  const estimates = viewer === 'admin' || (viewer === 'owner' && features.revenueEstimates);
+  const rates = estimates ? await getUsdRates() : await usdRatesFor(audit.store.metrics?.currency);
   return buildReportData(audit, viewer, {
     storeOwner,
     features,

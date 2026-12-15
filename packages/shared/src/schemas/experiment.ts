@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { EXPERIMENT_DEFAULTS } from '../constants';
 import {
+  CurrencyCodeSchema,
   DeviceSchema,
   ExperimentMetricSchema,
   ExperimentStatusSchema,
   PageTypeSchema,
 } from './common';
+import { StoreMetricsInputSchema } from './metrics';
 
 /**
  * Experiment backlog (B2): split-test plans derived from findings and insights. The plan is
@@ -73,6 +75,23 @@ export const ExperimentPlanSchema = z
     path: ['variants'],
   });
 export type ExperimentPlan = z.infer<typeof ExperimentPlanSchema>;
+
+/**
+ * "Estimate this experiment": the merchant's own what-if for one test. The target is their
+ * assumption, never a study's range, and nothing here is stored.
+ */
+export const ExperimentScenarioSchema = z.object({
+  /** Sessions a month that would see the test, not the whole store's. */
+  eligibleSessions: StoreMetricsInputSchema.shape.monthlySessions,
+  /** Orders per eligible session today, as a fraction (0.02 = 2%). */
+  baselineRate: StoreMetricsInputSchema.shape.conversionRate,
+  /** The rate the merchant assumes the change would reach; may be equal or lower. */
+  targetRate: z.number().min(0).lt(1),
+  /** Value of a first order, in the currency's major unit. */
+  aov: StoreMetricsInputSchema.shape.aov,
+  currency: CurrencyCodeSchema,
+});
+export type ExperimentScenario = z.infer<typeof ExperimentScenarioSchema>;
 
 export const ExperimentStatusUpdateSchema = z.object({
   status: ExperimentStatusSchema,
