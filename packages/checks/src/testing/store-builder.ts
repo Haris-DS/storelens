@@ -565,6 +565,120 @@ ${
   });
 }
 
+export interface PackPickerPageOptions extends StoreChromeOptions {
+  /**
+   * The `selling_plan` field in the product's own form: `preset` submits plan 690030 without the
+   * shopper choosing it, `empty` waits for a script to fill it, `none` leaves it out.
+   */
+  planField?: 'preset' | 'empty' | 'none';
+  /** The subscription block is always in the page; shoppers see it only when this is true. */
+  offerVisible?: boolean;
+  /** Small print directly above the purchase button. */
+  noteAboveButton?: string | null;
+  /** A closing section far below the purchase area. */
+  closingText?: string | null;
+  /** Label of the button in the sticky bar that slides in after scrolling; null = no bar. */
+  stickyButton?: string | null;
+  /** The sticky bar shows the product's name and price next to its button. */
+  stickyDetails?: boolean;
+  /** Heading over three customer videos under the button; null = no videos. */
+  videoHeading?: string | null;
+  /** Label over a strip of photos lower down; null = no strip. */
+  photoHeading?: string | null;
+  /** A star rating directly under the title. */
+  starsUnderTitle?: boolean;
+  /** A reviews section with stars, far below the purchase area. */
+  reviewsSection?: boolean;
+  /** The pack's old price is crossed out by its style (no `<s>` and no telling class name). */
+  oldPrice?: boolean;
+}
+
+/**
+ * A supplement page that sells packs (1, 3 or 5 jars) through a bundle app: the pack prices sit in
+ * rows between the title and the purchase button, the app's subscription block is in the page, and
+ * the theme's own sticky bar, customer videos and quotes use names of their own.
+ */
+export function packPickerPage(options: PackPickerPageOptions = {}): string {
+  const {
+    planField = 'preset',
+    offerVisible = false,
+    noteAboveButton = null,
+    closingText = null,
+    stickyButton = 'Pick my pack',
+    stickyDetails = true,
+    videoHeading = 'Hear from our community',
+    photoHeading = null,
+    starsUnderTitle = false,
+    reviewsSection = false,
+    oldPrice = true,
+    ...chrome
+  } = options;
+  const title = 'Magnesium Glycinate 400 mg';
+  const pixel = (w: number, h: number) =>
+    `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'></svg>`;
+
+  const pack = (label: string, saving: string, perDay: string, price: string, old: string) => `
+      <div class="packs__row"><label class="packs__label">
+        <input type="radio" name="pack" class="packs__radio">
+        <div class="packs__left"><div><span class="packs__title">${label}</span> <span class="packs__tag">${saving}</span></div><div class="packs__sub">Just ${perDay}/day</div></div>
+        <div class="packs__pricing"><div class="packs__now">${price}</div>${oldPrice ? `<div class="packs__full">${old}</div>` : ''}</div>
+      </label></div>`;
+  const quote = (text: string, author: string) =>
+    `<div class="hero-review-card"><p>“${text}”</p><span class="hero-review-author">${author}</span></div>`;
+
+  const content = `
+<style>
+  .pm-gallery { height: 340px; background: #eee; }
+  .hero-reviews { height: 110px; overflow: hidden; }
+  .hero-review-card { height: 110px; }
+  .pm-title { font-size: 26px; margin: 12px 0; }
+  .pm-benefits { height: 230px; margin: 0; }
+  .packs__row { height: 112px; margin-bottom: 12px; border: 1px solid #ccc; }
+  .packs__label { display: flex; justify-content: space-between; padding: 12px; font-size: 16px; }
+  .packs__radio { position: absolute; opacity: 0; width: 0; height: 0; }
+  .packs__full { text-decoration: line-through; color: #777; font-size: 14px; }
+  .packs__sub { font-size: 14px; }
+  .packs__subscription { ${offerVisible ? '' : 'display: none;'} }
+  .community-videos { display: flex; gap: 4px; }
+  .community-videos video { width: 111px; height: 198px; background: #ccc; }
+  .photo-strip { display: flex; gap: 12px; overflow: hidden; }
+  .photo-strip img { width: 240px; height: 240px; }
+  .sticky-atc { position: fixed; left: 0; right: 0; bottom: 0; height: 110px; transform: translateY(100%); background: #fff; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; }
+  .pm-story { height: 5000px; }
+</style>
+<div class="pm">
+  <div class="pm-gallery"></div>
+  <div class="hero-reviews">${quote('I fall asleep faster and my legs no longer cramp at night. Second jar already.', 'Maya T.')}${quote('Easy on my stomach, which no other magnesium was.', 'Jonas R.')}</div>
+  <h1 class="pm-title">${title}</h1>
+  ${starsUnderTitle ? '<div class="pm-score"><span class="pm-score__stars">★★★★★</span> 4.8 (212 reviews)</div>' : ''}
+  <ul class="pm-benefits"><li>Supports calm evenings</li><li>60 capsules per jar</li></ul>
+  <div class="packs">
+      ${pack('1 Jar', 'SAVE $10', '$0.97', '$28.95', '$38.95')}
+      ${pack('Buy 2, get 1 free', 'SAVE $59', '$0.64', '$57.90', '$116.85')}
+      ${pack('Buy 3, get 2 free', 'SAVE $108', '$0.58', '$86.85', '$194.75')}
+    <div class="packs__subscription"><div>Subscribe &amp; Save</div><div>Zero commitment, cancel anytime</div></div>
+  </div>
+  ${noteAboveButton ? `<p class="pm-note">${noteAboveButton}</p>` : ''}
+  <form method="post" action="/cart/add" id="pm-form" class="shopify-product-form">
+    ${planField === 'none' ? '' : `<input type="hidden" name="selling_plan" value="${planField === 'preset' ? '690030' : ''}">`}
+    <input type="hidden" name="id" value="41001">
+    <button type="submit" class="btn-primary"><span>Add to cart</span></button>
+  </form>
+  <p>90-day money-back guarantee</p>
+  ${videoHeading ? `<div class="community"><h3>${videoHeading}</h3><div class="community-videos">${'<div class="community-card"><video muted playsinline></video></div>'.repeat(3)}</div></div>` : ''}
+  <div class="pm-story"><h2>Take it every day for 90 days</h2><p>Magnesium supports normal muscle function and helps the body wind down after a long day.</p><p>We bind each magnesium atom to two glycine molecules, which keeps it gentle on the stomach and easy to absorb. The capsules are made in small batches, tested by an outside lab for purity, and packed in glass jars that you can refill or recycle. Most people take two capsules with water an hour before bed and notice calmer evenings within the first two weeks.</p></div>
+  ${photoHeading ? `<div class="strip"><header><p class="strip__eyebrow">${photoHeading}</p><h2>Evenings at home</h2></header><div class="photo-strip"><img src="${pixel(240, 240)}" alt=""><span>Maya T.</span><img src="${pixel(240, 240)}" alt=""><span>Jonas R.</span></div></div>` : ''}
+  ${reviewsSection ? '<section class="wall"><h2>Verified reviews</h2><div class="wall__summary"><span class="wall__stars">★★★★★</span> Rated 4.8 / 5</div></section>' : ''}
+  ${closingText ? `<section class="closing"><h2>Start tonight</h2><p>${closingText}</p></section>` : ''}
+</div>
+${
+  stickyButton
+    ? `<div class="sticky-atc" aria-hidden="true">${stickyDetails ? `<div><div>${title}</div><div>$28.95 · Free shipping</div></div>` : ''}<button type="button" tabindex="-1">${stickyButton}</button></div>`
+    : ''
+}`;
+  return storeChrome(content, { shopifyProductId: 4100, ...chrome });
+}
+
 export interface HomePageOptions extends StoreChromeOptions {
   heroHeadline?: string | null;
   heroCta?: string | null;
@@ -621,6 +735,11 @@ export interface CollectionPageOptions extends StoreChromeOptions {
   showCompareAt?: boolean;
   quickAdd?: boolean;
   badges?: boolean;
+  /**
+   * Each card is one tall link around the picture, name and price, with the price near its end and
+   * the old price crossed out by its style.
+   */
+  cardIsLink?: boolean;
 }
 
 export function collectionPage(options: CollectionPageOptions = {}): string {
@@ -632,10 +751,14 @@ export function collectionPage(options: CollectionPageOptions = {}): string {
     showCompareAt = false,
     quickAdd = false,
     badges = false,
+    cardIsLink = false,
     ...chrome
   } = options;
 
   const products = Array.from({ length: productCount }, (_, i) => {
+    if (cardIsLink) {
+      return `<a class="product-card tall-card" href="/products/item-${i + 1}"><div class="tall-card__media"></div><p>Calm evenings, steady sleep and no chalky taste</p><h3>Product ${i + 1}</h3>${showPrices ? `<div class="tall-card__price">From $${29 + i * 5}.00${showCompareAt ? ` <span class="tall-card__old">$${49 + i * 5}.00</span>` : ''}</div>` : ''}<span>Shop now</span></a>`;
+    }
     const onSale = showCompareAt && i % 2 === 0;
     return `<div class="card product-card grid__item">
   <div class="media">${badges && i % 3 === 0 ? '<span class="badge card__badge">Sale</span>' : ''}${badges && i % 3 === 1 ? '<span class="badge card__badge">Best seller</span>' : ''}</div>
@@ -651,6 +774,9 @@ export function collectionPage(options: CollectionPageOptions = {}): string {
 <style>
   .facets { display: flex; gap: 12px; align-items: center; padding: 12px 0; }
   .facets select, .facets button { min-height: 44px; padding: 0 12px; font: inherit; }
+  .tall-card { display: block; grid-column: 1 / -1; }
+  .tall-card__media { height: 420px; background: #ddd; }
+  .tall-card__old { text-decoration: line-through; }
 </style>
 <h1 class="collection-hero__title">Hoodies</h1>
 <div class="facets collection-filters" id="FacetFiltersForm">

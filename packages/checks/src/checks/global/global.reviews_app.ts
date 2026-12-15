@@ -1,8 +1,8 @@
 import { defineCheck, result } from '../../define-check';
-import { findRatingWidgets } from '../../lib/shopify';
+import { findRatingWidgets, showsStarRating } from '../../lib/shopify';
 
 const REVIEW_SCRIPT_RE =
-  /judge\.me|loox\.io|yotpo|stamped\.io|okendo|reviews\.io|trustpilot|fera\.ai|juniphq|alireviews|shopify_product_reviews|spr\.js|rivyo|opinew|lai-?reviews|ryviu/i;
+  /judge\.?me|loox\.io|yotpo|stamped\.io|okendo|reviews\.io|trustpilot|fera\.ai|juniphq|alireviews|shopify_product_reviews|spr\.js|rivyo|opinew|lai-?reviews|ryviu/i;
 
 export default defineCheck({
   id: 'global.reviews_app',
@@ -14,7 +14,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 4,
   defaultEffort: 2,
-  version: 1,
+  version: 2,
   title: 'Customer reviews are collected and displayed',
   whyItMatters:
     'Products with visible reviews convert far better than products without; reviews are the strongest trust signal a small store can add.',
@@ -54,12 +54,16 @@ export default defineCheck({
 
     const evidence = [];
     if (widgetPage) {
-      const w = findRatingWidgets(widgetPage)[0];
+      const widgets = findRatingWidgets(widgetPage);
+      const rating = widgets.find((e) => showsStarRating(widgetPage, e));
+      const w = rating ?? widgets[0];
       if (w)
         evidence.push(
           widgetPage.evidenceFor(
             w,
-            'A star rating / review widget is displayed on the product page.',
+            rating
+              ? 'A star rating / review widget is displayed on the product page.'
+              : 'A customer review is displayed on the product page.',
           ),
         );
     }
@@ -79,7 +83,7 @@ export default defineCheck({
     if (widgetPage || jsonLdPage) {
       return result.pass(evidence, {
         summary: apps.length
-          ? `Reviews via ${apps.map((a) => a.name).join(', ')}.`
+          ? `Reviews are displayed. Reviews app found: ${apps.map((a) => a.name).join(', ')}.`
           : 'Reviews are displayed.',
       });
     }

@@ -1,5 +1,5 @@
 import { defineCheck, result } from '../../define-check';
-import { findRatingWidgets, productTitle } from '../../lib/shopify';
+import { findRatingWidgets, productTitle, showsStarRating } from '../../lib/shopify';
 import { verticalGap } from '../../lib/geometry';
 
 const NEAR_PX = 220;
@@ -14,7 +14,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 4,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Star rating is shown next to the product title',
   whyItMatters:
     'A star rating beside the title is the first trust signal a shopper sees on the product page; reviews buried at the bottom are rarely found.',
@@ -42,7 +42,10 @@ export default defineCheck({
     const title = productTitle(page);
     if (!title) return result.notDetectable('The product title could not be located on the page.');
 
-    const widgets = findRatingWidgets(page).filter((w) => w.visible && w.box.h > 0);
+    // A customer quote near the title is not a rating, nor is the name under it.
+    const widgets = findRatingWidgets(page).filter(
+      (w) => w.visible && w.box.h > 0 && showsStarRating(page, w),
+    );
     if (widgets.length === 0) {
       const hasReviewsApp = ctx.appsIn('reviews').length > 0;
       return result.fail(

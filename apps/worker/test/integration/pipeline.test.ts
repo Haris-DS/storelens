@@ -2,7 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startFixtureStore, type FixtureStore } from '@storelens/checks/testing';
+import {
+  packPickerFixtureProduct,
+  startFixtureStore,
+  type FixtureStore,
+} from '@storelens/checks/testing';
 import { ALL_CHECKS } from '@storelens/checks';
 import type { Env } from '../../src/env';
 import {
@@ -189,6 +193,61 @@ describe('runAudit (end-to-end against the fixture store)', () => {
     // Store-specific personalization of templates happened deterministically.
     expect(byId.get('pdp.image_count')?.fixGuide.steps[0]).toContain('Everyday Blue Hoodie');
     expect(byId.get('global.lcp_mobile')?.fixGuide.steps.join(' ')).toContain('Dawn');
+  }, 180_000);
+
+  it('audits a product that costs something, not the free gift listed first', async () => {
+    const shop = await startFixtureStore({ freeGiftFirst: true });
+    try {
+      const repo = new MemoryAuditRepository(recordFor(shop, 'audit_gift'));
+      const outcome = await runAudit({
+        auditId: 'audit_gift',
+        jobId: 'job_gift',
+        env: envFor(),
+        repo,
+        storage: new LocalStorage(dir, 'https://assets.test'),
+        dnsLookup: lookup,
+      });
+      expect(outcome.status).toBe('done');
+      const opened = shop.requests.map((r) => r.path);
+      expect(opened).toContain('/products/everyday-blue-hoodie');
+      expect(opened).not.toContain('/products/evening-routine-workbook');
+    } finally {
+      await shop.close();
+    }
+  }, 180_000);
+
+  it('reports a subscription that Add to cart starts without saying so', async () => {
+    const shop = await startFixtureStore({ extraProducts: [packPickerFixtureProduct()] });
+    try {
+      const record = recordFor(shop, 'audit_packs');
+      const repo = new MemoryAuditRepository({
+        ...record,
+        entryUrl: `${record.storeUrl}/products/magnesium-glycinate`,
+      });
+      const outcome = await runAudit({
+        auditId: 'audit_packs',
+        jobId: 'job_packs',
+        env: envFor(),
+        repo,
+        storage: new LocalStorage(dir, 'https://assets.test'),
+        dnsLookup: lookup,
+      });
+      expect(outcome.status).toBe('done');
+      const finding = (id: string) => repo.persisted?.findings.find((f) => f.check.id === id);
+      expect(finding('pdp.subscribe_and_save')).toMatchObject({
+        status: 'fail',
+        summary: 'Add to cart starts a subscription that the purchase area does not mention.',
+      });
+      // The old price is crossed out by its style only, which the capture has to record.
+      expect(
+        finding('pdp.price_clarity')
+          ?.evidence.map((e) => e.note)
+          .join(' '),
+      ).toContain('Original price shown struck through: “$38.95”');
+      expect(finding('pdp.sticky_atc')?.status).toBe('pass');
+    } finally {
+      await shop.close();
+    }
   }, 180_000);
 
   it('does not save the result of a run another worker took over (ADR-016)', async () => {

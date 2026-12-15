@@ -1,7 +1,7 @@
 import type { ElementSnapshot, SellingPlans } from '@storelens/shared';
 import { IDX_ATTR, type PageView } from '../context';
 import { looksLikePrice, parsePrice } from './prices';
-import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text';
+import { ADD_TO_CART_RE, ONE_TIME_RE, recurringOrderWording, SOLD_OUT_RE } from './text';
 import { byPosition } from './geometry';
 
 /** Selectors for Shopify's own dynamic checkout / express payment buttons. */
@@ -732,6 +732,105 @@ export function settledByListedPlans(
   return pageProducts(page).offerOf(el).settledByPlans;
 }
 
+/** How far below the purchase button wording still counts as part of the purchase area. */
+const PURCHASE_AREA_BELOW_PX = 300;
+/** The same limit in the page's text, for paragraphs the capture does not keep as elements. */
+const PURCHASE_AREA_BELOW_CHARS = 400;
+
+/** A subscription that the page's purchase button starts without the shopper choosing it. */
+export interface UnannouncedPlan {
+  button: ElementSnapshot;
+  /** The plan's name in Shopify's product data, when it has one. */
+  name: string | undefined;
+  /** Subscription wording outside the purchase area: the only place the page mentions it. */
+  mention: { text: string; el?: ElementSnapshot } | undefined;
+}
+
+/**
+ * Finds a purchase button whose form already holds a subscription plan while nothing visible around
+ * it says so. All of this has to be certain, else the answer is undefined:
+ * - the button's own form has a hidden Shopify `selling_plan` field holding a plan that the
+ *   product's data lists with recurring deliveries;
+ * - the page has no plan control (radio, select, checkbox) that could be this product's;
+ * - no visible text from the title to just under the button mentions a subscription, a delivery
+ *   schedule, the plan's name or a one-time choice.
+ */
+export function unannouncedPlan(page: PageView): UnannouncedPlan | undefined {
+  const listed = page.capture.product?.sellingPlans;
+  const button = primaryAddToCart(page);
+  const form = button && formOf(page, button);
+  if (!listed || !button || button.disabled || !form) return undefined;
+  if (productForms(page).other.has(form.idx)) return undefined;
+
+  const fields = page
+    .select('[name*="selling_plan"]')
+    .filter((e) => subscriptionOwner(page, e) !== 'other');
+  const submitted = fields.filter(
+    (e) =>
+      e.tag === 'input' &&
+      e.type === 'hidden' &&
+      !e.disabled &&
+      isSellingPlanParam(e) &&
+      formOf(page, e)?.idx === form.idx &&
+      page.$(`[${IDX_ATTR}="${e.idx}"]`).closest('fieldset[disabled]').length === 0,
+  );
+  if (submitted.length === 0 || fields.some((e) => e.type !== 'hidden')) return undefined;
+  const plans = submitted.map((e) =>
+    listed.plans.find((p) => p.id !== null && p.recurring === true && p.id === e.value?.trim()),
+  );
+  const plan = plans[0];
+  if (!plan || plans.some((p) => p === undefined)) return undefined;
+
+  const planName = plan.name.replace(/\s+/g, ' ').trim();
+  const says = (text: string): string | undefined =>
+    planName.length > 3 && text.toLowerCase().includes(planName.toLowerCase())
+      ? planName
+      : recurringOrderWording(text);
+  const title = productTitle(page);
+  const top = Math.min(title?.box.y ?? button.box.y, button.box.y);
+  const bottom = button.box.y + button.box.h + PURCHASE_AREA_BELOW_PX;
+  const inPurchaseArea = (e: ElementSnapshot) =>
+    !page.inChrome(e) && (e.fixedAncestor || (e.box.y + e.box.h > top && e.box.y < bottom));
+  // A sign-up form's "Subscribe" button is about e-mails.
+  const signUp = (e: ElementSnapshot) => {
+    const own = e.tag === 'form' ? e : formOf(page, e);
+    return own !== undefined && !productForms(page).all.some((f) => f.idx === own.idx);
+  };
+  const texts = page.elements.filter(
+    (e) => e.visible && e.text !== '' && !signUp(e) && !belongsToOtherProduct(page, e),
+  );
+  // A wrapper around the whole page also starts in the purchase area, so a match in it counts only
+  // through the element that holds the words.
+  const innermost = (found: ElementSnapshot[]) =>
+    found.filter((m) => !found.some((o) => page.ancestorsOf(o).some((a) => a.idx === m.idx)));
+
+  const mentions = innermost(texts.filter((e) => says(e.text) !== undefined));
+  if (mentions.some(inPurchaseArea)) return undefined;
+  if (texts.some((e) => inPurchaseArea(e) && e.text.length <= 100 && ONE_TIME_RE.test(e.text))) {
+    return undefined;
+  }
+
+  // Long paragraphs are only in the page's text, which follows the order of the page. Small print
+  // there counts from the title to just after the button.
+  const pageText = ownProductText(page);
+  const start = title?.text ? pageText.indexOf(title.text) : -1;
+  const label = button.text === '' || start < 0 ? -1 : pageText.indexOf(button.text, start);
+  if (label < 0) {
+    if (says(pageText) !== undefined && mentions.length === 0) return undefined;
+  } else {
+    const area = pageText.slice(start, label + button.text.length + PURCHASE_AREA_BELOW_CHARS);
+    if (says(area) !== undefined) return undefined;
+  }
+
+  const el = mentions.find((e) => !page.inChrome(e)) ?? mentions[0];
+  const text = says(el ? el.text : pageText);
+  return {
+    button,
+    name: planName || undefined,
+    mention: text === undefined ? undefined : { text, ...(el ? { el } : {}) },
+  };
+}
+
 /** Whether the page's own purchase button was captured, rather than only another product's. */
 export function hasOwnPurchaseArea(page: PageView): boolean {
   return pageProducts(page).purchaseArea;
@@ -794,13 +893,13 @@ function isCompactWidget(e: ElementSnapshot): boolean {
   return !CONTAINER_TAGS.has(e.tag) && e.text.length <= 120 && e.box.h <= 150;
 }
 
+/** Star-rating and review-summary badges, by review app or common theme class. */
+const RATING_BADGE_SELECTOR =
+  '.jdgm-prev-badge, .jdgm-widget, .loox-rating, .yotpo-bottomline, .yotpo-widget-instance, .stamped-badge, .stamped-product-reviews-badge, .okeReviews, .oke-sr, .ruk_rating_snippet, .trustpilot-widget, .fera-productReviewsSummary, .junip-product-summary, .spr-badge, .spr-starrating, [data-rating], [itemprop="aggregateRating"], .rating, .star-rating, .stars, .product-rating, .reviews-badge, .review-badge';
+
 /** Elements that look like a star rating / review summary widget. */
 export function findRatingWidgets(page: PageView): ElementSnapshot[] {
-  const bySelector = page
-    .selectVisible(
-      '.jdgm-prev-badge, .jdgm-widget, .loox-rating, .yotpo-bottomline, .yotpo-widget-instance, .stamped-badge, .stamped-product-reviews-badge, .okeReviews, .oke-sr, .ruk_rating_snippet, .trustpilot-widget, .fera-productReviewsSummary, .junip-product-summary, .spr-badge, .spr-starrating, [data-rating], [itemprop="aggregateRating"], .rating, .star-rating, .stars, .product-rating, .reviews-badge, .review-badge',
-    )
-    .filter(isCompactWidget);
+  const bySelector = page.selectVisible(RATING_BADGE_SELECTOR).filter(isCompactWidget);
   const byLabel = page.elements.filter(
     (e) =>
       e.visible &&
@@ -814,6 +913,112 @@ export function findRatingWidgets(page: PageView): ElementSnapshot[] {
   return [...bySelector, ...byLabel].filter((e) =>
     seen.has(e.idx) ? false : (seen.add(e.idx), true),
   );
+}
+
+/** Headings that introduce customers' own photos and videos. */
+const CUSTOMER_MEDIA_RE =
+  /\b(?:real (?:customers?|people|results)|customer (?:photos?|pictures|videos?|stories)|hear (?:it )?from (?:our|real)|(?:video )?testimonials?|tag us|shared by (?:you|our))\b|(?:^|\s)#[a-z]\w{2,}/i;
+
+/** Headings and the small labels above them, by tag or class. */
+const LABEL_CLASS_RE = /title|heading|eyebrow|subtitle|kicker|overline/i;
+
+/**
+ * A customer photo or video outside a reviews app: media of a useful size whose own section is
+ * introduced as customers' content ("Real customers", "Hear from our community"). The section is
+ * the innermost container with a heading or label before the media, so the brand's own pictures
+ * under another heading do not count.
+ */
+export function findCustomerMedia(
+  page: PageView,
+): { media: ElementSnapshot; heading: string } | undefined {
+  const title = productTitle(page);
+  const isLabel = (e: ElementSnapshot) =>
+    e.visible &&
+    e.text !== '' &&
+    e.text.length <= 80 &&
+    (/^h[1-6]$/.test(e.tag) || e.classes.some((c) => LABEL_CLASS_RE.test(c)));
+  for (const media of page.elements) {
+    if (media.tag !== 'video' && media.tag !== 'img') continue;
+    if (!media.visible || media.box.w < 100 || media.box.h < 100) continue;
+    if (page.inChrome(media) || belongsToOtherProduct(page, media)) continue;
+    // Plain wrappers are only in the HTML, so the sections are read from there.
+    for (const node of page.$(`[${IDX_ATTR}="${media.idx}"]`).parents().toArray()) {
+      const container = page.$(node);
+      if (container.is('main, body, html')) break;
+      const inside = container
+        .find(`[${IDX_ATTR}]`)
+        .toArray()
+        .map((n) => page.elementFor(n as { attribs?: Record<string, string> }))
+        .filter((e): e is ElementSnapshot => e !== undefined);
+      // Past its own section the media would borrow the page's other headings.
+      if (title && inside.some((e) => e.idx === title.idx)) break;
+      const labels = inside.filter((e) => e.idx < media.idx && isLabel(e));
+      if (labels.length === 0) continue;
+      const heading = labels.find((e) => CUSTOMER_MEDIA_RE.test(e.text));
+      if (heading) return { media, heading: heading.text };
+      break;
+    }
+  }
+  return undefined;
+}
+
+/** Classes of star and rating elements. A "review" class alone can be a quote or its author. */
+const STAR_CLASS_RE = /(^|[-_])(star|rating)s?([-_]|$)/i;
+
+/**
+ * Whether a rating widget shows a star rating or a review count, rather than other parts of a
+ * review: a quote, the name under it or a "Read reviews" link.
+ */
+export function showsStarRating(page: PageView, widget: ElementSnapshot): boolean {
+  if (
+    widget.ariaLabel !== undefined &&
+    /\b(\d(\.\d)?|five|four) (out of|\/) 5|stars?\b|rating/i.test(widget.ariaLabel)
+  ) {
+    return true;
+  }
+  const text = widget.text.trim();
+  if (
+    /[★⭐☆]|\b\d([.,]\d)? ?(out of|\/) ?5\b|\b\d[\d.,]*k?\+? (verified |customer )*(reviews?|ratings?)\b/i.test(
+      text,
+    )
+  ) {
+    return true;
+  }
+  const bare = text === '' || /^\(?\d[\d.,]*k?\+?\)?$/i.test(text);
+  if (
+    bare &&
+    widget.classes.some((c) => STAR_CLASS_RE.test(c) || (text !== '' && /review/i.test(c)))
+  )
+    return true;
+  return page.select(RATING_BADGE_SELECTOR).some((e) => e.idx === widget.idx);
+}
+
+/**
+ * The products a page shows as cards, by link, and whether each shows a price: inside the card's
+ * link, or within reach of one of the links to that product (a picture and a name often link
+ * separately). Prices in the header, such as a free-shipping threshold, are not card prices.
+ */
+export function productCards(page: PageView): {
+  cards: Map<string, { links: ElementSnapshot[]; priced: boolean }>;
+  prices: ElementSnapshot[];
+} {
+  const prices = page.elements.filter(
+    (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text) && !page.inChrome(e),
+  );
+  const priceParents = new Set(prices.flatMap((p) => page.ancestorsOf(p).map((a) => a.idx)));
+  const cards = new Map<string, { links: ElementSnapshot[]; priced: boolean }>();
+  for (const link of page.linksMatching(/\/products\/[^/?#]+/, { visibleOnly: true })) {
+    const key = link.href?.split('?')[0] ?? '';
+    const card = cards.get(key) ?? { links: [], priced: false };
+    card.links.push(link);
+    card.priced ||=
+      priceParents.has(link.idx) ||
+      prices.some(
+        (p) => Math.abs(p.box.y - link.box.y) <= 320 && Math.abs(p.box.x - link.box.x) <= 400,
+      );
+    cards.set(key, card);
+  }
+  return { cards, prices };
 }
 
 /** Variant selector controls on a product page. */

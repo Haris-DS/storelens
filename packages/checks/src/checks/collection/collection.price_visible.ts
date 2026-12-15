@@ -1,5 +1,6 @@
 import { defineCheck, result } from '../../define-check';
-import { COMPARE_AT_CLASS_RE, looksLikePrice } from '../../lib/prices';
+import { isCompareAtPrice, looksLikePrice } from '../../lib/prices';
+import { productCards } from '../../lib/shopify';
 
 export default defineCheck({
   id: 'collection.price_visible',
@@ -11,7 +12,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 3,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Product cards show the price (and compare-at price when on sale)',
   whyItMatters:
     'Shoppers filter by price in their head before clicking; hidden prices cost clicks, and a visible “was” price makes sale items sell.',
@@ -35,36 +36,14 @@ export default defineCheck({
     const page = ctx.page('collection', 'mobile') ?? ctx.page('collection', 'desktop');
     if (!page) return result.notDetectable('No collection page was captured.');
 
-    const productLinks = page.linksMatching(/\/products\/[^/?#]+/, { visibleOnly: true });
-    const products = new Map<string, (typeof productLinks)[number]>();
-    for (const l of productLinks) {
-      const key = l.href?.split('?')[0] ?? '';
-      if (!products.has(key)) products.set(key, l);
-    }
+    const { cards: products, prices: priceEls } = productCards(page);
     if (products.size === 0)
       return result.notDetectable('No product cards were found on the collection page.');
 
-    const priceEls = page.elements.filter(
-      (e) => e.visible && e.text.length <= 40 && looksLikePrice(e.text),
-    );
-    let priced = 0;
-    for (const link of products.values()) {
-      if (
-        priceEls.some(
-          (p) => Math.abs(p.box.y - link.box.y) <= 320 && Math.abs(p.box.x - link.box.x) <= 400,
-        )
-      )
-        priced += 1;
-    }
+    const priced = [...products.values()].filter((c) => c.priced).length;
 
     const compareAt = page.elements.find(
-      (e) =>
-        e.visible &&
-        looksLikePrice(e.text) &&
-        (e.tag === 's' ||
-          e.tag === 'del' ||
-          e.tag === 'strike' ||
-          e.classes.some((c) => COMPARE_AT_CLASS_RE.test(c))),
+      (e) => e.visible && looksLikePrice(e.text) && isCompareAtPrice(e),
     );
     const saleBadge = page.elements.find(
       (e) =>

@@ -13,6 +13,7 @@ import path from 'node:path';
 import {
   FIXTURE_LOGO_PATH,
   builderFixtureProduct,
+  packPickerFixtureProduct,
   productPage,
   startFixtureStore,
   type FixtureProduct,
@@ -158,6 +159,9 @@ async function main() {
     // Page-builder product pages (not Dawn), audited by entering their URLs.
     extraProducts: [
       builderFixtureProduct(),
+      // Packs whose form submits a subscription: not said near the button, and said there.
+      packPickerFixtureProduct({ closingText: 'Free shipping, cancel anytime.' }),
+      packPickerFixtureProduct({ offerVisible: true }, 'magnesium-glycinate-offer', 4101),
       // A placeholder and a real arrival estimate under the button; savings in dollars.
       builderFixtureProduct(
         {

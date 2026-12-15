@@ -281,3 +281,142 @@ describe('collection discovery', () => {
     expect(pages.collection).toBe(`${ORIGIN}/collections/tees`);
   });
 });
+
+describe('free gifts and downloads are not audited as the product', () => {
+  const input = {
+    origin: ORIGIN,
+    homepageHtml: '<a href="/collections/sale">Sale</a>',
+    platform: shopify,
+    throttle: noThrottle,
+  };
+  const listed = (handle: string, ...prices: (string | number)[]) => ({
+    handle,
+    images: [{}],
+    variants: prices.map((price) => ({ available: true, price })),
+  });
+  const productsJson = (...products: object[]) => ({
+    '/products.json?limit=12': { body: JSON.stringify({ products }) },
+  });
+
+  it('takes the first product that costs something from /products.json', async () => {
+    const pages = await discoverPages({
+      ...input,
+      robots: shopifyDefaultRobots,
+      http: fakeHttp(
+        productsJson(
+          listed('recipe-download', '0.00'),
+          listed('bonus-tote', 0),
+          listed('sleep-tea', '0.00', '18.00'),
+          listed('night-balm', '24.00'),
+        ),
+      ),
+    });
+    // A free sample size does not make the product free.
+    expect(pages.product).toBe(`${ORIGIN}/products/sleep-tea`);
+    expect(pages.notes.join(' ')).toContain('first available product with images');
+  });
+
+  it('keeps the first product when every product is free or has no readable price', async () => {
+    const free = await discoverPages({
+      ...input,
+      robots: shopifyDefaultRobots,
+      http: fakeHttp(productsJson(listed('guide-one', '0.00'), listed('guide-two', '0.00'))),
+    });
+    expect(free.product).toBe(`${ORIGIN}/products/guide-one`);
+    const unknown = await discoverPages({
+      ...input,
+      robots: shopifyDefaultRobots,
+      http: fakeHttp(productsJson(listed('sleep-tea', 'n/a'), listed('night-balm', '24.00'))),
+    });
+    expect(unknown.product).toBe(`${ORIGIN}/products/sleep-tea`);
+  });
+
+  it('checks the price of a best seller, because a gift is in every order', async () => {
+    const http = fakeHttp({
+      '/collections/all?sort_by=best-selling': {
+        body: '<a href="/products/recipe-download">a</a><a href="/products/sleep-tea">b</a>',
+      },
+      '/products/recipe-download.js': { body: '{"price":0,"price_max":0}' },
+      '/products/sleep-tea.js': { body: '{"price":1800,"price_max":1800}' },
+    });
+    const pages = await discoverPages({ ...input, robots: allowAll, http });
+    expect(pages.product).toBe(`${ORIGIN}/products/sleep-tea`);
+    expect(pages.notes).toContain('Product chosen from best-selling sort.');
+  });
+
+  it('checks homepage links too, and falls back to a free product when there is no other', async () => {
+    const home = (links: string) => ({
+      ...input,
+      homepageHtml: links,
+      robots: shopifyDefaultRobots,
+    });
+    const routes = {
+      '/products/recipe-download.js': { body: '{"price":0,"price_max":0}' },
+      '/products/sleep-tea.js': { body: '{"price":1800,"price_max":1800}' },
+    };
+    const gift = '<a href="/products/recipe-download">a</a>';
+    const both = await discoverPages({
+      ...home(`${gift}<a href="/products/sleep-tea">b</a>`),
+      http: fakeHttp(routes),
+    });
+    expect(both.product).toBe(`${ORIGIN}/products/sleep-tea`);
+    const only = await discoverPages({ ...home(gift), http: fakeHttp(routes) });
+    expect(only.product).toBe(`${ORIGIN}/products/recipe-download`);
+  });
+
+  it('stops after a few price checks', async () => {
+    const http = fakeHttp({
+      '/collections/all?sort_by=best-selling': {
+        body: Array.from({ length: 12 }, (_, i) => `<a href="/products/gift-${i}">g</a>`).join(''),
+      },
+      ...Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [`/products/gift-${i}.js`, { body: '{"price":0}' }]),
+      ),
+      ...productsJson(listed('night-balm', '24.00')),
+    });
+    const pages = await discoverPages({ ...input, robots: allowAll, http });
+    expect(http.calls.filter((c) => c.endsWith('.js')).length).toBeLessThanOrEqual(3);
+    expect(pages.product).toBe(`${ORIGIN}/products/night-balm`);
+  });
+
+  it('audits a free product when the merchant pasted it', async () => {
+    const pages = await discoverPages({
+      ...input,
+      robots: allowAll,
+      http: fakeHttp({ '/products/recipe-download.js': { body: '{"price":0}' } }),
+      entryUrl: 'https://store.example/products/recipe-download',
+    });
+    expect(pages.product).toBe(`${ORIGIN}/products/recipe-download`);
+  });
+});
+
+describe('choosing a collection when the homepage links none', () => {
+  const pick = async (collections: { handle: string; products_count?: number }[]) =>
+    (
+      await discoverPages({
+        origin: ORIGIN,
+        homepageHtml: '<a href="/products/sleep-tea">z</a>',
+        platform: shopify,
+        robots: allowAll,
+        http: fakeHttp({ '/collections.json?limit=10': { body: JSON.stringify({ collections }) } }),
+        throttle: noThrottle,
+      })
+    ).collection;
+
+  it('prefers one with enough products to browse', async () => {
+    const tiny = { handle: 'single-product', products_count: 1 };
+    expect(
+      await pick([
+        tiny,
+        { handle: 'teas', products_count: 6 },
+        { handle: 'all-balms', products_count: 30 },
+      ]),
+    ).toBe(`${ORIGIN}/collections/teas`);
+    expect(await pick([tiny, { handle: 'pair', products_count: 2 }])).toBe(
+      `${ORIGIN}/collections/pair`,
+    );
+    expect(await pick([{ handle: 'no-count' }, { handle: 'teas', products_count: 6 }])).toBe(
+      `${ORIGIN}/collections/no-count`,
+    );
+  });
+});

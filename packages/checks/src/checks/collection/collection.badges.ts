@@ -11,7 +11,7 @@ export default defineCheck({
   tags: ['quick_win_candidate'],
   defaultImpact: 2,
   defaultEffort: 1,
-  version: 1,
+  version: 2,
   title: 'Product cards use badges (Sale, Best seller, New)',
   whyItMatters:
     'Badges guide the eye in a grid of similar products and give hesitant shoppers a reason to pick one — “Best seller” is the safest choice.',
@@ -59,6 +59,11 @@ export default defineCheck({
       return result.pass(
         [page.evidenceFor(badge, `Product cards show badges (e.g. “${badge.text}”).`)],
         { summary: `Badges in use (“${badge.text}”).` },
+      );
+    }
+    if (productCount === 1) {
+      return result.notDetectable(
+        'The collection we captured lists only 1 product. Badges help shoppers choose between products, so they could not be assessed.',
       );
     }
     return result.fail(

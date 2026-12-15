@@ -1,4 +1,5 @@
 import { defineCheck, result } from '../../define-check';
+import { belongsToOtherProduct } from '../../lib/shopify';
 
 const MIN_IMAGES = 4;
 
@@ -12,7 +13,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 4,
   defaultEffort: 3,
-  version: 1,
+  version: 2,
   title: 'Product has at least 4 images, zoom, and ideally a video',
   whyItMatters:
     'Shoppers cannot touch the product; multiple angles, a zoom and a short video are the closest substitute and strongly affect conversion and returns.',
@@ -83,6 +84,22 @@ export default defineCheck({
         '[data-zoom], .image-magnify-lightbox, .product__modal-opener, modal-opener, .zoomable, .js-photoswipe__zoom, .product-single__photo--has-thumbnails',
       ).length > 0;
 
+    // Videos elsewhere on the page are worth knowing about, but shoppers look in the gallery.
+    const elsewhere = hasVideo
+      ? 0
+      : page.elements.filter(
+          (e) =>
+            e.tag === 'video' &&
+            e.visible &&
+            e.box.w >= 60 &&
+            e.box.h >= 60 &&
+            !page.inChrome(e) &&
+            !belongsToOtherProduct(page, e),
+        ).length;
+    const videoNote = hasVideo
+      ? 'video present'
+      : `no video in the product gallery${elsewhere > 0 ? ` (${elsewhere} video${elsewhere === 1 ? ' is' : 's are'} shown elsewhere on the page)` : ''}`;
+
     const metric = {
       name: 'Product images',
       value: imageCount,
@@ -92,7 +109,7 @@ export default defineCheck({
     const evidence = [
       page.evidenceMetric(
         metric,
-        `${imageCount} image${imageCount === 1 ? '' : 's'} found for this product (from ${source}); video ${hasVideo ? 'present' : 'absent'}; zoom ${zoom ? 'available' : 'not detected'}.`,
+        `${imageCount} image${imageCount === 1 ? '' : 's'} found for this product (from ${source}); ${videoNote}; zoom ${zoom ? 'available' : 'not detected'}.`,
       ),
     ];
     const gallery = page.byClassOrId(
@@ -100,14 +117,14 @@ export default defineCheck({
     )[0];
     if (gallery) evidence.push(page.evidenceFor(gallery, 'Product media gallery.'));
 
-    const summary = `${imageCount} images, ${hasVideo ? 'with' : 'no'} video, zoom ${zoom ? 'on' : 'off'}.`;
+    const summary = `${imageCount} images, ${hasVideo ? 'with video' : 'no gallery video'}, zoom ${zoom ? 'on' : 'off'}.`;
     if (imageCount >= MIN_IMAGES && zoom && hasVideo)
       return result.pass(evidence, { summary, vars });
     if (imageCount >= MIN_IMAGES && (zoom || hasVideo))
       return result.pass(evidence, { summary, vars, confidence: 0.9 });
     if (imageCount >= MIN_IMAGES)
       return result.warning(evidence, {
-        summary: `${summary} Add zoom or a video.`,
+        summary: `${summary} Add zoom or a video to the gallery.`,
         vars,
         impact: 2,
       });

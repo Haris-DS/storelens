@@ -14,7 +14,7 @@ export default defineCheck({
   tags: [],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 2,
+  version: 3,
   title: 'Product page shows an estimated delivery date or time',
   whyItMatters:
     '“When will I get it?” decides many purchases, especially gifts; a concrete estimate (“Arrives Tue, Nov 4”) converts better than silence or “3–5 days”.',
