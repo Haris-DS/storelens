@@ -4,7 +4,7 @@ import subscribe from '../../src/checks/pdp/pdp.subscribe_and_save';
 import { builderProductPage, contextFor, productPage } from '../../src/testing/index';
 import type { ProductPageOptions } from '../../src/testing/index';
 import type { CheckContext } from '../../src/index';
-import type { ProductSummary } from '@storelens/shared';
+import type { ProductSummary, SellingPlans } from '@storelens/shared';
 import { belongsToOtherProduct, ownProductText } from '../../src/lib/shopify';
 import { evaluate } from '../helpers';
 
@@ -584,5 +584,240 @@ describe('a subscription option whose product the capture does not settle', () =
       await context(html, summary(4900, null)),
       'The page’s own purchase area was not found in the capture, so the subscription option on the page could not be matched to this product. Whether this product offers a subscription could not be determined.',
     );
+  });
+});
+
+/*
+ * `/products/<handle>.js` lists the product's selling plans. They can settle an option the page
+ * leaves open, because a field submits the id of the plan it offers. The limits of that data:
+ * missing is unknown rather than "none", an app may not use Shopify's plans, and a plan can be a
+ * pre-order.
+ */
+describe('a subscription option settled by the plans Shopify lists for the product', () => {
+  const monthly = { id: '690001', name: 'Delivered monthly', recurring: true };
+  const listing = (...plans: SellingPlans['plans']): SellingPlans => ({
+    count: plans.length,
+    plans,
+  });
+  const none = listing();
+  const evaluateWith = async (
+    options: ProductPageOptions | ((html: string) => string),
+    sellingPlans: SellingPlans | undefined,
+  ) => {
+    const base: ProductPageOptions = { ...protein, title: 'Vanilla Protein', price: '$49.00' };
+    const html =
+      typeof options === 'function'
+        ? options(productPage(base))
+        : productPage({ ...base, ...options });
+    const product = { ...summary(4900, null), title: 'Vanilla Protein', sellingPlans };
+    return evaluate(subscribe, await context(html, product));
+  };
+  /** Vanilla's own options beside a picture link to Chocolate, naming no form. */
+  const ownOptions: ProductPageOptions = {
+    subscriptionOffer: 'Subscribe &amp; save 10%',
+    purchaseDetailsSection: 'offer',
+    offerNamesForm: false,
+    alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?', picture: true },
+  };
+  /** Chocolate's card in Vanilla's own column; its selector submits plan 690015. */
+  const card = (extra: object = {}): ProductPageOptions => ({
+    sellingPlanCard: { offer: 'Subscribe &amp; save 15%', bare: true, inColumn: true, ...extra },
+  });
+  const hypothesis = 'Replenishable product without a subscription option (hypothesis).';
+  const notShown = 'This product has a subscription plan; no option for it is shown on the page.';
+  const foreignOffer =
+    'The subscription offer “Subscribe & save 15%” is for a plan that Shopify does not list for this product, so it was not counted.';
+
+  it('credits options that submit a plan listed for the product', async () => {
+    const sub = await evaluateWith(ownOptions, listing(monthly));
+    expect(sub.status).toBe('pass');
+    expect(sub.confidence).toBe(0.8);
+    expect(notes(sub)).toBe(
+      'Shopify lists a subscription plan for this product (“Delivered monthly”), and the purchase options on the page offer that plan: “Subscribe & save 10%”.',
+    );
+  });
+
+  it('credits a listed plan without subscription copy, and the one-time radio beside it', async () => {
+    const radios = (html: string) =>
+      html.replace(
+        '<product-form>',
+        `<div><a href="/products/chocolate-protein">Chocolate</a>
+          <label><input type="radio" name="selling_plan" value="" checked> Once</label>
+          <label><input type="radio" name="selling_plan" value="690001"> Monthly</label></div><product-form>`,
+      );
+    const sub = await evaluateWith(radios, listing(monthly));
+    expect(sub.status).toBe('pass');
+    expect(notes(sub)).toBe(
+      'Shopify lists a subscription plan for this product (“Delivered monthly”), and the purchase options on the page offer that plan.',
+    );
+    // When Shopify lists no plan, both radios are another product's: nothing stays unclear.
+    const foreign = await evaluateWith(radios, none);
+    expect(foreign.status).toBe('fail');
+  });
+
+  it.each([
+    ['text-only', {}],
+    ['full', { bare: false }],
+  ])(
+    'credits a plan both products share, in a %s card in the product’s own column',
+    async (_n, extra) => {
+      const sub = await evaluateWith(card({ planId: 690001, ...extra }), listing(monthly));
+      expect(sub.status).toBe('pass');
+      expect(notes(sub)).toContain('“Subscribe & save 15%”');
+    },
+  );
+
+  it.each([
+    ['text-only', {}],
+    ['full', { bare: false }],
+  ])('does not count a %s card’s plan that is not listed for the product', async (_n, extra) => {
+    const without = await evaluateWith(card(extra), none);
+    expect(without.status).toBe('fail');
+    expect(without.summary).toBe(hypothesis);
+    expect(without.confidence).toBeLessThan(0.7);
+    expect(notes(without)).toContain(foreignOffer);
+
+    const withOwnPlan = await evaluateWith(card(extra), listing(monthly));
+    expect(withOwnPlan.status).toBe('warning');
+    expect(withOwnPlan.summary).toBe(notShown);
+    expect(notes(withOwnPlan)).toBe(
+      `Shopify’s product data lists a subscription plan for this product (“Delivered monthly”), but no subscription option for it was visible on this page.\n${foreignOffer}`,
+    );
+  });
+
+  it('never credits loose copy beside a plan that is not listed for the product', async () => {
+    const loose = (html: string) =>
+      html.replace(
+        '<product-form>',
+        `<div><a href="/products/chocolate-protein">Chocolate Protein</a></div>
+         <p>Subscribe &amp; save 15%</p>
+         <select name="selling_plan"><option value="">Once</option><option value="690015">Monthly</option></select><product-form>`,
+      );
+    for (const listed of [undefined, none, listing(monthly)]) {
+      const sub = await evaluateWith(loose, listed);
+      expect(sub.status, JSON.stringify(listed)).toBe('not_detectable');
+      expect(sub.summary).toContain('Subscribe & save 15%');
+    }
+  });
+
+  it('says so when the card’s unlisted plan has no copy', async () => {
+    const sub = await evaluateWith(card({ offer: null }), none);
+    expect(sub.status).toBe('fail');
+    expect(notes(sub)).toContain(
+      'The purchase options next to the link to another product are for a plan that Shopify does not list for this product, so they were not counted.',
+    );
+  });
+
+  it.each([
+    [
+      'no plans are listed, as some apps do not use Shopify’s',
+      none,
+      'A subscription option (“Subscribe & save 10%”) is shown next to a link to another product. Shopify lists no plan for this product, but some subscription apps do not use Shopify’s plans, so whether the option is this product’s could not be determined.',
+    ],
+    [
+      'a plan is listed',
+      listing(monthly),
+      'Shopify’s product data lists a subscription plan for this product (“Delivered monthly”). The option on the page (“Subscribe & save 10%”) is next to a link to another product, and nothing in the capture shows which of the two it belongs to.',
+    ],
+  ])('is not decided for an app’s own field when %s', async (_n, listed, text) => {
+    for (const subscriptionField of ['properties[_autoship]', 'app_selling_plan_group']) {
+      const sub = await evaluateWith({ ...ownOptions, subscriptionField }, listed);
+      expect(sub.status, subscriptionField).toBe('not_detectable');
+      expect(sub.summary, subscriptionField).toBe(text);
+    }
+  });
+
+  it('settles nothing when the data is missing, cut short, or not about a subscription', async () => {
+    const undecided =
+      'is shown next to a link to another product, and nothing in the capture connects it to this product’s purchase form. Whether it belongs to this product could not be determined.';
+    const cases: [string, ProductPageOptions, SellingPlans | undefined][] = [
+      ['missing, own options', ownOptions, undefined],
+      ['missing, card', card(), undefined],
+      ['own plan is a pre-order', ownOptions, listing({ ...monthly, recurring: false })],
+      ['own plan does not say', ownOptions, listing({ ...monthly, recurring: null })],
+      ['list cut short', card(), { count: 60, plans: [{ ...monthly, recurring: false }] }],
+      ['an id could not be read', card(), listing({ id: null, name: 'X', recurring: false })],
+    ];
+    for (const [name, options, listed] of cases) {
+      const sub = await evaluateWith(options, listed);
+      expect(sub.status, name).toBe('not_detectable');
+      expect(sub.summary, name).toContain(undecided);
+      expect(sub.evidence, name).toEqual([]);
+    }
+  });
+
+  it('warns when a listed plan is not shown, whatever the product looks like', async () => {
+    const protein = await evaluateWith({}, listing(monthly));
+    const hoodie = await evaluateWith(
+      { title: 'Blue Hoodie', description: '<p>A soft hoodie.</p>' },
+      listing(monthly),
+    );
+    for (const sub of [protein, hoodie]) {
+      expect(sub.status).toBe('warning');
+      expect(sub.summary).toBe(notShown);
+      expect(sub.confidence).toBe(0.6);
+    }
+  });
+
+  it('does not judge a listed plan when the own purchase area is missing', async () => {
+    const text =
+      'Shopify’s product data lists a subscription plan for this product (“Delivered monthly”), but the page’s own purchase area was not found in the capture. Whether the page shows the option could not be determined.';
+    for (const options of [{}, card(), card({ planId: 690001 })]) {
+      const sub = await evaluateWith({ ...options, purchaseForm: false }, listing(monthly));
+      expect(sub.status).toBe('not_detectable');
+      expect(sub.summary).toBe(text);
+    }
+  });
+
+  it('keeps the page’s own offer whatever Shopify lists', async () => {
+    for (const listed of [
+      undefined,
+      none,
+      listing(monthly),
+      listing({ ...monthly, recurring: false }),
+    ]) {
+      const sub = await evaluateWith({ subscriptionOffer: 'Subscribe &amp; save 10%' }, listed);
+      expect(sub.status).toBe('pass');
+      expect(sub.confidence).toBe(1);
+      expect(notes(sub)).toBe('Subscription option shown: “Subscribe & save 10%”.');
+    }
+  });
+
+  it('keeps the results of a product without listed plans or options', async () => {
+    expect(await evaluateWith({}, none)).toEqual(await evaluateWith({}, undefined));
+  });
+
+  it('does not take an empty plan field for a subscription when no plans are listed', async () => {
+    const field = (html: string) =>
+      html.replace(
+        '<input type="hidden" name="id" value="123">',
+        '<input type="hidden" name="id" value="123"><input type="hidden" name="selling_plan" value="">',
+      );
+    expect((await evaluateWith(field, none)).summary).toBe(hypothesis);
+    // Without that data, or with a plan listed, an app's script may fill the field: as before.
+    expect((await evaluateWith(field, undefined)).status).toBe('pass');
+    expect((await evaluateWith(field, listing(monthly))).status).toBe('pass');
+  });
+
+  it('does not call a pre-order plan a subscription', async () => {
+    const options = { subscriptionOffer: 'Pre-order, ships in May' };
+    const sub = await evaluateWith(options, listing({ ...monthly, recurring: false }));
+    expect(sub.status).toBe('not_detectable');
+    expect(sub.summary).toContain('a single delivery, such as a pre-order');
+    expect((await evaluateWith(options, undefined)).status).toBe('pass');
+  });
+
+  it('keeps summaries within their limit for the longest names', async () => {
+    const long = { ...monthly, name: 'W'.repeat(100) };
+    const offer = `Subscribe &amp; save ${'9'.repeat(150)}`;
+    for (const [options, listed] of [
+      [{ ...ownOptions, subscriptionOffer: offer, subscriptionField: 'app' }, listing(long)],
+      [{ ...ownOptions, subscriptionOffer: offer, subscriptionField: 'app' }, none],
+      [{ purchaseForm: false }, listing(long)],
+    ] as [ProductPageOptions, SellingPlans][]) {
+      const sub = await evaluateWith(options, listed);
+      expect(sub.status).toBe('not_detectable');
+      expect(sub.summary?.length).toBeLessThanOrEqual(300);
+    }
   });
 });

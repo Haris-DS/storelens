@@ -1,7 +1,10 @@
 import { defineCheck, result } from '../../define-check';
 import {
   hasOwnPurchaseArea,
+  isEmptySellingPlanField,
+  listedPlans,
   ownProductText,
+  settledByListedPlans,
   subscriptionOwner,
   type OfferOwner,
 } from '../../lib/shopify';
@@ -18,6 +21,11 @@ const SUBSCRIBE_RE =
 const REPLENISHABLE_RE =
   /\b(refills?|supplements?|capsules?|vitamins?|protein|collagen|servings?|coffee|tea|pods?|shampoo|conditioner|serum|moisturi[sz]er|cleanser|skincare|deodorant|toothpaste|razor blades?|pet food|dog food|cat food|treats|detergent|filters?|contact lenses|diapers|wipes|\d+\s?(?:ml|oz|fl\.? oz|g|kg|lbs?)\b)/i;
 
+/** Page text quoted in a summary, which holds at most 300 characters. */
+const quoted = (text: string): string => `“${clip(text, 30).slice(0, 40)}”`;
+/** A plan's name in brackets, when it has one. */
+const named = (name: string | undefined): string => (name ? ` (${quoted(name)})` : '');
+
 export default defineCheck({
   id: 'pdp.subscribe_and_save',
   category: 'aov_levers',
@@ -28,7 +36,7 @@ export default defineCheck({
   tags: ['aov'],
   defaultImpact: 3,
   defaultEffort: 2,
-  version: 2,
+  version: 3,
   title: 'Replenishable products offer subscribe & save',
   whyItMatters:
     'For products people run out of, a subscribe-and-save option turns a one-off order into repeat revenue and gives shoppers a reason to buy today (a lower price).',
@@ -53,13 +61,20 @@ export default defineCheck({
     const page = ctx.page('product', 'mobile') ?? ctx.page('product', 'desktop');
     if (!page) return result.notDetectable('The product page could not be captured.');
 
+    // What Shopify's own product data says about this product's plans, when it was captured.
+    const listed = listedPlans(page);
+
     // Offers in recommendation, related or pack-size cards are other products' offers.
     const plans = page.select('[name="selling_plan"], [name*="selling_plan"]');
     const owned =
       (owner: OfferOwner) =>
       (e: (typeof page.elements)[number]): boolean =>
         subscriptionOwner(page, e) === owner;
-    const sellingPlan = plans.find(owned('own'));
+    // A product form can hold an empty selling-plan field whether or not the product has plans. It
+    // offers nothing when Shopify lists none.
+    const ownPlans = plans.filter(
+      (p) => owned('own')(p) && !(listed.kind === 'none' && isEmptySellingPlanField(page, p)),
+    );
     // The most specific matching text: a wrapper whose (cut-off) text also holds the phrase, such
     // as the product column around a recommendation card, never takes the credit.
     const matches = page.elements.filter(
@@ -68,10 +83,19 @@ export default defineCheck({
     const offers = matches.filter(
       (m) => !matches.some((o) => o !== m && page.ancestorsOf(o).some((a) => a.idx === m.idx)),
     );
-    const offer = offers.find(owned('own'));
+    const ownOffers = offers.filter(owned('own'));
     const apps = ctx.appsIn('subscriptions');
 
-    const hit = offer ?? sellingPlan;
+    // What the page itself ties to the product comes before what only its listed plans do.
+    const byListing = (e: (typeof page.elements)[number]): boolean =>
+      settledByListedPlans(page, e) !== undefined;
+    const offer = ownOffers.find((e) => !byListing(e));
+    const hit = offer ?? ownPlans.find((e) => !byListing(e));
+    if (hit && !offer && listed.kind === 'one_off') {
+      return result.notDetectable(
+        'Shopify’s product data marks every purchase plan of this product as a single delivery, such as a pre-order, and no subscription wording was found with it. Whether this product offers a subscription could not be determined.',
+      );
+    }
     if (hit) {
       return result.pass(
         [
@@ -86,12 +110,38 @@ export default defineCheck({
       );
     }
 
+    const listedHit = ownOffers[0] ?? ownPlans[0];
+    if (listedHit) {
+      const plan = named(settledByListedPlans(page, listedHit)?.planName);
+      return result.pass(
+        [
+          page.evidenceFor(
+            listedHit,
+            `Shopify lists a subscription plan for this product${plan}, and the purchase options on the page offer that plan${ownOffers[0] ? `: “${clip(ownOffers[0].text, 100)}”` : ''}.`,
+          ),
+        ],
+        { summary: 'Subscribe & save is offered on the product page.', confidence: 0.8 },
+      );
+    }
+
     // An option that could be this product's or another's says nothing certain about either, so it
     // is neither credited nor used to report a missing subscription.
     const unclearOffer = offers.find(owned('unclear'));
     const otherOffer = offers.find(owned('other'));
     const unclearPlan = plans.some(owned('unclear'));
-    if (!hasOwnPurchaseArea(page)) {
+    if (listed.kind === 'subscription') {
+      const hasPlan = `Shopify’s product data lists a subscription plan for this product${named(listed.name)}`;
+      if (!hasOwnPurchaseArea(page)) {
+        return result.notDetectable(
+          `${hasPlan}, but the page’s own purchase area was not found in the capture. Whether the page shows the option could not be determined.`,
+        );
+      }
+      if (unclearOffer || unclearPlan) {
+        return result.notDetectable(
+          `${hasPlan}. The option on the page${unclearOffer ? ` (${quoted(unclearOffer.text)})` : ''} is next to a link to another product, and nothing in the capture shows which of the two it belongs to.`,
+        );
+      }
+    } else if (!hasOwnPurchaseArea(page)) {
       if (unclearOffer || unclearPlan) {
         return result.notDetectable(
           `The page’s own purchase area was not found in the capture, so the subscription option on the page${unclearOffer ? ` (“${clip(unclearOffer.text, 60)}”)` : ''} could not be matched to this product. Whether this product offers a subscription could not be determined.`,
@@ -102,19 +152,48 @@ export default defineCheck({
           `The page’s own purchase area was not found in the capture, and the only subscription ${otherOffer ? `offer (“${clip(otherOffer.text, 80)}”)` : 'option on the page'} belongs to another product. Whether this product offers a subscription could not be determined.`,
         );
       }
+    } else if (listed.kind === 'none' && unclearOffer) {
+      return result.notDetectable(
+        `A subscription option (${quoted(unclearOffer.text)}) is shown next to a link to another product. Shopify lists no plan for this product, but some subscription apps do not use Shopify’s plans, so whether the option is this product’s could not be determined.`,
+      );
     } else if (unclearOffer || unclearPlan) {
       return result.notDetectable(
         `A subscription option${unclearOffer ? ` (“${clip(unclearOffer.text, 60)}”)` : ''} is shown next to a link to another product, and nothing in the capture connects it to this product’s purchase form. Whether it belongs to this product could not be determined.`,
       );
     }
+    const unlistedPlan = plans.find((p) => owned('other')(p) && byListing(p));
     const otherNote = otherOffer
       ? [
           page.evidenceFor(
             otherOffer,
-            `The subscription offer “${clip(otherOffer.text, 100)}” belongs to another product shown on the page, so it was not counted.`,
+            byListing(otherOffer)
+              ? `The subscription offer “${clip(otherOffer.text, 100)}” is for a plan that Shopify does not list for this product, so it was not counted.`
+              : `The subscription offer “${clip(otherOffer.text, 100)}” belongs to another product shown on the page, so it was not counted.`,
           ),
         ]
-      : [];
+      : unlistedPlan
+        ? [
+            page.evidenceFor(
+              unlistedPlan,
+              'The purchase options next to the link to another product are for a plan that Shopify does not list for this product, so they were not counted.',
+            ),
+          ]
+        : [];
+
+    if (listed.kind === 'subscription') {
+      return result.warning(
+        [
+          page.evidenceMissing(
+            `Shopify’s product data lists a subscription plan for this product${named(listed.name)}, but no subscription option for it was visible on this page.`,
+          ),
+          ...otherNote,
+        ],
+        {
+          summary: 'This product has a subscription plan; no option for it is shown on the page.',
+          confidence: 0.6,
+        },
+      );
+    }
 
     // Only this product's wording counts: a recommended refill or supplement says nothing about it.
     const replenishable = REPLENISHABLE_RE.exec(ownProductText(page));

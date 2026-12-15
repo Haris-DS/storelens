@@ -160,8 +160,13 @@ export interface ProductPageOptions extends StoreChromeOptions {
    * tied to the other product only by its `/products/…` links.
    */
   recommendationCard?: 'dawn' | 'plain' | null;
-  /** A subscription option in this product's own form (a selling plan radio with this label). */
+  /**
+   * A subscription option in this product's own form: a selling plan radio with this label that
+   * submits plan 690001.
+   */
   subscriptionOffer?: string | null;
+  /** The offer's field name, when an app uses one of its own instead of Shopify's `selling_plan`. */
+  subscriptionField?: string;
   /**
    * Put the price and `subscriptionOffer` in a purchase-details section of their own, between the
    * title and the product form (the offer's inputs join the form through their `form` attribute),
@@ -178,12 +183,14 @@ export interface ProductPageOptions extends StoreChromeOptions {
    * A card for another product (Chocolate Protein, on sale) below this one, with that product's
    * own `selling_plan` selector. It has no heading, recommendation class name or product form:
    * only its `/products/…` links say whose it is. `offer` is its visible subscription copy.
+   * `planId` is the plan its selector submits (690015 unless given).
    * `bare` leaves only the product link and the selector; `inColumn` puts the card in this
    * product's own column, under the buy form. `addToCart` gives it a purchase button, alone or in
    * a form that does not say which product it adds.
    */
   sellingPlanCard?: {
     offer: string | null;
+    planId?: number;
     bare?: boolean;
     inColumn?: boolean;
     addToCart?: 'button' | 'form';
@@ -221,6 +228,7 @@ function recommendationCardMarkup(kind: 'dawn' | 'plain'): string {
 /** The other product in `sellingPlanCard`. */
 function sellingPlanCardMarkup({
   offer,
+  planId = 690015,
   bare = false,
   addToCart,
 }: NonNullable<ProductPageOptions['sellingPlanCard']>): string {
@@ -230,7 +238,7 @@ function sellingPlanCardMarkup({
     <a href="/products/chocolate-protein" class="gp-title">Chocolate Protein</a>
     ${bare ? '' : '<div class="gp-pricing"><s class="gp-was">$65.00</s> <span class="gp-now">$52.00</span> <span class="gp-save">Save 20%</span></div>'}
     ${offer ? `<p class="gp-text">${offer}</p>` : ''}
-    ${addToCart === 'form' ? '<form method="post" action="/cart/add" class="gp-form">' : ''}<label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="690015">Monthly</option></select></label>${addToCart ? `<button type="${addToCart === 'form' ? 'submit' : 'button'}" class="gp-button">Add to cart</button>` : ''}${addToCart === 'form' ? '</form>' : ''}
+    ${addToCart === 'form' ? '<form method="post" action="/cart/add" class="gp-form">' : ''}<label class="gp-label">Purchase options <select name="selling_plan" class="gp-select"><option value="">One-time purchase</option><option value="${planId}">Monthly</option></select></label>${addToCart ? `<button type="${addToCart === 'form' ? 'submit' : 'button'}" class="gp-button">Add to cart</button>` : ''}${addToCart === 'form' ? '</form>' : ''}
   </div></div></div>`;
 }
 
@@ -263,6 +271,7 @@ export function productPage(options: ProductPageOptions = {}): string {
     installmentsForm = false,
     recommendationCard = null,
     subscriptionOffer = null,
+    subscriptionField = 'selling_plan',
     purchaseDetailsSection = false,
     offerNamesForm = true,
     alternativeLink = null,
@@ -305,7 +314,7 @@ export function productPage(options: ProductPageOptions = {}): string {
   // Outside the form, the offer's inputs name it in their `form` attribute.
   const formAttr = purchaseDetailsSection && offerNamesForm ? ' form="product-form-template"' : '';
   const offerMarkup = subscriptionOffer
-    ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once"${formAttr} checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="selling_plan" value="690001"${formAttr}> ${subscriptionOffer}</label></fieldset>`
+    ? `<fieldset class="purchase-options"><legend>Purchase options</legend><label><input type="radio" name="purchase_option" value="once"${formAttr} checked> One-time purchase</label><label class="purchase-options__plan"><input type="radio" name="${subscriptionField}" value="690001"${formAttr}> ${subscriptionOffer}</label></fieldset>`
     : '';
   const alternativeMarkup = alternativeLink
     ? `<p class="purchase-details__alternative"><a href="/products/${alternativeLink.handle}">${alternativeLink.picture ? `<img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'></svg>" alt="" width="40" height="40"> ` : ''}${alternativeLink.text}</a></p>`

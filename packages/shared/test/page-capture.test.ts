@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OverlayReportSchema, PageCaptureSchema } from '../src/index';
+import { OverlayReportSchema, PageCaptureSchema, ProductSummarySchema } from '../src/index';
 
 /** A capture as stored before `firstLookMs` / `addedToCart` existed. */
 const storedCapture = {
@@ -61,6 +61,35 @@ describe('PageCaptureSchema (backward compatible)', () => {
     });
     expect(parsed.addedToCart).toBe(false);
     expect(parsed.overlays).toMatchObject({ watchedMs: 3400, firstLookMs: 2100 });
+  });
+
+  it('reads a product stored before selling plans as unknown, not as none', () => {
+    const product = {
+      handle: 'vanilla-protein',
+      title: 'Vanilla Protein',
+      price: 4900,
+      compareAtPrice: null,
+      available: true,
+      imageCount: 1,
+      mediaTypes: ['image'],
+      hasVideo: false,
+      options: [],
+      variantCount: 1,
+      unavailableVariantCount: 0,
+      descriptionHtmlLength: 0,
+      descriptionText: '',
+      tags: [],
+    };
+    const stored = PageCaptureSchema.parse({ ...storedCapture, pageType: 'product', product });
+    expect(stored.product).toEqual(product);
+    expect(stored.product?.sellingPlans).toBeUndefined();
+
+    const plan = { id: '690001', name: 'Delivered monthly', recurring: true };
+    const withPlans = (plans: object[]) =>
+      ProductSummarySchema.safeParse({ ...product, sellingPlans: { count: plans.length, plans } });
+    expect(withPlans([]).data?.sellingPlans).toEqual({ count: 0, plans: [] });
+    expect(withPlans([plan]).data?.sellingPlans?.plans).toEqual([plan]);
+    expect(withPlans(Array.from({ length: 51 }, () => plan)).success).toBe(false);
   });
 
   it('rejects impossible watch times', () => {

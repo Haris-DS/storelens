@@ -59,6 +59,33 @@ export const CartStateSchema = z.object({
 });
 export type CartState = z.infer<typeof CartStateSchema>;
 
+/** How many of a product's selling plans a capture keeps. */
+export const SELLING_PLANS_MAX = 50;
+
+/**
+ * The selling plans Shopify lists for a product (`selling_plan_groups`). Pre-orders and
+ * try-before-you-buy are selling plans too, so a plan is not by itself a subscription.
+ */
+export const SellingPlansSchema = z.object({
+  /** How many plans Shopify lists, before the cap on `plans`. */
+  count: z.number().int().min(0),
+  plans: z
+    .array(
+      z.object({
+        /** What a `selling_plan` form field submits; null when it could not be read exactly. */
+        id: z
+          .string()
+          .regex(/^\d{1,20}$/)
+          .nullable(),
+        name: z.string().max(100),
+        /** `recurring_deliveries`: whether the plan includes several deliveries; null = not said. */
+        recurring: z.boolean().nullable(),
+      }),
+    )
+    .max(SELLING_PLANS_MAX),
+});
+export type SellingPlans = z.infer<typeof SellingPlansSchema>;
+
 /** Normalized Shopify product JSON (`/products/<handle>.js`) for the audited product page. */
 export const ProductSummarySchema = z.object({
   id: z.number().optional(),
@@ -83,6 +110,8 @@ export const ProductSummarySchema = z.object({
   /** Plain-text description (HTML stripped), capped. */
   descriptionText: z.string().max(5000),
   tags: z.array(z.string().max(100)).max(100),
+  /** Absent when unknown (older captures, or JSON that does not say): never read it as "none". */
+  sellingPlans: SellingPlansSchema.optional(),
 });
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 

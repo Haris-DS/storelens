@@ -42,6 +42,38 @@ const BRAND_HEAD = `<meta property="og:site_name" content="Fixture Store">
 const chocolateLink = { handle: 'daily-protein-powder-chocolate', text: 'Prefer chocolate?' };
 
 /**
+ * The selling-plan fields of `/products/<handle>.js`, in the shape Shopify documents: one group
+ * with the given plan, or no group. Pages without them leave the product's plans unknown.
+ */
+function sellingPlans(plan: { id: number; name: string; recurring: boolean } | null) {
+  return {
+    requires_selling_plan: false,
+    selling_plan_groups: plan
+      ? [
+          {
+            id: 690000,
+            name: 'Purchase options',
+            options: [{ name: 'Delivery', position: 1, values: [plan.name] }],
+            selling_plans: [
+              {
+                id: plan.id,
+                name: plan.name,
+                description: null,
+                options: [{ name: 'Delivery', position: 1, value: plan.name }],
+                recurring_deliveries: plan.recurring,
+              },
+            ],
+          },
+        ]
+      : [],
+  };
+}
+
+/** Vanilla's own subscription plan: the one its purchase options submit. */
+const vanillaPlan = sellingPlans({ id: 690001, name: 'Delivered monthly', recurring: true });
+const noPlans = sellingPlans(null);
+
+/**
  * A Dawn product page for a protein powder (prices in cents), with a "You may also like" card for
  * another product that is on sale and offers subscribe & save.
  */
@@ -51,6 +83,7 @@ function proteinProduct(
   price: number,
   compareAtPrice: number | null,
   options: ProductPageOptions,
+  planFields: object = {},
 ): FixtureProduct {
   const title = options.title ?? 'Daily Protein Powder';
   return {
@@ -84,6 +117,7 @@ function proteinProduct(
       ],
       description: '<p>Whey protein, 30 servings per tub.</p>',
       tags: [],
+      ...planFields,
     },
   };
 }
@@ -94,6 +128,14 @@ const ownOptions: ProductPageOptions = {
   purchaseDetailsSection: 'offer',
   alternativeLink: { handle: 'chocolate-protein', text: 'Prefer chocolate?', picture: true },
 };
+
+/** The same options when they name no form: the page does not say whose they are. */
+const ownLooseOptions: ProductPageOptions = { ...ownOptions, offerNamesForm: false };
+
+/** Chocolate's text-only card inside Vanilla's own column, with a selector for the given plan. */
+const columnCard = (planId: number): ProductPageOptions => ({
+  sellingPlanCard: { offer: 'Subscribe &amp; save 15%', bare: true, inColumn: true, planId },
+});
 
 async function main() {
   const store = await startFixtureStore({
@@ -203,7 +245,7 @@ async function main() {
               sellingPlanCard: { offer: 'Subscribe &amp; save 15%', bare: true, inColumn: true },
             },
           ],
-          ['vanilla-protein-flavour-link', 3014, { ...ownOptions, offerNamesForm: false }],
+          ['vanilla-protein-flavour-link', 3014, ownLooseOptions],
           ['vanilla-protein-flavour-link-form', 3015, ownOptions],
           [
             'vanilla-protein-no-form',
@@ -232,6 +274,49 @@ async function main() {
         recommendationCard: null,
         sellingPlanCard: { offer: null },
       }),
+      // The same unclear layouts with Shopify's selling plans in the product data. In order:
+      // Vanilla's own options submit its plan; Chocolate's card submits a plan Vanilla does not
+      // have, while Vanilla has one of its own, and while it has none; Chocolate's card submits a
+      // plan both products share; an app's own field, which Shopify's data says nothing about.
+      ...(
+        [
+          ['vanilla-protein-plan-flavour-link', 3019, ownLooseOptions, vanillaPlan],
+          ['vanilla-protein-plan-column-card', 3020, columnCard(690015), vanillaPlan],
+          ['vanilla-protein-no-plan-column-card', 3021, columnCard(690015), noPlans],
+          ['vanilla-protein-shared-plan-column-card', 3022, columnCard(690001), vanillaPlan],
+          [
+            'vanilla-protein-no-plan-app-option',
+            3023,
+            { ...ownLooseOptions, subscriptionField: 'properties[_autoship]' },
+            noPlans,
+          ],
+          // No unclear option: a plan the page does not show, a plan on a page whose buy form is
+          // missing, no plan and no option, and a pre-order plan in Vanilla's own form.
+          ['vanilla-protein-plan-not-shown', 3024, {}, vanillaPlan],
+          ['vanilla-protein-plan-no-form', 3025, { purchaseForm: false }, vanillaPlan],
+          ['vanilla-protein-no-plan', 3026, {}, noPlans],
+          [
+            'vanilla-protein-pre-order',
+            3027,
+            { subscriptionOffer: 'Pre-order, ships in May' },
+            sellingPlans({ id: 690001, name: 'Pre-order', recurring: false }),
+          ],
+        ] as [string, number, ProductPageOptions, object][]
+      ).map(([handle, id, options, planFields]) =>
+        proteinProduct(
+          handle,
+          id,
+          4900,
+          null,
+          {
+            title: 'Vanilla Protein',
+            price: '$49.00',
+            recommendationCard: null,
+            ...options,
+          },
+          planFields,
+        ),
+      ),
     ],
   });
 

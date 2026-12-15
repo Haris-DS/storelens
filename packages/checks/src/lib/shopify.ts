@@ -1,4 +1,4 @@
-import type { ElementSnapshot } from '@storelens/shared';
+import type { ElementSnapshot, SellingPlans } from '@storelens/shared';
 import { IDX_ATTR, type PageView } from '../context';
 import { looksLikePrice, parsePrice } from './prices';
 import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text';
@@ -271,12 +271,94 @@ function productHandle(href: string | undefined): string | undefined {
  */
 export type OfferOwner = 'own' | 'other' | 'unclear';
 
+interface Offer {
+  owner: OfferOwner;
+  /** Set when the page left the owner open and the product's listed selling plans settled it. */
+  settledByPlans?: { planName: string | undefined };
+}
+
+/**
+ * What Shopify's product data says about the product's selling plans:
+ * `subscription`: it lists a plan with recurring deliveries; `name` is that plan's name.
+ * `none`: it lists no plan. Some subscription apps do not use Shopify's plans, so this is no proof
+ * that the product has no subscription.
+ * `one_off`: every listed plan is marked as a single delivery, as pre-orders are.
+ * `unknown`: the data is missing, cut short or does not say.
+ */
+export type ListedPlans =
+  { kind: 'subscription'; name: string | undefined } | { kind: 'none' | 'one_off' | 'unknown' };
+
+export function listedPlans(page: PageView): ListedPlans {
+  const listed = page.capture.product?.sellingPlans;
+  if (!listed) return { kind: 'unknown' };
+  if (listed.count === 0) return { kind: 'none' };
+  const recurring = listed.plans.filter((p) => p.recurring === true);
+  if (recurring.length > 0) {
+    return { kind: 'subscription', name: recurring.find((p) => p.name !== '')?.name };
+  }
+  const complete = listed.plans.length === listed.count;
+  return complete && listed.plans.every((p) => p.recurring === false)
+    ? { kind: 'one_off' }
+    : { kind: 'unknown' };
+}
+
+/** Shopify's own cart parameter for a plan: `selling_plan` or `items[0][selling_plan]`. */
+const SELLING_PLAN_PARAM_RE = /(^|\[)selling_plan\]?$/;
+
+/** Whether a field is Shopify's selling-plan parameter, rather than an app's own field. */
+function isSellingPlanParam(e: ElementSnapshot): boolean {
+  return SELLING_PLAN_PARAM_RE.test(e.name ?? '');
+}
+
+/** The plans a selling-plan field can submit: its value, or the values of its options. */
+function planIdsIn(page: PageView, e: ElementSnapshot): string[] {
+  if (!isSellingPlanParam(e)) return [];
+  const node = page.$(`[${IDX_ATTR}="${e.idx}"]`);
+  const values = node.is('select')
+    ? node
+        .find('option')
+        .toArray()
+        .map((o) => page.$(o).attr('value'))
+    : [node.attr('value')];
+  return values.filter((v): v is string => v !== undefined && /^\d{1,20}$/.test(v));
+}
+
+/**
+ * Whether a field is Shopify's selling-plan parameter but names no plan: a hidden field a script
+ * fills, or the one-time choice.
+ */
+export function isEmptySellingPlanField(page: PageView, e: ElementSnapshot): boolean {
+  return isSellingPlanParam(e) && planIdsIn(page, e).length === 0;
+}
+
+/**
+ * Whose plans these ids are, going by the product's listed plans. A field offers one product's
+ * plans, so ids that are all listed for the product make it the product's, provided one of them
+ * is a subscription, and ids that are all missing from a complete list make it another product's.
+ * Anything else settles nothing.
+ */
+function ownerByListedPlans(
+  listed: SellingPlans | undefined,
+  ids: string[],
+): Required<Offer> | undefined {
+  if (!listed || ids.length === 0) return undefined;
+  const matched = listed.plans.filter((p) => p.id !== null && ids.includes(p.id));
+  if (ids.every((id) => matched.some((p) => p.id === id))) {
+    const plan = matched.find((p) => p.recurring === true);
+    return plan && { owner: 'own', settledByPlans: { planName: plan.name || undefined } };
+  }
+  const complete = listed.plans.length === listed.count && listed.plans.every((p) => p.id !== null);
+  return matched.length === 0 && complete
+    ? { owner: 'other', settledByPlans: { planName: undefined } }
+    : undefined;
+}
+
 interface PageProducts {
   /** Elements that show another product than the page's. */
   other: Set<number>;
   /** Whether the page's own purchase button was captured. */
   purchaseArea: boolean;
-  ownerOf: (el: ElementSnapshot) => OfferOwner;
+  offerOf: (el: ElementSnapshot) => Offer;
 }
 
 const pageProductsCache = new WeakMap<PageView, PageProducts>();
@@ -294,8 +376,8 @@ const pageProductsCache = new WeakMap<PageView, PageProducts>();
  * A selling-plan field says that a product has a subscription, not which product. Its form
  * settles that. A field without a form is another product's inside that product's own section.
  * In the page's purchase area it is the page's, unless a link to another product stands next to
- * it: a card's options and the page's own options beside a flavour link look the same there, so
- * the answer is `unclear`.
+ * it: a card's options and the page's own options beside a flavour link look the same there. The
+ * plans Shopify lists for the product can settle those; otherwise the answer is `unclear`.
  */
 function pageProducts(page: PageView): PageProducts {
   const cached = pageProductsCache.get(page);
@@ -531,7 +613,7 @@ function pageProducts(page: PageView): PageProducts {
   ];
   const separated = (a: Node, b: Node) => anchors.some((pos) => between(at(a), at(b), pos));
 
-  const planOwner = (e: ElementSnapshot): OfferOwner => {
+  const planOwnerOnPage = (e: ElementSnapshot): OfferOwner => {
     const form = formFor(e);
     if (form && forms.other.has(form.idx)) return 'other';
     if (form && purchase.has(form.idx)) return 'own';
@@ -545,12 +627,36 @@ function pageProducts(page: PageView): PageProducts {
       : rivals.filter((n) => section !== undefined && within(n, section));
     return near.some((n) => !separated(node, n)) ? 'unclear' : 'own';
   };
-  const copyOwner = (e: ElementSnapshot): OfferOwner => {
-    if (identified.has(e.idx) || inOtherForm(e)) return 'other';
-    const form = formOf(page, e);
-    if (form && purchase.has(form.idx)) return 'own';
+  /** The plans a field names; for the empty "one-time" radio, those of the radios it goes with. */
+  const planIdsFor = (e: ElementSnapshot): string[] => {
+    const ids = planIdsIn(page, e);
+    if (ids.length > 0 || e.type !== 'radio') return ids;
+    const naming = plans.filter(
+      (p) => p.type === 'radio' && p.name === e.name && planIdsIn(page, p).length > 0,
+    );
     const node = nodeOf(e.idx);
-    if (other.has(e.idx)) return inArea(node) ? 'unclear' : 'other';
+    const around = containersOf(node).find((c) => holds(c, selectorOf(naming.map((p) => p.idx))));
+    return around
+      ? naming
+          .map((p) => ({ p, at: nodeOf(p.idx) }))
+          .filter((n) => within(n.at, around) && !separated(node, n.at))
+          .flatMap((n) => planIdsIn(page, n.p))
+      : [];
+  };
+  const planOffer = (e: ElementSnapshot): Offer => {
+    const owner = planOwnerOnPage(e);
+    if (owner !== 'unclear') return { owner };
+    const listed = ownerByListedPlans(page.capture.product?.sellingPlans, planIdsFor(e));
+    // Without the page's own purchase button, the page is not shown to sell the option's plan.
+    return listed && (listed.owner === 'other' || purchaseArea) ? listed : { owner };
+  };
+  const copyOffer = (e: ElementSnapshot): Offer => {
+    if (identified.has(e.idx) || inOtherForm(e)) return { owner: 'other' };
+    const form = formOf(page, e);
+    if (form && purchase.has(form.idx)) return { owner: 'own' };
+    const node = nodeOf(e.idx);
+    const inOtherCard = other.has(e.idx);
+    if (inOtherCard && !inArea(node)) return { owner: 'other' };
     // Copy goes with the option it describes: the nearest one in the closest container with any.
     const planSelector = selectorOf(plans.map((p) => p.idx));
     const around = [node, ...containersOf(node)].find((c) => holds(c, planSelector));
@@ -560,20 +666,25 @@ function pageProducts(page: PageView): PageProducts {
         .map((plan) => ({ plan, distance: Math.abs(at(nodeOf(plan.idx)) - at(node)) }))
         .sort((a, b) => a.distance - b.distance)[0];
       if (nearest && !separated(node, nodeOf(nearest.plan.idx))) {
-        const owner = planOwner(nearest.plan);
+        const offer = planOffer(nearest.plan);
         // Another product's card in the page's own column says nothing about the copy around it.
-        if (owner !== 'other' || !holdsOwn(around)) return owner;
+        // Copy beside an option that only the listed plans call another product's stays open.
+        const says = offer.owner !== 'other' || !holdsOwn(around);
+        if (says && (!inOtherCard || offer.settledByPlans)) return offer;
+        if (!says && offer.settledByPlans) return { owner: 'unclear' };
       }
     }
+    if (inOtherCard) return { owner: 'unclear' };
     const beside = rivals.filter((n) => n.parent().get(0) === node.parent().get(0));
-    return inArea(node) && beside.some((n) => !separated(node, n)) ? 'unclear' : 'own';
+    const unclear = inArea(node) && beside.some((n) => !separated(node, n));
+    return { owner: unclear ? 'unclear' : 'own' };
   };
 
   const planIdxs = new Set(plans.map((p) => p.idx));
   const out: PageProducts = {
     other,
     purchaseArea,
-    ownerOf: (e) => (planIdxs.has(e.idx) ? planOwner(e) : copyOwner(e)),
+    offerOf: (e) => (planIdxs.has(e.idx) ? planOffer(e) : copyOffer(e)),
   };
   pageProductsCache.set(page, out);
   return out;
@@ -606,7 +717,19 @@ export function belongsToOtherProduct(page: PageView, el: ElementSnapshot): bool
 
 /** Whose a subscription option (a `selling_plan` field) or a piece of subscription copy is. */
 export function subscriptionOwner(page: PageView, el: ElementSnapshot): OfferOwner {
-  return pageProducts(page).ownerOf(el);
+  return pageProducts(page).offerOf(el).owner;
+}
+
+/**
+ * Set when the page did not say whose a subscription option is and Shopify's product data did: the
+ * option offers a plan listed for the product (`planName`, when it has one), or only plans that
+ * are not.
+ */
+export function settledByListedPlans(
+  page: PageView,
+  el: ElementSnapshot,
+): { planName: string | undefined } | undefined {
+  return pageProducts(page).offerOf(el).settledByPlans;
 }
 
 /** Whether the page's own purchase button was captured, rather than only another product's. */
