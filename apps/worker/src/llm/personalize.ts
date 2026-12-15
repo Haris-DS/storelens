@@ -53,7 +53,7 @@ export async function personalizeFindings(
         .slice(0, 3)
         .map((e) => `  • ${e.note}`)
         .join('\n');
-      return `checkId: ${f.check.id}\nstatus: ${f.status}\ngeneric title: ${f.check.title}\ngeneric why: ${f.check.whyItMatters}\n${f.summary ? `summary: ${f.summary}\n` : ''}evidence:\n${notes}`;
+      return `checkId: ${f.check.id}\nstatus: ${f.status}\ngeneric title: ${f.title}\ngeneric why: ${f.whyItMatters}\n${f.summary ? `summary: ${f.summary}\n` : ''}evidence:\n${notes}`;
     })
     .join('\n\n');
 

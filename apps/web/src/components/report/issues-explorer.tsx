@@ -198,7 +198,7 @@ export function IssuesExplorer({
                 finding={i.finding}
                 print={print}
                 defaultOpen={defaultOpenFirst && idx === 0}
-                salesCase={i.technical ? undefined : { proveIt: proofPlanFor(i.finding.category) }}
+                salesCase={i.technical ? undefined : { proveIt: proofPlanFor(i.finding) }}
                 fixCta={
                   fixesHidden ? (
                     print ? (

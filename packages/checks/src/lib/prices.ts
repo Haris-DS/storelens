@@ -44,15 +44,14 @@ export function countPrices(text: string): number {
 export const COMPARE_AT_CLASS_RE =
   /compare|was-price|old-price|regular-price|price--on-sale|price__sale|original|strike|rrp|msrp/i;
 
+/** Text the shopper sees crossed out. */
+export function isStruck(e: ElementSnapshot): boolean {
+  return e.struck === true || e.tag === 's' || e.tag === 'del' || e.tag === 'strike';
+}
+
 /** A price shown as the old one: a crossed-out tag or style, or a telling class name. */
 export function isCompareAtPrice(e: ElementSnapshot): boolean {
-  return (
-    e.struck === true ||
-    e.tag === 's' ||
-    e.tag === 'del' ||
-    e.tag === 'strike' ||
-    e.classes.some((c) => COMPARE_AT_CLASS_RE.test(c))
-  );
+  return isStruck(e) || e.classes.some((c) => COMPARE_AT_CLASS_RE.test(c));
 }
 
 /** One price with nothing else but words like "From" or "Now": not "SAVE $10" or "over $50". */
@@ -70,11 +69,51 @@ export function isPlainPrice(text: string): boolean {
   );
 }
 
+const UNIT_PRICE_OF = (unit: string): string =>
+  `(?:${PRICE_RE.source})\\s?(?:\\/|an? |per |each )\\s?(?:\\d+\\s?)?(?:${unit})s?\\b`;
+
 /** A price for part of the product, such as "$1.00/day" or "$0.50 per serving". */
 export const UNIT_PRICE_RE = new RegExp(
-  `(?:${PRICE_RE.source})\\s?(?:\\/|an? |per |each )\\s?(?:\\d+\\s?)?(?:day|night|serving|scoop|dose|use|wash|cup|capsule|tablet|gumm(?:y|ies)|pill|stick|sachet|ml|cl|l|g|kg|oz|fl\\.? ?oz|lb)s?\\b`,
+  UNIT_PRICE_OF(
+    'day|night|serving|scoop|dose|use|wash|cup|capsule|tablet|gumm(?:y|ies)|pill|stick|sachet|unit|count|ct|piece|ml|cl|l|g|kg|oz|fl\\.? ?oz|lb',
+  ),
   'i',
 );
+
+/** A price per container. It is the full price when the product is one container. */
+const CONTAINER_PRICE_RE = new RegExp(
+  UNIT_PRICE_OF('bottle|jar|bag|pouch|can|tub|box|pack|packet|tube'),
+  'i',
+);
+
+/**
+ * The amounts in a text that are prices for part of the product, in major units. A price per
+ * container counts unless it is `productPrice`, what the whole product costs.
+ */
+export function unitAmountsIn(text: string, productPrice?: number): number[] {
+  const all = (re: RegExp) =>
+    Array.from(text.matchAll(new RegExp(re.source, 'gi')))
+      .map((m) => parsePrice(m[0]))
+      .filter((n): n is number => n !== null);
+  return [...all(UNIT_PRICE_RE), ...all(CONTAINER_PRICE_RE).filter((n) => n !== productPrice)];
+}
+
+/** Amounts that words around them make a saving, a threshold, a gift or an old price. */
+const OTHER_AMOUNT_RE = new RegExp(
+  `\\b(?:sav(?:e|es|ings?)|over|above|under|below|spend|worth|valued at|was|were|compare at|retail|msrp|rrp|minimum|up to)\\b(?: (?:of|price|at))?:?\\s*(?:${PRICE_RE.source})|(?:${PRICE_RE.source})\\s?(?:\\+|off\\b|or more\\b|and up\\b|value\\b|credit\\b|savings?\\b|minimum\\b|(?:flat )?shipping\\b)`,
+  'gi',
+);
+
+/**
+ * The amounts in a text that can be what the product costs: "$29.95" in "$29.95 · Free shipping",
+ * and none in "$0.97/day", "SAVE $10" or "Free shipping over $50".
+ */
+export function sellingAmountsIn(text: string, productPrice?: number): number[] {
+  const units = unitAmountsIn(text, productPrice);
+  return Array.from(text.replace(OTHER_AMOUNT_RE, ' ').matchAll(PRICE_RE_GLOBAL))
+    .map((m) => parsePrice(m[0]))
+    .filter((n): n is number => n !== null && !units.includes(n));
+}
 
 /**
  * Text that states a saving: "Save 20%", "Save $10", "-20%", "20% off", "You save …".

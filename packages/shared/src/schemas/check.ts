@@ -68,6 +68,11 @@ export const FixGuideSchema = z.object({
   appOption: z.string().min(1).max(800),
   /** How to measure success. */
   measure: z.string().min(1).max(800),
+  /**
+   * `everyone`: the fix has to reach all shoppers at once, such as stating a charge they agree to.
+   * The report then never suggests an A/B test, which would keep the problem for half of them.
+   */
+  rollout: z.literal('everyone').optional(),
 });
 export type FixGuide = z.infer<typeof FixGuideSchema>;
 
@@ -135,6 +140,17 @@ export function hoursForCheck(
   return meta.hoursEstimate ?? DEFAULT_HOURS_BY_EFFORT[meta.defaultEffort as 1 | 2 | 3 | 4 | 5];
 }
 
+/**
+ * Title, reason and guide for one kind of result, when the check's standard ones would give the
+ * merchant the wrong advice. They replace the standard texts everywhere the finding is shown.
+ */
+export const CheckAdviceSchema = CheckDefinitionMetaSchema.pick({
+  title: true,
+  whyItMatters: true,
+  fixGuide: true,
+});
+export type CheckAdvice = z.infer<typeof CheckAdviceSchema>;
+
 /** The output of a check's `evaluate()` (before scoring/persistence). */
 export const CheckResultSchema = z
   .object({
@@ -148,6 +164,7 @@ export const CheckResultSchema = z
     summary: z.string().max(300).optional(),
     /** Variables for fix-guide template rendering, e.g. { productName: 'Blue Hoodie' }. */
     vars: z.record(z.string().max(50), z.string().max(300)).optional(),
+    advice: CheckAdviceSchema.optional(),
   })
   .refine((r) => r.status === 'not_detectable' || r.evidence.length > 0, {
     message: 'pass/fail/warning results must include at least one piece of evidence',

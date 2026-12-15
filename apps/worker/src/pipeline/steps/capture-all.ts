@@ -16,6 +16,7 @@ import {
   fetchCartState,
   fetchProductJson,
   toProductSummary,
+  tryOneTimePurchase,
 } from '../../browser/shopify-cart';
 import type { RequestThrottle } from '../../net/http';
 import type { RobotsPolicy } from '../../services/robots';
@@ -237,6 +238,11 @@ export async function captureAll(input: CaptureAllInput): Promise<CaptureAllResu
     if ((cartState?.itemCount ?? 0) === 0 && variantId !== null) {
       await input.throttle.wait();
       addedToCart = await addToCart(pdp, variantId);
+    }
+    // The cart has been read, so changing the page's selection can no longer affect it.
+    if (pdpCapture && remaining() > 10_000) {
+      const trial = await tryOneTimePurchase(pdp);
+      if (trial) pdpCapture.oneTimeTrial = trial;
     }
     await pdp.close().catch(() => undefined);
 

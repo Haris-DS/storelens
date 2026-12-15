@@ -628,7 +628,7 @@ function ExperimentsDoc({ m, pack, logoSrc }: DocProps) {
         n={num('fixes')}
         id="fixes"
         title="Fixes that are not experiments"
-        lede="Changes a split test does not measure well (speed, tracking) or that fix a broken element: make the change, then compare the KPI over equal periods before and after."
+        lede="Changes a split test does not measure well (speed, tracking), that fix a broken element or that every shopper needs at once: make the change, then compare the KPI over equal periods before and after."
       >
         {pack.fixes.length === 0 ? (
           <p className="pr-muted">Every roadmap item has an experiment.</p>

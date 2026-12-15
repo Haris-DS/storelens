@@ -259,7 +259,7 @@ function atcCoverInPage(): { kind: FloatingElement['kind']; label: string } | nu
  * would throw `__name is not defined`. Define a no-op helper in the page first (a string is
  * not transformed), then run the detector.
  */
-const NAME_SHIM = 'globalThis.__name = globalThis.__name || ((f) => f)';
+export const NAME_SHIM = 'globalThis.__name = globalThis.__name || ((f) => f)';
 
 async function inPage<T>(page: Page, fn: () => T, fallback: T): Promise<T> {
   await page.evaluate(NAME_SHIM).catch(() => undefined);

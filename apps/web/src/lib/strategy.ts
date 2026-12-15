@@ -121,14 +121,14 @@ const METRIC_BY_CATEGORY: Record<CheckCategory, { metric: string; guardrail: str
   measurement: null,
 };
 
-/** How a fix in this category is proven: the A/B test metric + guardrail, or null (fix, then compare). */
+/** How a fix is proven: the A/B test metric + guardrail, or null (fix, then compare). */
 export function proofPlanFor(
-  category: CheckCategory,
+  f: Pick<FindingView, 'category' | 'fixGuide'>,
 ): { metric: string; guardrail: string } | null {
-  return METRIC_BY_CATEGORY[category];
+  return f.fixGuide.rollout === 'everyone' ? null : METRIC_BY_CATEGORY[f.category];
 }
 
-function firstSentence(s: string): string {
+export function firstSentence(s: string): string {
   const t = s.trim().split(/(?<=[.!?])\s/)[0] ?? s;
   return t.replace(/\.$/, '');
 }
@@ -139,7 +139,7 @@ function lcFirst(s: string): string {
 
 /** The A/B test that would prove a fix, or null for fixes that are measured before and after. */
 export function testIdeaFor(o: Opportunity): TestIdea | null {
-  const m = METRIC_BY_CATEGORY[o.finding.category];
+  const m = proofPlanFor(o.finding);
   if (!m) return null;
   // Keep the hypothesis readable: the core change only, not the guide's elaboration.
   const change = firstSentence(o.finding.fixGuide.what || o.finding.title).split(' — ')[0] ?? '';

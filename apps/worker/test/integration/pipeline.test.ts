@@ -237,7 +237,18 @@ describe('runAudit (end-to-end against the fixture store)', () => {
       expect(finding('pdp.subscribe_and_save')).toMatchObject({
         status: 'fail',
         summary: 'Add to cart starts a subscription that the purchase area does not mention.',
+        title: 'Subscription price and renewal are shown before Add to cart',
       });
+      const guide = finding('pdp.subscribe_and_save')?.fixGuide;
+      expect(guide?.what).toContain('the amount due today, the renewal charge and how often');
+      expect(guide?.steps.join(' ')).not.toContain('Install a subscription app');
+      expect(
+        finding('pdp.subscribe_and_save')
+          ?.evidence.map((e) => e.note)
+          .join(' '),
+      ).toContain(
+        'the cart held 1 × “Magnesium Glycinate 400 mg” on the plan “Deliver every 30 days”',
+      );
       // The old price is crossed out by its style only, which the capture has to record.
       expect(
         finding('pdp.price_clarity')

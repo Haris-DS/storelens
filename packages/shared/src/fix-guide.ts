@@ -54,6 +54,7 @@ export function renderFixGuide(guide: FixGuide, vars: FixGuideVars): FixGuide {
     freeOption: renderTemplate(guide.freeOption, vars),
     appOption: renderTemplate(guide.appOption, vars),
     measure: renderTemplate(guide.measure, vars),
+    ...(guide.rollout ? { rollout: guide.rollout } : {}),
   };
 }
 
