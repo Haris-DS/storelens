@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   RevenueEstimateSchema,
+  ExperimentScenarioSchema,
+  estimateExperiment,
   estimateFindingRevenue,
   formatMoneyRange,
   formatPercent,
@@ -97,5 +99,65 @@ describe('revenue estimates in US dollars (ADR-017)', () => {
     expect(e.assumptions[0]).toMatch(/× GBP\s64\.00 AOV\.$/u);
     expect(formatMoneyRange(1200, 4800, 'GBP')).toMatch(/^GBP\s1\.2K–GBP\s4\.8K$/u);
     expect(`${e.assumptions[0]} ${formatMoneyRange(1, 2, 'GBP')}`).not.toMatch(/£/u);
+  });
+});
+
+describe('experiment estimate (the merchant’s own scenario)', () => {
+  const scenario = {
+    eligibleSessions: 10_000,
+    baselineRate: 0.02,
+    targetRate: 0.022,
+    aov: 50,
+    currency: 'USD',
+  };
+
+  it('turns 10,000 sessions, 2.0% to 2.2% and $50 into 20 orders and $1,000 a month', () => {
+    const e = estimateExperiment(scenario);
+    expect(e).toMatchObject({ baselineOrders: 200, orderChange: 20, revenueChange: 1_000 });
+    expect(e.relativeChange).toBeCloseTo(0.1, 10);
+  });
+
+  it('is zero for an equal target and negative for a lower one', () => {
+    expect(estimateExperiment({ ...scenario, targetRate: 0.02 })).toEqual({
+      baselineOrders: 200,
+      orderChange: 0,
+      revenueChange: 0,
+      relativeChange: 0,
+    });
+    expect(estimateExperiment({ ...scenario, targetRate: 0.015 })).toMatchObject({
+      orderChange: -50,
+      revenueChange: -2_500,
+    });
+    expect(estimateExperiment({ ...scenario, targetRate: 0 })).toMatchObject({
+      orderChange: -200,
+      revenueChange: -10_000,
+      relativeChange: -1,
+    });
+  });
+
+  it('works out revenue from exact orders, not rounded ones', () => {
+    const e = estimateExperiment({
+      ...scenario,
+      eligibleSessions: 333,
+      baselineRate: 0.0187,
+      aov: 40,
+    });
+    expect(e.orderChange).toBe(1.1);
+    expect(e.revenueChange).toBe(43.96);
+  });
+
+  it('refuses rates and amounts that cannot be', () => {
+    for (const bad of [
+      { eligibleSessions: 0 },
+      { eligibleSessions: 10.5 },
+      { baselineRate: 0 },
+      { baselineRate: 1 },
+      { targetRate: -0.01 },
+      { targetRate: 1 },
+      { aov: 0 },
+      { currency: 'dollars' },
+    ])
+      expect(ExperimentScenarioSchema.safeParse({ ...scenario, ...bad }).success).toBe(false);
+    expect(ExperimentScenarioSchema.safeParse({ ...scenario, targetRate: 0 }).success).toBe(true);
   });
 });

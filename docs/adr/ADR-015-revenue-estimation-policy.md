@@ -24,3 +24,16 @@ Merchants ask what a finding is worth. PRD §0 forbids invented numbers and PRD 
 - Only 11 of 41 checks carry a range today; the catalog lists every range with its source so the gap is visible and can be closed check by check as evidence is found.
 - The policy lives in one file with a test that every range cites a documented source and stays ≤ 20% high end.
 - When real store data arrives (Release 2.1), the same estimator runs with `source = shopify` and the assumptions text changes; nothing else moves.
+
+## Amendment (2026-12-16): the merchant's own scenario for one experiment
+
+The report's A/B test cards offer "Estimate this experiment": eligible monthly sessions, baseline purchase rate, target purchase rate and average order value give baseline orders, the change in orders and the incremental monthly revenue (`estimateExperiment` in `packages/shared/src/revenue.ts`).
+
+- **It is not a finding estimate.** The target is the merchant's assumption and is labelled as one. No study range is suggested or filled in, and scenarios are never added to finding estimates or their total. The two stay in separate sections.
+- **First orders only.** Later subscription renewals are never counted, and the form and the result say so.
+- **Nothing is stored or shared.** It is worked out in the browser. Only the report's owner (on a plan with revenue estimates) and admins get the form; share links and PDFs never do.
+- **Starting values** come from `StoreMetrics` when the viewer may see them: the purchase rate and order value, not the sessions (a test reaches only part of the store's traffic) and never a target.
+- **Not for order-value tests.** A test measured by average order value shows a note instead, because a purchase-rate calculation would not describe it.
+- Amounts follow ADR-017: US dollars when there is a rate, otherwise the exact amount with its ISO code.
+
+The form that asks for store metrics says how many of the audit's open findings have a published study, instead of promising a range for every finding.

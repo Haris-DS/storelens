@@ -19,6 +19,8 @@ import {
   type Opportunity,
   type PriorityLevel,
 } from '@/lib/strategy';
+import type { ExperimentInputs } from '@/lib/report-data';
+import { ExperimentEstimate } from './experiment-estimate';
 
 /** Anchor id of a finding card (matches ReportView's FindingCard ids). */
 export function findingAnchor(checkId: string): string {
@@ -477,7 +479,14 @@ export function RoadmapSection({ strategy }: { strategy: CroStrategy }) {
   );
 }
 
-export function TestsSection({ strategy }: { strategy: CroStrategy }) {
+export function TestsSection({
+  strategy,
+  inputs = null,
+}: {
+  strategy: CroStrategy;
+  /** Owner and admins only: adds "Estimate this experiment" to each test. */
+  inputs?: ExperimentInputs | null;
+}) {
   return (
     <SectionShell
       id="tests"
@@ -487,7 +496,7 @@ export function TestsSection({ strategy }: { strategy: CroStrategy }) {
       subtitle="For changes where the outcome is uncertain. Technical and speed fixes should simply be shipped."
     >
       {strategy.tests.length ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={cn('grid gap-4 md:grid-cols-2', inputs && 'items-start')}>
           {strategy.tests.map((t) => (
             <Card key={t.findingId}>
               <CardContent className="space-y-2 p-5 text-sm">
@@ -504,6 +513,14 @@ export function TestsSection({ strategy }: { strategy: CroStrategy }) {
                   {t.primaryMetric} ·{' '}
                   <span className="font-medium text-foreground">Guardrail:</span> {t.guardrail}
                 </p>
+                {inputs === null ? null : t.category === 'aov_levers' ? (
+                  <p className="text-xs text-muted-foreground">
+                    This test is measured by order value, so an estimate from purchase rates does
+                    not apply.
+                  </p>
+                ) : (
+                  <ExperimentEstimate inputs={inputs} />
+                )}
               </CardContent>
             </Card>
           ))}

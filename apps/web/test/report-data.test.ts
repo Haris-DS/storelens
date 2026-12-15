@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_FEATURES,
   buildReportData,
   FREE_FINDINGS,
   type AuditRowLike,
@@ -153,6 +154,43 @@ describe('buildReportData', () => {
     expect(auditOwnerOnly.revenue).toBeNull();
     expect(buildReportData(withMetrics, 'owner', { storeOwner: false }).metrics).toBeNull();
     expect(buildReportData(withMetrics, 'admin').metrics?.monthlySessions).toBe(50_000);
+  });
+
+  it('offers the experiment estimate to the owner and admins only, with their own numbers', () => {
+    const metrics = {
+      monthlySessions: 50_000,
+      conversionRate: 0.02,
+      aov: 64,
+      currency: 'GBP',
+      source: 'manual' as const,
+      updatedAt: new Date('2026-10-31T00:00:00Z'),
+    };
+    const rates = { date: '2026-12-07', perUsd: { USD: 1, GBP: 0.8 } };
+    const row: AuditRowLike = { ...audit, store: { ...audit.store, metrics } };
+    const own = { storeOwner: true, features: ALL_FEATURES, paid: true, rates };
+    const { source: _s, updatedAt: _u, ...numbers } = metrics;
+    expect(buildReportData(row, 'owner', own).experimentInputs).toEqual({
+      metrics: numbers,
+      rates,
+    });
+    expect(buildReportData(row, 'admin', { rates }).experimentInputs?.metrics).toEqual(numbers);
+    // Someone who audited a store they do not own can plan a test, but never sees its numbers.
+    expect(buildReportData(row, 'owner', { ...own, storeOwner: false }).experimentInputs).toEqual({
+      metrics: null,
+      rates,
+    });
+    // Share links (and the PDFs rendered from them), anonymous creators, plans without revenue
+    // estimates and free reports get nothing.
+    for (const data of [
+      buildReportData(row, 'share', own),
+      buildReportData(row, 'creator', own),
+      buildReportData(row, 'owner', {
+        ...own,
+        features: { ...ALL_FEATURES, revenueEstimates: false },
+      }),
+      buildReportData(row, 'owner', { ...own, paid: false }),
+    ])
+      expect(data.experimentInputs).toBeNull();
   });
 
   it('shows estimates in US dollars when the merchant entered another currency (ADR-017)', () => {

@@ -6,7 +6,12 @@
  * render the inputs, the range and the source next to the result (PRD §0 "no fake data").
  */
 import { currencyFormatOptions, formatMoney, toUsd, type UsdRates } from './money';
-import type { RevenueEstimate, StoreMetrics, UpliftRange } from './schemas/index';
+import type {
+  ExperimentScenario,
+  RevenueEstimate,
+  StoreMetrics,
+  UpliftRange,
+} from './schemas/index';
 
 export interface FindingRevenueInput {
   /** Store metrics (source is carried into the estimate). */
@@ -63,6 +68,34 @@ export function estimateFindingRevenue({
       `Applies a ${formatPercent(uplift.low)}–${formatPercent(uplift.high)} relative lift in ${metricLabel}, the range reported by the cited source; your store may differ.`,
       'Estimates are not forecasts: fixes interact, seasonality and traffic mix change, and the only proof is a measured before/after or a split test.',
     ],
+  };
+}
+
+export interface ExperimentEstimate {
+  /** Orders a month at the baseline rate. */
+  baselineOrders: number;
+  /** Orders a month at the target rate, minus the baseline; negative when the target is lower. */
+  orderChange: number;
+  /** The change in first-order revenue a month, in the scenario's currency. */
+  revenueChange: number;
+  /** The target relative to the baseline: 0.1 = 10% higher. */
+  relativeChange: number;
+}
+
+/**
+ * What one experiment would be worth a month if the merchant's own target came true. Counts the
+ * first order only: later subscription renewals are never included. Kept apart from
+ * `estimateFindingRevenue`, whose range comes from a cited study.
+ */
+export function estimateExperiment(s: ExperimentScenario): ExperimentEstimate {
+  const at = (conversionRate: number) =>
+    monthlyRevenue({ monthlySessions: s.eligibleSessions, conversionRate, aov: s.aov });
+  const baselineOrders = s.eligibleSessions * s.baselineRate;
+  return {
+    baselineOrders: round2(baselineOrders),
+    orderChange: round2(s.eligibleSessions * s.targetRate - baselineOrders),
+    revenueChange: round2(at(s.targetRate) - at(s.baselineRate)),
+    relativeChange: s.targetRate / s.baselineRate - 1,
   };
 }
 

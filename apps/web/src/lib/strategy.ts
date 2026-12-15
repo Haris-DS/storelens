@@ -30,6 +30,7 @@ export interface Opportunity {
 export interface TestIdea {
   findingId: string;
   checkId: string;
+  category: CheckCategory;
   title: string;
   hypothesis: string;
   primaryMetric: string;
@@ -147,6 +148,7 @@ export function testIdeaFor(o: Opportunity): TestIdea | null {
   return {
     findingId: o.finding.id,
     checkId: o.finding.checkId,
+    category: o.finding.category,
     title: o.finding.personalizedTitle ?? o.finding.title,
     hypothesis: `If we ${lcFirst(change)}, ${lcFirst(m.metric)} will increase, because ${lcFirst(because)}.`,
     primaryMetric: m.metric,
