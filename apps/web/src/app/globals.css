@@ -234,6 +234,11 @@
     /* In-page links (How it works, Features, Pricing…) glide instead of jumping. */
     scroll-behavior: smooth;
   }
+  /* Reports are tens of screens long: gliding past everything takes seconds and makes every
+     picture on the way load, which moves the target. Links within a report jump. */
+  html:has([data-report-ready='true']) {
+    scroll-behavior: auto;
+  }
   html.dark {
     color-scheme: dark;
   }

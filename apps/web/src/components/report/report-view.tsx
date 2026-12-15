@@ -92,6 +92,7 @@ export function ReportView({
     day: 'numeric',
   });
 
+  // In the order the sections appear on the page.
   const sections: SidebarSection[] = restricted
     ? [
         { id: 'overview', label: 'Overview' },
@@ -120,9 +121,9 @@ export function ReportView({
           ? [{ id: 'revenue' as const, label: 'Revenue estimate' }]
           : []),
         { id: 'roadmap', label: '14-day roadmap' },
-        { id: 'growth-plan', label: 'Growth plan' },
         { id: 'tests', label: 'A/B tests' },
         { id: 'measurement', label: 'Measurement' },
+        ...(growthPlan.phases.length ? [{ id: 'growth-plan' as const, label: 'Growth plan' }] : []),
       ];
 
   const meta = (
@@ -289,7 +290,7 @@ export function ReportView({
               className="pointer-events-none absolute inset-0 bg-grid opacity-50 [mask-image:radial-gradient(60%_80%_at_0%_0%,black,transparent)]"
               aria-hidden
             />
-            <div className="relative" id="get-help">
+            <div className="relative scroll-mt-32 lg:scroll-mt-24" id="get-help">
               <span className="eyebrow">Done for you</span>
               <h2 className="mt-3 text-2xl font-bold tracking-tight">
                 {developer.name
