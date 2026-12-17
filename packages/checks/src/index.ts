@@ -12,4 +12,5 @@ export type {
 export { runDeterministicChecks, toFinding, checkApplies } from './run';
 export type { EvaluatedFinding, RunOptions } from './run';
 export { ALL_CHECKS, getCheck, checksForCategory } from './registry';
+export { RENEWAL_TERMS_ADVICE } from './checks/pdp/pdp.subscribe_and_save';
 export * from './lib/index';

@@ -162,6 +162,21 @@ async function main() {
       // Packs whose form submits a subscription: not said near the button, and said there.
       packPickerFixtureProduct({ closingText: 'Free shipping, cancel anytime.' }),
       packPickerFixtureProduct({ offerVisible: true }, 'magnesium-glycinate-offer', 4101),
+      // The same form beside plain “One-time purchase” text, under a price per day; and with
+      // options that really switch between the two.
+      packPickerFixtureProduct(
+        {
+          noteAboveButton: 'One-time purchase',
+          priceUnderTitle: '<div class="product-price">$0.97/day</div>',
+        },
+        'magnesium-glycinate-one-time-text',
+        4102,
+      ),
+      packPickerFixtureProduct(
+        { buyingOptions: { script: 'works' } },
+        'magnesium-glycinate-one-time-switch',
+        4103,
+      ),
       // A placeholder and a real arrival estimate under the button; savings in dollars.
       builderFixtureProduct(
         {

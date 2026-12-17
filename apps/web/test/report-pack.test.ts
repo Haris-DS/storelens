@@ -8,12 +8,15 @@ import {
   type CategoryScore,
   type CompanionDocument,
 } from '@storelens/shared';
+import { getCheck, RENEWAL_TERMS_ADVICE, toFinding } from '@storelens/checks';
+import { FindingCard } from '@storelens/ui';
 import { CompanionReport } from '@/components/report/print/print-pack';
 import { PrintReport } from '@/components/report/print/print-report';
 import { buildPrintModel } from '@/lib/print-report';
 import { buildReportData, type AuditRowLike, type FindingRowLike } from '@/lib/report-data';
 import { buildReportPack } from '@/lib/report-pack';
 import { brandLogoKeyType, looksLikeImage } from '@/lib/report-logo';
+import { proofPlanFor } from '@/lib/strategy';
 
 vi.mock('server-only', () => ({}));
 
@@ -209,6 +212,106 @@ describe('report pack references', () => {
     }
     for (const x of pack.experiments)
       expect(html.experiments).toContain(`data-experiment="${x.ref}"`);
+  });
+});
+
+describe('a subscription that the page does not mention', () => {
+  const meta = getCheck('pdp.subscribe_and_save')!.meta;
+  const found = toFinding(
+    meta,
+    {
+      status: 'fail',
+      confidence: 0.9,
+      summary: 'Add to cart starts a subscription that the purchase area does not mention.',
+      evidence: [
+        {
+          kind: 'element',
+          pageType: 'product',
+          device: 'mobile',
+          pageUrl: 'https://northwind.example/product',
+          text: 'Add to cart',
+          note: '“Add to cart” submits the plan “Deliver every 30 days”.',
+        },
+      ],
+      advice: RENEWAL_TERMS_ADVICE,
+      vars: { planName: '“Deliver every 30 days”' },
+    },
+    { themeName: 'Northwind internal v7' },
+  );
+  const row = finding(20, {
+    checkId: meta.id,
+    category: meta.category,
+    impact: found.impact,
+    effort: found.effort,
+    confidence: found.confidence,
+    isAov: found.isAov,
+    title: found.title,
+    summary: found.summary,
+    whyItMatters: found.whyItMatters,
+    evidence: found.evidence,
+    fixGuide: found.fixGuide,
+  });
+  const data = buildReportData({ ...PLAIN, findings: [...FINDINGS, row] }, 'share');
+  const pack = buildReportPack(buildPrintModel(data, null));
+  const entry = pack.roadmap.find((r) => r.finding.id === row.id);
+  const standard = /install a subscription app|create a plan|offer a “subscribe/i;
+
+  const card = (viewer: 'share' | 'admin') => {
+    const { findings, fixesHidden } = buildReportData({ ...PLAIN, findings: [row] }, viewer);
+    const view = findings[0]!;
+    return renderToStaticMarkup(
+      createElement(FindingCard, {
+        finding: view,
+        defaultOpen: true,
+        salesCase: { proveIt: proofPlanFor(view) },
+        fixCta: fixesHidden ? 'Get this fixed' : undefined,
+      }),
+    );
+  };
+
+  it('tells the merchant in the web report how to show the three terms', () => {
+    const html = card('share');
+    expect(html).toContain('Subscription price and renewal are shown before Add to cart');
+    expect(html).toContain(
+      'show the amount due today, the renewal charge and how often it renews, for example “[amount] today, then [amount] every [number] days until you cancel”',
+    );
+    expect(html).not.toMatch(standard);
+    expect(html).toContain('Fix it, then compare');
+  });
+
+  it('gives staff the steps for the same advice', () => {
+    const html = card('admin');
+    for (const term of [
+      'Due today: [amount]',
+      'Then [amount] for each renewal',
+      'every [number] days until you cancel in your account',
+      'The plan the button submits now is “Deliver every 30 days”.',
+    ])
+      expect(html).toContain(term);
+    expect(html).not.toMatch(standard);
+    expect(html).not.toContain('Northwind internal v7');
+  });
+
+  it('prints the same guidance in the PDFs', () => {
+    for (const d of ['audit', 'roadmap', 'findings'] as const) {
+      const html = renderToStaticMarkup(
+        d === 'audit'
+          ? createElement(PrintReport, { data, insights: null, shareUrl: null, logoSrc: null })
+          : createElement(CompanionReport, { document: d, data, insights: null, logoSrc: null }),
+      );
+      expect(html).toContain(
+        'show the amount due today, the renewal charge and how often it renews',
+      );
+      expect(html).not.toMatch(standard);
+    }
+  });
+
+  it('never proposes to keep the charge hidden for half the shoppers', () => {
+    expect(entry).toMatchObject({
+      experiment: null,
+      kpi: 'Cancellations and refund requests around the first renewal',
+    });
+    expect(pack.experiments.map((x) => x.title)).not.toContain(found.title);
   });
 });
 

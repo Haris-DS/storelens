@@ -53,6 +53,23 @@ export const CartStateSchema = z.object({
         productId: z.number().optional(),
         variantId: z.number().optional(),
         handle: z.string().max(300).optional(),
+        /**
+         * The selling plan the line is sold with (`selling_plan_allocation`), null when it has none
+         * (a one-time purchase). Absent when it was not read (older captures): never read that as
+         * "one-time".
+         */
+        sellingPlan: z
+          .object({
+            id: z
+              .string()
+              .regex(/^\d{1,20}$/)
+              .nullable(),
+            name: z.string().max(100),
+            /** `recurring_deliveries`; null = not said. */
+            recurring: z.boolean().nullable(),
+          })
+          .nullable()
+          .optional(),
       }),
     )
     .max(50),
@@ -114,6 +131,23 @@ export const ProductSummarySchema = z.object({
   sellingPlans: SellingPlansSchema.optional(),
 });
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
+
+/**
+ * What our test visit saw when it picked the product page's one-time purchase option, on a page
+ * whose form held a selling plan before anything was chosen. `plansBefore` and `plansAfter` are the
+ * `selling_plan` values the form would submit before and after.
+ */
+export const OneTimeTrialSchema = z.object({
+  /** The words of the option that was picked. */
+  label: z.string().max(120),
+  plansBefore: z.array(z.string().max(40)).max(5),
+  plansAfter: z.array(z.string().max(40)).max(5),
+  /** The option was selected before our visit picked it. Absent in older captures. */
+  selected: z.boolean().optional(),
+  /** Anything in the purchase area changed after the pick. Plain text does not react. */
+  reacted: z.boolean(),
+});
+export type OneTimeTrial = z.infer<typeof OneTimeTrialSchema>;
 
 const OverlayBoxSchema = z.object({
   x: z.number(),
@@ -204,6 +238,8 @@ export const PageCaptureSchema = z.object({
   addedToCart: z.boolean().optional(),
   /** For `product` pages on Shopify: data from `/products/<handle>.js`. */
   product: ProductSummarySchema.optional(),
+  /** For `product` pages on Shopify: absent when no one-time option was tried. */
+  oneTimeTrial: OneTimeTrialSchema.optional(),
   /** For `cart_drawer`: whether a drawer opened after clicking add-to-cart on the PDP. */
   drawerOpened: z.boolean().optional(),
   /**

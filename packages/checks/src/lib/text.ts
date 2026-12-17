@@ -384,12 +384,17 @@ const RECURRING_ORDER_RE = new RegExp(
 const SIGN_UP_RE =
   /\b(newsletter|e-?mails?|inbox|mailing list|sms|text (?:messages?|alerts?)|updates|first to know|(?:off|discount on) your (?:first|next) order)\b/i;
 
+/** "No subscription", "not a subscription", "without auto-renewal": the opposite of the wording. */
+const NEGATED_BEFORE_RE =
+  /\b(?:no|not|non|isn['’]t|without|zero|never|kein(?:e[nrsm]?)?|ohne|sans|sin)[\s-]+(?:(?:an?|any|hidden|recurring|monthly)\s+)*$/i;
+
 /** The wording in a text that says an order repeats, with a few words around it. */
 export function recurringOrderWording(text: string): string | undefined {
   const clean = text.replace(/\s+/g, ' ').trim();
   for (const m of clean.matchAll(RECURRING_ORDER_RE)) {
     const around = clean.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60);
     if (/^subscribed?$/i.test(m[0]) && SIGN_UP_RE.test(around)) continue;
+    if (NEGATED_BEFORE_RE.test(clean.slice(Math.max(0, m.index - 40), m.index))) continue;
     const sentence = clean
       .split(/(?<=[.!?][†‡*§]*)\s+/)
       .find((s) => s.includes(m[0]) && s.length <= 100);
@@ -401,3 +406,14 @@ export function recurringOrderWording(text: string): string | undefined {
 /** A choice to buy once, next to a subscription. Not "one-time offer" or "take once daily". */
 export const ONE_TIME_RE =
   /\b(?:one[- ]?time|single) (?:purchase|order|buy|delivery|payment)\b|^\W*one[- ]?time\W*$|\b(?:buy|purchase|order|deliver(?:ed)?) (?:just |only )?once\b|\beinmal(?:ige[rsn]? (?:kauf|lieferung|bestellung)|kauf)\b|\bachat unique\b|\bcompra [uú]nica\b/i;
+
+/** A promise that the order does not repeat: "No subscription", "not a subscription". */
+const NO_SUBSCRIPTION_RE =
+  /\b(?:no|not an?|without an?|zero)[\s-]+(?:(?:any|hidden|recurring|monthly)\s+)*(?:subscriptions?|auto-?(?:ship|renewal)|recurring (?:charges?|payments?|orders?))\b/i;
+
+/** Whether a text offers or promises a one-time purchase, rather than ruling one out. */
+export function offersOneTime(text: string): boolean {
+  const m = ONE_TIME_RE.exec(text);
+  if (m && !NEGATED_BEFORE_RE.test(text.slice(Math.max(0, m.index - 40), m.index))) return true;
+  return NO_SUBSCRIPTION_RE.test(text);
+}

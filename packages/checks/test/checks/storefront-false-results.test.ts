@@ -120,12 +120,31 @@ describe('pdp.subscribe_and_save: a subscription nobody chose', () => {
         storeChrome(
           '<h1>Your cart</h1><p>Magnesium Glycinate 400 mg</p><p>Deliver every 30 days</p>',
         ),
-        { pageType: 'cart', device: 'mobile' },
+        {
+          pageType: 'cart',
+          device: 'mobile',
+          cart: {
+            itemCount: 1,
+            totalPrice: 2895,
+            currency: 'USD',
+            items: [
+              {
+                title: 'Magnesium Glycinate 400 mg',
+                price: 2895,
+                quantity: 1,
+                productId: 4100,
+                sellingPlan: monthly,
+              },
+            ],
+          },
+        },
       ),
     ]);
     const res = evaluate(subscribe, buildContext([product, cart]));
     expect(res.status).toBe('fail');
-    expect(notes(res)).toContain('the cart lists it as “Deliver every 30 days”');
+    expect(notes(res)).toContain(
+      'the cart held 1 × “Magnesium Glycinate 400 mg” on the plan “Deliver every 30 days”',
+    );
   });
 
   it.each([
@@ -136,15 +155,14 @@ describe('pdp.subscribe_and_save: a subscription nobody chose', () => {
     ],
     ['the schedule is above the button', { noteAboveButton: 'Deliver every 30 days' }],
     ['another language says so', { noteAboveButton: 'Abonnement, jederzeit kündbar' }],
-    ['a one-time choice is offered', { noteAboveButton: 'One-time purchase' }],
     ['a script fills the plan on a choice', { planField: 'empty' }],
   ] as [string, PackPickerPageOptions][])('keeps the pass when %s', async (_case, options) => {
     expect((await run(subscribe, options)).status).toBe('pass');
   });
 
-  it('keeps the pass when Shopify does not say that the plan recurs', async () => {
+  it('reaches no verdict when Shopify does not say that the plan recurs', async () => {
     const unknown = await run(subscribe, {}, { sellingPlans: undefined });
-    expect(unknown.status).toBe('pass');
+    expect(unknown.status).toBe('not_detectable');
   });
 
   it('does not call a pre-order a hidden subscription', async () => {

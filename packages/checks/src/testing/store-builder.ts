@@ -571,6 +571,21 @@ export interface PackPickerPageOptions extends StoreChromeOptions {
    * shopper choosing it, `empty` waits for a script to fill it, `none` leaves it out.
    */
   planField?: 'preset' | 'empty' | 'none';
+  /**
+   * Two options above the button, neither of which says that the order repeats: “One-time purchase”
+   * and “Best value”. `works`: a tap on the first one empties the form's `selling_plan` field, also
+   * when it was selected already; the form holds the plan until then. `broken`: nothing happens.
+   * `div`: boxes a script listens to instead of radio buttons, with a class on the selected one.
+   * `select`: a dropdown.
+   * `selected`: the option chosen when the page opens.
+   */
+  buyingOptions?: {
+    script: 'works' | 'broken';
+    markup?: 'radio' | 'div' | 'select';
+    selected?: 'one-time' | 'plan';
+  } | null;
+  /** The product's price in an element of its own under the title, as HTML; null = none. */
+  priceUnderTitle?: string | null;
   /** The subscription block is always in the page; shoppers see it only when this is true. */
   offerVisible?: boolean;
   /** Small print directly above the purchase button. */
@@ -601,6 +616,8 @@ export interface PackPickerPageOptions extends StoreChromeOptions {
 export function packPickerPage(options: PackPickerPageOptions = {}): string {
   const {
     planField = 'preset',
+    buyingOptions = null,
+    priceUnderTitle = null,
     offerVisible = false,
     noteAboveButton = null,
     closingText = null,
@@ -611,6 +628,7 @@ export function packPickerPage(options: PackPickerPageOptions = {}): string {
     starsUnderTitle = false,
     reviewsSection = false,
     oldPrice = true,
+    shopifyProductId = 4100,
     ...chrome
   } = options;
   const title = 'Magnesium Glycinate 400 mg';
@@ -623,6 +641,25 @@ export function packPickerPage(options: PackPickerPageOptions = {}): string {
         <div class="packs__left"><div><span class="packs__title">${label}</span> <span class="packs__tag">${saving}</span></div><div class="packs__sub">Just ${perDay}/day</div></div>
         <div class="packs__pricing"><div class="packs__now">${price}</div>${oldPrice ? `<div class="packs__full">${old}</div>` : ''}</div>
       </label></div>`;
+  const buying = ((): string => {
+    if (!buyingOptions) return '';
+    const { script, markup = 'radio', selected = 'plan' } = buyingOptions;
+    const option = (value: string, label: string) =>
+      markup === 'div'
+        ? `<div class="buy-box${value === selected ? ' is-active' : ''}" data-buy="${value}">${label}</div>`
+        : `<label class="buy-row"><input type="radio" name="buy_type" value="${value}"${value === selected ? ' checked' : ''}> ${label}</label>`;
+    const listen = `<script>
+document.querySelectorAll('[data-buy], [name="buy_type"]').forEach((el) => el.addEventListener('click', () => {
+  document.querySelector('#pm-form [name="selling_plan"]').value = (el.value ?? el.dataset.buy) === 'one-time' ? '' : '690030';
+}));
+</script>`;
+    if (markup === 'select') {
+      const item = (value: string, label: string) =>
+        `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`;
+      return `<select class="buy-list"${script === 'works' ? ` onchange="document.querySelector('#pm-form [name=selling_plan]').value = this.value === 'one-time' ? '' : '690030'"` : ''}>${item('one-time', 'One-time purchase')}${item('plan', 'Best value')}</select>`;
+    }
+    return `<div class="buy-list">${option('one-time', 'One-time purchase')}${option('plan', 'Best value')}</div>${script === 'works' ? listen : ''}`;
+  })();
   const quote = (text: string, author: string) =>
     `<div class="hero-review-card"><p>“${text}”</p><span class="hero-review-author">${author}</span></div>`;
 
@@ -651,6 +688,7 @@ export function packPickerPage(options: PackPickerPageOptions = {}): string {
   <div class="hero-reviews">${quote('I fall asleep faster and my legs no longer cramp at night. Second jar already.', 'Maya T.')}${quote('Easy on my stomach, which no other magnesium was.', 'Jonas R.')}</div>
   <h1 class="pm-title">${title}</h1>
   ${starsUnderTitle ? '<div class="pm-score"><span class="pm-score__stars">★★★★★</span> 4.8 (212 reviews)</div>' : ''}
+  ${priceUnderTitle ?? ''}
   <ul class="pm-benefits"><li>Supports calm evenings</li><li>60 capsules per jar</li></ul>
   <div class="packs">
       ${pack('1 Jar', 'SAVE $10', '$0.97', '$28.95', '$38.95')}
@@ -659,9 +697,10 @@ export function packPickerPage(options: PackPickerPageOptions = {}): string {
     <div class="packs__subscription"><div>Subscribe &amp; Save</div><div>Zero commitment, cancel anytime</div></div>
   </div>
   ${noteAboveButton ? `<p class="pm-note">${noteAboveButton}</p>` : ''}
+  ${buying}
   <form method="post" action="/cart/add" id="pm-form" class="shopify-product-form">
     ${planField === 'none' ? '' : `<input type="hidden" name="selling_plan" value="${planField === 'preset' ? '690030' : ''}">`}
-    <input type="hidden" name="id" value="41001">
+    <input type="hidden" name="id" value="${shopifyProductId * 10 + 1}">
     <button type="submit" class="btn-primary"><span>Add to cart</span></button>
   </form>
   <p>90-day money-back guarantee</p>
@@ -676,7 +715,7 @@ ${
     ? `<div class="sticky-atc" aria-hidden="true">${stickyDetails ? `<div><div>${title}</div><div>$28.95 · Free shipping</div></div>` : ''}<button type="button" tabindex="-1">${stickyButton}</button></div>`
     : ''
 }`;
-  return storeChrome(content, { shopifyProductId: 4100, ...chrome });
+  return storeChrome(content, { shopifyProductId, ...chrome });
 }
 
 export interface HomePageOptions extends StoreChromeOptions {

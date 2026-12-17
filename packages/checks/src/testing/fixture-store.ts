@@ -128,7 +128,7 @@ export function packPickerFixtureProduct(
       options: [{ name: 'Title', values: ['Default Title'] }],
       variants: [
         {
-          id: 41001,
+          id: id * 10 + 1,
           title: 'Default Title',
           available: true,
           price: 2895,
@@ -168,6 +168,25 @@ let logoBytes: Buffer | null = null;
 function fixtureLogo(): Buffer {
   logoBytes ??= readFileSync(new URL('./assets/fixture-store-logo.png', import.meta.url));
   return logoBytes;
+}
+
+interface FixtureCartLine {
+  id: number;
+  quantity: number;
+  /** The selling plan the line was added with. */
+  plan?: string;
+}
+
+/** The parts of a product's JSON that the cart repeats. */
+interface FixtureProductJson {
+  id: number;
+  title: string;
+  handle: string;
+  price: number;
+  variants: { id: number }[];
+  selling_plan_groups?: {
+    selling_plans: { id: number; name: string; recurring_deliveries: boolean }[];
+  }[];
 }
 
 export interface FixtureStore {
@@ -218,7 +237,8 @@ document.addEventListener('submit', async (e) => {
   if (!(form instanceof HTMLFormElement) || !/\\/cart\\/add/.test(form.action)) return;
   e.preventDefault();
   const id = form.querySelector('[name=id]')?.value;
-  await fetch('/cart/add.js', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ id: Number(id), quantity: 1 }] }) });
+  const plan = form.querySelector('[name=selling_plan]')?.value;
+  await fetch('/cart/add.js', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ id: Number(id), quantity: 1, ...(plan ? { selling_plan: Number(plan) } : {}) }] }) });
   let d = document.querySelector('cart-drawer');
   if (!d) {
     d = document.createElement('cart-drawer');
@@ -232,7 +252,7 @@ document.addEventListener('submit', async (e) => {
 </script>`;
 
 export async function startFixtureStore(options: FixtureStoreOptions = {}): Promise<FixtureStore> {
-  const carts = new Map<string, Array<{ id: number; quantity: number }>>();
+  const carts = new Map<string, FixtureCartLine[]>();
   const requests: FixtureStore['requests'] = [];
 
   const readBody = (req: http.IncomingMessage) =>
@@ -244,10 +264,7 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
       req.on('end', () => resolve(data));
     });
 
-  const cartFor = (
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-  ): Array<{ id: number; quantity: number }> => {
+  const cartFor = (req: http.IncomingMessage, res: http.ServerResponse): FixtureCartLine[] => {
     const cookie = /(?:^|;\s*)cart=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
     let id = cookie;
     if (!id || !carts.has(id)) {
@@ -258,20 +275,34 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
     return carts.get(id) ?? [];
   };
 
-  const cartJson = (items: Array<{ id: number; quantity: number }>) => ({
+  /** The product a variant belongs to, as its /products/<handle>.js describes it. */
+  const productOf = (variantId: number): FixtureProductJson =>
+    [PRODUCT, ...(options.extraProducts ?? []).map((p) => p.json)]
+      .map((p) => p as FixtureProductJson)
+      .find((p) => p.variants.some((v) => v.id === variantId)) ?? PRODUCT;
+
+  /** Like Shopify's /cart.js: a line sold on a plan names it, a one-time line leaves it out. */
+  const cartJson = (items: FixtureCartLine[]) => ({
     token: 'fixture-token',
     item_count: items.reduce((n, i) => n + i.quantity, 0),
-    total_price: items.reduce((n, i) => n + i.quantity * PRODUCT.price, 0),
+    total_price: items.reduce((n, i) => n + i.quantity * productOf(i.id).price, 0),
     currency: 'USD',
-    items: items.map((i) => ({
-      title: PRODUCT.title,
-      product_title: PRODUCT.title,
-      price: PRODUCT.price,
-      quantity: i.quantity,
-      product_id: PRODUCT.id,
-      variant_id: i.id,
-      handle: PRODUCT.handle,
-    })),
+    items: items.map((i) => {
+      const product = productOf(i.id);
+      const plan = (product.selling_plan_groups ?? [])
+        .flatMap((g) => g.selling_plans)
+        .find((p) => String(p.id) === i.plan);
+      return {
+        title: product.title,
+        product_title: product.title,
+        price: product.price,
+        quantity: i.quantity,
+        product_id: product.id,
+        variant_id: i.id,
+        handle: product.handle,
+        ...(plan ? { selling_plan_allocation: { price: product.price, selling_plan: plan } } : {}),
+      };
+    }),
   });
 
   const server = http.createServer(async (req, res) => {
@@ -361,14 +392,20 @@ export async function startFixtureStore(options: FixtureStoreOptions = {}): Prom
         const items = cartFor(req, res);
         const body = await readBody(req);
         let id = 2001;
+        let plan: string | undefined;
         try {
-          const parsed = JSON.parse(body) as { items?: Array<{ id: number }>; id?: number };
+          const parsed = JSON.parse(body) as {
+            items?: Array<{ id: number; selling_plan?: number }>;
+            id?: number;
+          };
           id = parsed.items?.[0]?.id ?? parsed.id ?? id;
+          plan = parsed.items?.[0]?.selling_plan?.toString();
         } catch {
-          const m = /(?:^|&)id=(\d+)/.exec(body);
-          if (m?.[1]) id = Number(m[1]);
+          const form = new URLSearchParams(body);
+          if (/^\d+$/.test(form.get('id') ?? '')) id = Number(form.get('id'));
+          plan = form.get('selling_plan') || undefined;
         }
-        items.push({ id, quantity: 1 });
+        items.push({ id, quantity: 1, ...(plan ? { plan } : {}) });
         if (url.pathname === '/cart/add') {
           res.writeHead(302, { location: '/cart' });
           res.end();

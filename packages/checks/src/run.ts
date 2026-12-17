@@ -14,6 +14,9 @@ import type { CheckDefinition } from './define-check';
 /** A check result enriched with everything the persistence layer needs. */
 export interface EvaluatedFinding {
   check: CheckDefinitionMeta;
+  /** Merchant-facing title and reason: the check's own, unless the result brought its own advice. */
+  title: string;
+  whyItMatters: string;
   status: CheckResult['status'];
   confidence: number;
   impact: number;
@@ -136,8 +139,12 @@ export function toFinding(
   const effort = res.effort ?? meta.defaultEffort;
   const vars: FixGuideVars = { ...storeVars, ...(res.vars ?? {}) };
 
+  const advice = res.advice ?? meta;
+
   const finding: EvaluatedFinding = {
     check: meta,
+    title: advice.title,
+    whyItMatters: advice.whyItMatters,
     status: res.status,
     confidence: res.confidence,
     impact,
@@ -145,7 +152,7 @@ export function toFinding(
     priorityScore: res.status === 'pass' ? 0 : computePriorityScore(impact, effort, res.confidence),
     evidence: res.evidence,
     summary: res.summary ?? null,
-    fixGuide: renderFixGuide(meta.fixGuide, vars),
+    fixGuide: renderFixGuide(advice.fixGuide, vars),
     vars,
     isAov: meta.tags.includes('aov'),
     viaLlm: extra.viaLlm ?? false,

@@ -3,7 +3,13 @@ import type { CheckCategory, CheckMethod, FindingView } from '@storelens/shared'
 import type { JourneyStep } from './journey';
 import type { PrintModel } from './print-report';
 import type { IssueItem } from './report-model';
-import { proofPlanFor, testIdeaFor, type Opportunity, type PriorityLevel } from './strategy';
+import {
+  firstSentence,
+  proofPlanFor,
+  testIdeaFor,
+  type Opportunity,
+  type PriorityLevel,
+} from './strategy';
 
 /**
  * The report pack's shared reference model. The five documents (full report, roadmap, findings,
@@ -134,10 +140,12 @@ export function decisionRule(metric: string): string {
   return `Decide only once the sample size calculated from the store’s own baseline is reached and the test has run for at least two full weeks. Roll out the variation if ${metric.toLowerCase()} improves with 95% statistical confidence and no guardrail is significantly worse; otherwise keep the control and record the result.`;
 }
 
-export function kpiFor(category: CheckCategory): string {
+export function kpiFor(f: Pick<FindingView, 'category' | 'fixGuide'>): string {
+  // A fix that goes to everyone has a measure of its own: the area's usual one is for tests.
+  if (f.fixGuide.rollout === 'everyone') return firstSentence(f.fixGuide.measure);
   return (
-    proofPlanFor(category)?.metric ??
-    FIX_KPI[category] ??
+    proofPlanFor(f)?.metric ??
+    FIX_KPI[f.category] ??
     'The check passes when the store is audited again'
   );
 }
@@ -183,7 +191,7 @@ export function buildReportPack(m: PrintModel): ReportPack {
     const rRef = pad('R', roadmap.length + 1);
     const fRef = findingRefs.get(o.finding.id) ?? '';
     const test = testIdeaFor(o);
-    const proof = proofPlanFor(o.finding.category);
+    const proof = proofPlanFor(o.finding);
     let xRef: string | null = null;
     if (test && proof) {
       xRef = pad('X', experiments.length + 1);
@@ -206,7 +214,7 @@ export function buildReportPack(m: PrintModel): ReportPack {
       level: o.level,
       phase: PHASES.find((p) => p.levels.includes(o.level))?.key ?? 'days-61-90',
       action: o.finding.fixGuide.what || (o.finding.personalizedTitle ?? o.finding.title),
-      kpi: kpiFor(o.finding.category),
+      kpi: kpiFor(o.finding),
       experiment: xRef,
     });
   }

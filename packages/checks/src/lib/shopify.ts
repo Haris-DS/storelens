@@ -1,7 +1,7 @@
 import type { ElementSnapshot, SellingPlans } from '@storelens/shared';
 import { IDX_ATTR, type PageView } from '../context';
 import { looksLikePrice, parsePrice } from './prices';
-import { ADD_TO_CART_RE, ONE_TIME_RE, recurringOrderWording, SOLD_OUT_RE } from './text';
+import { ADD_TO_CART_RE, SOLD_OUT_RE } from './text';
 import { byPosition } from './geometry';
 
 /** Selectors for Shopify's own dynamic checkout / express payment buttons. */
@@ -60,7 +60,7 @@ function formProductId(page: PageView, form: ElementSnapshot): string | undefine
 }
 
 /** The nearest form that contains an element. */
-function formOf(page: PageView, el: ElementSnapshot): ElementSnapshot | undefined {
+export function formOf(page: PageView, el: ElementSnapshot): ElementSnapshot | undefined {
   return page.ancestorsOf(el).find((a) => a.tag === 'form');
 }
 
@@ -98,6 +98,16 @@ function productForms(page: PageView): ProductForms {
   const out = { all, own, other };
   productFormsCache.set(page, out);
   return out;
+}
+
+/** Whether a form adds something to the cart, rather than signing up for e-mails or searching. */
+export function isProductForm(page: PageView, form: ElementSnapshot): boolean {
+  return productForms(page).all.some((f) => f.idx === form.idx);
+}
+
+/** Whether a form says that it adds another product than the one the page sells. */
+export function isOtherProductsForm(page: PageView, form: ElementSnapshot): boolean {
+  return productForms(page).other.has(form.idx);
 }
 
 /** Class names of purchase buttons, including builder stand-ins (`addToCart`, `cart-submit`). */
@@ -306,7 +316,7 @@ export function listedPlans(page: PageView): ListedPlans {
 const SELLING_PLAN_PARAM_RE = /(^|\[)selling_plan\]?$/;
 
 /** Whether a field is Shopify's selling-plan parameter, rather than an app's own field. */
-function isSellingPlanParam(e: ElementSnapshot): boolean {
+export function isSellingPlanParam(e: ElementSnapshot): boolean {
   return SELLING_PLAN_PARAM_RE.test(e.name ?? '');
 }
 
@@ -730,105 +740,6 @@ export function settledByListedPlans(
   el: ElementSnapshot,
 ): { planName: string | undefined } | undefined {
   return pageProducts(page).offerOf(el).settledByPlans;
-}
-
-/** How far below the purchase button wording still counts as part of the purchase area. */
-const PURCHASE_AREA_BELOW_PX = 300;
-/** The same limit in the page's text, for paragraphs the capture does not keep as elements. */
-const PURCHASE_AREA_BELOW_CHARS = 400;
-
-/** A subscription that the page's purchase button starts without the shopper choosing it. */
-export interface UnannouncedPlan {
-  button: ElementSnapshot;
-  /** The plan's name in Shopify's product data, when it has one. */
-  name: string | undefined;
-  /** Subscription wording outside the purchase area: the only place the page mentions it. */
-  mention: { text: string; el?: ElementSnapshot } | undefined;
-}
-
-/**
- * Finds a purchase button whose form already holds a subscription plan while nothing visible around
- * it says so. All of this has to be certain, else the answer is undefined:
- * - the button's own form has a hidden Shopify `selling_plan` field holding a plan that the
- *   product's data lists with recurring deliveries;
- * - the page has no plan control (radio, select, checkbox) that could be this product's;
- * - no visible text from the title to just under the button mentions a subscription, a delivery
- *   schedule, the plan's name or a one-time choice.
- */
-export function unannouncedPlan(page: PageView): UnannouncedPlan | undefined {
-  const listed = page.capture.product?.sellingPlans;
-  const button = primaryAddToCart(page);
-  const form = button && formOf(page, button);
-  if (!listed || !button || button.disabled || !form) return undefined;
-  if (productForms(page).other.has(form.idx)) return undefined;
-
-  const fields = page
-    .select('[name*="selling_plan"]')
-    .filter((e) => subscriptionOwner(page, e) !== 'other');
-  const submitted = fields.filter(
-    (e) =>
-      e.tag === 'input' &&
-      e.type === 'hidden' &&
-      !e.disabled &&
-      isSellingPlanParam(e) &&
-      formOf(page, e)?.idx === form.idx &&
-      page.$(`[${IDX_ATTR}="${e.idx}"]`).closest('fieldset[disabled]').length === 0,
-  );
-  if (submitted.length === 0 || fields.some((e) => e.type !== 'hidden')) return undefined;
-  const plans = submitted.map((e) =>
-    listed.plans.find((p) => p.id !== null && p.recurring === true && p.id === e.value?.trim()),
-  );
-  const plan = plans[0];
-  if (!plan || plans.some((p) => p === undefined)) return undefined;
-
-  const planName = plan.name.replace(/\s+/g, ' ').trim();
-  const says = (text: string): string | undefined =>
-    planName.length > 3 && text.toLowerCase().includes(planName.toLowerCase())
-      ? planName
-      : recurringOrderWording(text);
-  const title = productTitle(page);
-  const top = Math.min(title?.box.y ?? button.box.y, button.box.y);
-  const bottom = button.box.y + button.box.h + PURCHASE_AREA_BELOW_PX;
-  const inPurchaseArea = (e: ElementSnapshot) =>
-    !page.inChrome(e) && (e.fixedAncestor || (e.box.y + e.box.h > top && e.box.y < bottom));
-  // A sign-up form's "Subscribe" button is about e-mails.
-  const signUp = (e: ElementSnapshot) => {
-    const own = e.tag === 'form' ? e : formOf(page, e);
-    return own !== undefined && !productForms(page).all.some((f) => f.idx === own.idx);
-  };
-  const texts = page.elements.filter(
-    (e) => e.visible && e.text !== '' && !signUp(e) && !belongsToOtherProduct(page, e),
-  );
-  // A wrapper around the whole page also starts in the purchase area, so a match in it counts only
-  // through the element that holds the words.
-  const innermost = (found: ElementSnapshot[]) =>
-    found.filter((m) => !found.some((o) => page.ancestorsOf(o).some((a) => a.idx === m.idx)));
-
-  const mentions = innermost(texts.filter((e) => says(e.text) !== undefined));
-  if (mentions.some(inPurchaseArea)) return undefined;
-  if (texts.some((e) => inPurchaseArea(e) && e.text.length <= 100 && ONE_TIME_RE.test(e.text))) {
-    return undefined;
-  }
-
-  // Long paragraphs are only in the page's text, which follows the order of the page. Small print
-  // there counts from the title to just after the button.
-  const pageText = ownProductText(page);
-  const start = title?.text ? pageText.indexOf(title.text) : -1;
-  const label = button.text === '' || start < 0 ? -1 : pageText.indexOf(button.text, start);
-  if (label < 0) {
-    if (says(pageText) !== undefined && mentions.length === 0) return undefined;
-  } else {
-    const area = pageText.slice(start, label + button.text.length + PURCHASE_AREA_BELOW_CHARS);
-    if (says(area) !== undefined) return undefined;
-  }
-
-  const el = mentions.find((e) => !page.inChrome(e)) ?? mentions[0];
-  const text = says(el ? el.text : pageText);
-  return {
-    button,
-    name: planName || undefined,
-    mention: text === undefined ? undefined : { text, ...(el ? { el } : {}) },
-  };
 }
 
 /** Whether the page's own purchase button was captured, rather than only another product's. */

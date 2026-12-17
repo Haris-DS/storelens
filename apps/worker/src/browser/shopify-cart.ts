@@ -1,13 +1,17 @@
 import type { Page } from 'playwright';
+import { ONE_TIME_RE } from '@storelens/checks';
 import {
   CartStateSchema,
+  OneTimeTrialSchema,
   ProductSummarySchema,
   SELLING_PLANS_MAX,
   type CartState,
+  type OneTimeTrial,
   type ProductSummary,
   type SellingPlans,
 } from '@storelens/shared';
 import { z } from 'zod';
+import { NAME_SHIM } from './overlays';
 
 const ShopifyProductJsonSchema = z.object({
   id: z.number().optional(),
@@ -168,6 +172,30 @@ export async function addToCart(page: Page, variantId: number): Promise<boolean>
     .catch(() => false);
 }
 
+/** A cart line's plan as /cart.js states it. Malformed plans are unknown, never "no plan". */
+const CartLinePlanSchema = z
+  .object({
+    selling_plan: z.object({
+      id: z.union([z.number(), z.string()]).optional().catch(undefined),
+      name: z.string().optional().catch(undefined),
+      recurring_deliveries: z.boolean().optional().catch(undefined),
+    }),
+  })
+  .nullish()
+  .catch({ selling_plan: {} });
+
+/** Shopify leaves the allocation out of a one-time line. */
+function toCartLinePlan(
+  allocation: z.infer<typeof CartLinePlanSchema>,
+): Pick<CartState['items'][number], 'sellingPlan'> {
+  if (!allocation) return { sellingPlan: null };
+  const plan = allocation.selling_plan;
+  const id = sellingPlanId(plan.id);
+  const name = (plan.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (id === null && name === '') return {};
+  return { sellingPlan: { id, name, recurring: plan.recurring_deliveries ?? null } };
+}
+
 /** Inside the browser session: `GET /cart.js` normalized to CartState. */
 export async function fetchCartState(page: Page): Promise<CartState | null> {
   const raw = await page
@@ -191,6 +219,7 @@ export async function fetchCartState(page: Page): Promise<CartState | null> {
           product_id: z.number().optional(),
           variant_id: z.number().optional(),
           handle: z.string().optional(),
+          selling_plan_allocation: CartLinePlanSchema,
         }),
       )
       .optional(),
@@ -209,8 +238,174 @@ export async function fetchCartState(page: Page): Promise<CartState | null> {
       productId: i.product_id,
       variantId: i.variant_id,
       handle: i.handle,
+      ...toCartLinePlan(i.selling_plan_allocation),
     })),
   });
+}
+
+/** The product page's purchase buttons, in the order our test visit tries them. */
+const ADD_TO_CART_SELECTOR =
+  'form[action*="/cart/add"] button[type="submit"], form[action*="/cart/add"] button[name="add"], button[name="add"], .product-form__submit, [data-add-to-cart]';
+
+/**
+ * On a page whose product form holds a selling plan before anything is chosen, pick the option that
+ * offers a one-time purchase and read what the form would submit before and after. Nothing is
+ * submitted: the trial only selects an option, never follows a link or presses a purchase button.
+ * Null when the form holds no plan, the page shows no such option, or the trial could not be made.
+ *
+ * Run it after the cart has been read: it changes the page's selection.
+ */
+export async function tryOneTimePurchase(page: Page): Promise<OneTimeTrial | null> {
+  const before = page.url();
+  const step = (pick: boolean) =>
+    page
+      .evaluate(readOrPickOneTime, {
+        button: ADD_TO_CART_SELECTOR,
+        oneTime: ONE_TIME_RE.source,
+        pick,
+      })
+      .catch(() => null);
+  await page.evaluate(NAME_SHIM).catch(() => undefined);
+  const picked = await step(true);
+  if (!picked?.label || !picked.plans.some((p) => p !== '')) return null;
+  // Scripts that follow the selection may redraw the form.
+  await page.waitForTimeout(800);
+  if (page.url().split('#')[0] !== before.split('#')[0]) return null;
+  const after = await step(false);
+  if (!after) return null;
+  const trial = OneTimeTrialSchema.safeParse({
+    label: picked.label.slice(0, 120),
+    plansBefore: picked.plans.slice(0, 5),
+    plansAfter: after.plans.slice(0, 5),
+    selected: picked.selected,
+    reacted: after.reacted,
+  });
+  return trial.success ? trial.data : null;
+}
+
+/**
+ * Runs in the page: the plans the product form would submit now and, with `pick`, the one-time
+ * option that was then picked and whether it was selected already. Null when the page has no
+ * product form.
+ */
+function readOrPickOneTime(opts: {
+  button: string;
+  oneTime: string;
+  pick: boolean;
+}): { plans: string[]; label: string | null; selected: boolean; reacted: boolean } | null {
+  // The purchase area as it was when the option was picked, kept between the two calls.
+  const kept = window as Window & { __slPurchaseArea?: { el: Element; html: string } };
+  const shown = (el: Element): boolean => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+  };
+  const button = Array.from(document.querySelectorAll<HTMLElement>(opts.button)).find(
+    (b) => shown(b) && !(b as HTMLButtonElement).disabled,
+  );
+  const form = button?.closest('form');
+  if (!button || !form) return null;
+  // What a browser would send: disabled fields are left out, fields tied by `form="…"` included.
+  const plans = new FormData(form).getAll('selling_plan').map((v) => String(v).trim().slice(0, 40));
+  if (!opts.pick) {
+    const was = kept.__slPurchaseArea;
+    return {
+      plans,
+      label: null,
+      selected: false,
+      reacted: !was || !was.el.isConnected || was.el.outerHTML !== was.html,
+    };
+  }
+  const nothing = { plans, label: null, selected: false, reacted: false };
+  if (!plans.some((p) => p !== '')) return nothing;
+  const keepAreaAround = (el: Element): void => {
+    let area: Element = el;
+    while (area.parentElement && !area.contains(button)) area = area.parentElement;
+    kept.__slPurchaseArea = { el: area, html: area.outerHTML };
+  };
+
+  const re = new RegExp(opts.oneTime, 'i');
+  const BUYS = /\b(?:add to|buy|order|check ?out|pay)\b/i;
+  const words = (el: Element): string =>
+    ((el as HTMLElement).innerText || el.getAttribute('aria-label') || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const buttonTop = button.getBoundingClientRect().top;
+  const allowed = (el: Element): boolean => {
+    if (el.closest('a[href], header, footer, nav, [type="submit"], [name="add"], [data-sl-drawer]'))
+      return false;
+    // A button that buys is not an option: one without a type submits its form, others say so.
+    const press = el.closest('button, [role="button"]');
+    if (press && ((press as HTMLButtonElement).type === 'submit' || BUYS.test(words(press))))
+      return false;
+    const own = el.closest('form');
+    if (own && own !== form) return false;
+    const top = el.getBoundingClientRect().top;
+    return top > buttonTop - 2_000 && top < buttonTop + 400;
+  };
+
+  for (const select of Array.from(document.querySelectorAll('select'))) {
+    if (!allowed(select)) continue;
+    const option = Array.from(select.options).find((o) => !o.disabled && re.test(o.text));
+    if (!option) continue;
+    keepAreaAround(select);
+    const selected = option.selected;
+    select.value = option.value;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return { plans, label: option.text.replace(/\s+/g, ' ').trim(), selected, reacted: false };
+  }
+  // The smallest element with the words: a real control first, then anything that might be one.
+  const matching = Array.from(document.body.querySelectorAll<HTMLElement>('*')).filter((el) => {
+    const text = words(el);
+    return text.length > 0 && text.length <= 100 && re.test(text) && shown(el);
+  });
+  // Only the words themselves: a wrapper never stands in for a link or button inside it.
+  const innermost = matching.filter(
+    (el) => !matching.some((o) => o !== el && el.contains(o)) && allowed(el),
+  );
+  const controlOf = (el: HTMLElement): HTMLElement | null =>
+    el.closest<HTMLElement>(
+      'label, button, [role="radio"], [role="option"], [role="tab"], [role="button"], [role="switch"], [role="checkbox"]',
+    );
+  const target = innermost.find((el) => controlOf(el) !== null) ?? innermost[0];
+  if (!target) return nothing;
+
+  const STATES =
+    '[aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-selected="true"], [data-checked="true"], [data-active="true"], [data-state="checked"], [data-state="active"], [data-state="selected"], [data-state="on"]';
+  const MARK =
+    /^(?:is-?)?(?:selected|active|checked|chosen)$|[a-z\d](?:--?|__?)(?:is-)?(?:selected|active|checked|chosen)$/i;
+  const UNMARK = /(?:^|[-_])(?:not|non|un|in)[-_]/i;
+  const isSelected = (): boolean => {
+    const label = target.closest('label');
+    for (
+      let node: Element | null = target, depth = 0;
+      node && depth < 5 && !node.contains(button) && words(node).length <= 100;
+      node = node.parentElement, depth += 1
+    ) {
+      const inputs = Array.from(
+        node.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]'),
+      );
+      if (inputs.length > 1) return false;
+      const tied = node === label ? (label.control as HTMLInputElement | null) : null;
+      const input = inputs[0] ?? (/^(?:radio|checkbox)$/.test(tied?.type ?? '') ? tied : null);
+      if (input) return input.checked;
+      if (node.matches(STATES)) return true;
+      // A styled box is marked by a class that the boxes beside it do not have.
+      const beside = Array.from(node.parentElement?.children ?? []).filter((o) => o !== node);
+      const marks = Array.from(node.classList).filter((c) => MARK.test(c) && !UNMARK.test(c));
+      if (beside.length > 0 && marks.some((c) => !beside.some((o) => o.classList.contains(c))))
+        return true;
+      // Above a box with boxes like it is the list that holds them all.
+      const [kind] = Array.from(node.classList);
+      if (kind && beside.some((o) => o.classList.contains(kind))) return false;
+    }
+    return false;
+  };
+  const selected = isSelected();
+  keepAreaAround(target);
+  (controlOf(target) ?? target).click();
+  return { plans, label: words(target), selected, reacted: false };
 }
 
 /**
@@ -222,9 +417,7 @@ export async function clickAddToCartAndDetectDrawer(
 ): Promise<{ clicked: boolean; drawerOpened: boolean; navigated: boolean }> {
   const before = page.url();
   const button = page
-    .locator(
-      'form[action*="/cart/add"] button[type="submit"], form[action*="/cart/add"] button[name="add"], button[name="add"], .product-form__submit, [data-add-to-cart]',
-    )
+    .locator(ADD_TO_CART_SELECTOR)
     .filter({ hasNot: page.locator('[disabled]') })
     .first();
   if (!(await button.isVisible().catch(() => false)))

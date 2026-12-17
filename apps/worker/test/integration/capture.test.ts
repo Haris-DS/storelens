@@ -5,15 +5,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pino from 'pino';
-import { unusablePageReason } from '@storelens/checks';
+import { getCheck, unusablePageReason } from '@storelens/checks';
 import {
+  buildContext,
   GENERIC_PLATFORM,
   homePage,
+  packPickerFixtureProduct,
   startFixtureStore,
   type FixtureStore,
 } from '@storelens/checks/testing';
 import { launchAuditBrowser, type AuditBrowser } from '../../src/browser/manager';
 import { capturePage } from '../../src/browser/capture';
+import { tryOneTimePurchase } from '../../src/browser/shopify-cart';
 import { RequestThrottle, SafeHttpClient } from '../../src/net/http';
 import { DnsGuard } from '../../src/net/ssrf';
 import { captureAll } from '../../src/pipeline/steps/capture-all';
@@ -274,6 +277,172 @@ describe('captureAll (Shopify flow)', () => {
       await http.close();
     }
   }, 120_000);
+});
+
+describe('what the purchase button submits', () => {
+  const PLAN = '690030';
+
+  it.each([
+    ['plan', 'pass', 'Shoppers can switch from the subscription to a one-time purchase.'],
+    ['one-time', 'fail', 'One-time purchase is selected, but Add to cart starts a subscription.'],
+  ] as const)(
+    'reads the cart, then taps the one-time option (%s selected): %s',
+    async (selected, status, summary) => {
+      const shop = await startFixtureStore({
+        cartDrawer: true,
+        extraProducts: [packPickerFixtureProduct({ buyingOptions: { script: 'works', selected } })],
+      });
+      try {
+        const { captures } = await captureAll({
+          auditId: 'audit_plans',
+          browser,
+          pages: {
+            home: `${shop.origin}/`,
+            collection: null,
+            product: `${shop.origin}/products/magnesium-glycinate`,
+            productHandle: 'magnesium-glycinate',
+            cart: `${shop.origin}/cart`,
+            notes: [],
+          },
+          platform: { ...GENERIC_PLATFORM, platform: 'shopify' },
+          robots: { canFetch: () => true, loaded: true, homepageDisallowed: false },
+          storage,
+          throttle: new RequestThrottle(0),
+          storeHostname: '127.0.0.1',
+          log,
+          deadline: Date.now() + 90_000,
+        });
+        for (const device of ['mobile', 'desktop']) {
+          const of = (type: string) =>
+            captures.find((c) => c.pageType === type && c.device === device);
+          // The cart was filled by the page as it opened, before the trial changed its selection.
+          expect(of('cart_drawer')?.cart?.items).toEqual([
+            {
+              title: 'Magnesium Glycinate 400 mg',
+              price: 2895,
+              quantity: 1,
+              productId: 4100,
+              variantId: 41001,
+              handle: 'magnesium-glycinate',
+              sellingPlan: { id: PLAN, name: 'Deliver every 30 days', recurring: true },
+            },
+          ]);
+          expect(of('product')?.oneTimeTrial).toEqual({
+            label: 'One-time purchase',
+            plansBefore: [PLAN],
+            plansAfter: [''],
+            selected: selected === 'one-time',
+            reacted: expect.any(Boolean),
+          });
+        }
+        const verdict = getCheck('pdp.subscribe_and_save')?.evaluate?.(buildContext(captures));
+        expect(verdict).toMatchObject({ status, summary });
+        expect(shop.requests.some((r) => r.path.startsWith('/checkout'))).toBe(false);
+      } finally {
+        await shop.close();
+      }
+    },
+    120_000,
+  );
+
+  const trialOn = async (options: string, plan = PLAN) => {
+    const context = await browser.newContext('mobile');
+    try {
+      const page = await context.newPage();
+      await page.setContent(
+        `<main>${options}<form action="/cart/add" onsubmit="window.sent = true; return false"><input type="hidden" name="selling_plan" value="${plan}"><button type="submit">Add to cart</button>INSIDE</form></main>`.replace(
+          'INSIDE',
+          '<button>Buy once</button>',
+        ),
+      );
+      const trial = await tryOneTimePurchase(page);
+      const left = await page.evaluate(() => ({
+        sent: (window as Window & { sent?: boolean }).sent === true,
+        hash: location.hash,
+      }));
+      // Nothing was bought and no link was followed.
+      expect(left).toEqual({ sent: false, hash: '' });
+      return trial;
+    } finally {
+      await context.close();
+    }
+  };
+
+  it('sees that plain text does not react', async () => {
+    expect(await trialOn('<p>One-time purchase</p>')).toEqual({
+      label: 'One-time purchase',
+      plansBefore: [PLAN],
+      plansAfter: [PLAN],
+      selected: false,
+      reacted: false,
+    });
+  });
+
+  const clears = 'onclick="document.forms[0].selling_plan.value = \'\'"';
+  it.each([
+    [
+      'a radio button',
+      (on: string) =>
+        `<label ${clears}><input type="radio" name="b" ${on && 'checked'}> One-time purchase</label><label><input type="radio" name="b" ${on ? '' : 'checked'}> Best value</label>`,
+    ],
+    [
+      'a radio button with a label beside it',
+      (on: string) =>
+        `<div><input type="radio" name="b" id="once" ${on && 'checked'}><label for="once" ${clears}>One-time purchase</label></div><div><input type="radio" name="b" id="plan"><label for="plan">Best value</label></div>`,
+    ],
+    [
+      'a button with a state',
+      (on: string) =>
+        `<button type="button" aria-pressed="${on ? 'true' : 'false'}" ${clears}>One-time purchase</button><button type="button">Best value</button>`,
+    ],
+    [
+      'a box with a class',
+      (on: string) =>
+        `<div class="box ${on && 'is-active'}" ${clears}><b>One-time purchase</b> <i>$28.95</i></div><div class="box ${on ? '' : 'is-active'}">Best value</div>`,
+    ],
+    [
+      'a select',
+      (on: string) =>
+        `<select onchange="document.forms[0].selling_plan.value = this.value"><option value="690030">Best value</option><option value="" ${on && 'selected'}>One-time purchase</option></select>`,
+    ],
+  ])('tells whether %s was selected before the tap', async (_case, options) => {
+    for (const on of ['on', '']) {
+      expect(await trialOn(options(on))).toMatchObject({
+        label: 'One-time purchase',
+        plansBefore: [PLAN],
+        plansAfter: [''],
+        selected: on === 'on',
+      });
+    }
+  });
+
+  it('does not take a class that every box or the whole list has for a selection', async () => {
+    const boxes = `<div class="list active"><div class="box active" ${clears}>One-time purchase</div><div class="box active">Best value</div></div><p>Free returns</p>`;
+    expect(await trialOn(boxes)).toMatchObject({ plansAfter: [''], selected: false });
+  });
+
+  it('sees an option that reacts and keeps the plan', async () => {
+    const trial = await trialOn(
+      '<div onclick="this.className = \'on\'">One-time purchase</div><div>Subscribe</div>',
+    );
+    expect(trial).toMatchObject({ plansAfter: [PLAN], reacted: true });
+  });
+
+  it('picks a one-time option of a select', async () => {
+    const trial = await trialOn(
+      '<select onchange="document.forms[0].selling_plan.value = this.value"><option value="690030">Every month</option><option value="">One-time purchase</option></select>',
+    );
+    expect(trial).toMatchObject({ label: 'One-time purchase', plansAfter: [''] });
+  });
+
+  it.each([
+    ['the form holds no plan', '<p>One-time purchase</p>', ''],
+    ['the page names no one-time option', '<p>Best value</p>', PLAN],
+    ['the words are a link', '<a href="#once">One-time purchase</a>', PLAN],
+    ['the words are in the cart', '<div data-sl-drawer>One-time purchase</div>', PLAN],
+  ])('tries nothing when %s', async (_case, options, plan) => {
+    expect(await trialOn(options, plan)).toBeNull();
+  });
 });
 
 describe('captureAll (other platforms)', () => {
