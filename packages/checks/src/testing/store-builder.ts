@@ -573,13 +573,15 @@ export interface PackPickerPageOptions extends StoreChromeOptions {
   planField?: 'preset' | 'empty' | 'none';
   /**
    * Two options above the button, neither of which says that the order repeats: “One-time purchase”
-   * and “Best value”. `works`: picking the first one empties the form's `selling_plan` field.
-   * `broken`: nothing happens. `div`: boxes a script listens to instead of radio buttons.
+   * and “Best value”. `works`: a tap on the first one empties the form's `selling_plan` field, also
+   * when it was selected already; the form holds the plan until then. `broken`: nothing happens.
+   * `div`: boxes a script listens to instead of radio buttons, with a class on the selected one.
+   * `select`: a dropdown.
    * `selected`: the option chosen when the page opens.
    */
   buyingOptions?: {
     script: 'works' | 'broken';
-    markup?: 'radio' | 'div';
+    markup?: 'radio' | 'div' | 'select';
     selected?: 'one-time' | 'plan';
   } | null;
   /** The product's price in an element of its own under the title, as HTML; null = none. */
@@ -644,13 +646,18 @@ export function packPickerPage(options: PackPickerPageOptions = {}): string {
     const { script, markup = 'radio', selected = 'plan' } = buyingOptions;
     const option = (value: string, label: string) =>
       markup === 'div'
-        ? `<div class="buy-box" data-buy="${value}">${label}</div>`
+        ? `<div class="buy-box${value === selected ? ' is-active' : ''}" data-buy="${value}">${label}</div>`
         : `<label class="buy-row"><input type="radio" name="buy_type" value="${value}"${value === selected ? ' checked' : ''}> ${label}</label>`;
     const listen = `<script>
-document.querySelectorAll('[data-buy], [name="buy_type"]').forEach((el) => el.addEventListener(el.matches('input') ? 'change' : 'click', () => {
+document.querySelectorAll('[data-buy], [name="buy_type"]').forEach((el) => el.addEventListener('click', () => {
   document.querySelector('#pm-form [name="selling_plan"]').value = (el.value ?? el.dataset.buy) === 'one-time' ? '' : '690030';
 }));
 </script>`;
+    if (markup === 'select') {
+      const item = (value: string, label: string) =>
+        `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`;
+      return `<select class="buy-list"${script === 'works' ? ` onchange="document.querySelector('#pm-form [name=selling_plan]').value = this.value === 'one-time' ? '' : '690030'"` : ''}>${item('one-time', 'One-time purchase')}${item('plan', 'Best value')}</select>`;
+    }
     return `<div class="buy-list">${option('one-time', 'One-time purchase')}${option('plan', 'Best value')}</div>${script === 'works' ? listen : ''}`;
   })();
   const quote = (text: string, author: string) =>

@@ -142,6 +142,8 @@ export const OneTimeTrialSchema = z.object({
   label: z.string().max(120),
   plansBefore: z.array(z.string().max(40)).max(5),
   plansAfter: z.array(z.string().max(40)).max(5),
+  /** The option was selected before our visit picked it. Absent in older captures. */
+  selected: z.boolean().optional(),
   /** Anything in the purchase area changed after the pick. Plain text does not react. */
   reacted: z.boolean(),
 });

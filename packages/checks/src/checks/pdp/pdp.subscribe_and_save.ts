@@ -92,6 +92,9 @@ function judgePresetPlan(ctx: CheckContext, page: PageView): CheckResult | undef
   /** The trial was made on the words quoted here, not on others further away. */
   const triedHere =
     tried && oneTime !== undefined && normalizeText(trial.label) === normalizeText(oneTime.text);
+  // An option that was already selected before our test visit tapped it. The capture says so, or
+  // else the visit saw it on the live page.
+  const preselected = oneTime?.selected ?? (tried && trial.selected === true);
   /** Our test visit tapped those words and nothing happened: they are not an option. */
   const inert = triedHere && !works && !trial.reacted;
   const listedNote = 'which Shopify’s product data lists with recurring deliveries';
@@ -140,22 +143,32 @@ function judgePresetPlan(ctx: CheckContext, page: PageView): CheckResult | undef
         );
   }
 
-  // The shopper's own selection says "one time" and the cart says otherwise.
-  if (recurring && oneTime?.kind === 'choice' && oneTime.selected && !works) {
-    if (confirmed && oneTime.el) {
+  // The selection says "one time" and the cart says otherwise. An option that clears the plan when
+  // it is tapped again does not help: nobody taps what is already selected.
+  if (recurring && preselected) {
+    const option = oneTime?.selected || !tried ? oneTime : { text: trial.label, el: undefined };
+    const optionText = clip(option?.text ?? '', 60);
+    const optionEl = option?.el ?? (triedHere ? oneTime?.el : undefined);
+    const again = works
+      ? ' Tapping it again removed the plan, but shoppers have no reason to tap an option that is already selected.'
+      : '';
+    if (confirmed) {
       return hidden(
         [
           page.evidenceFor(
             button,
-            `${label} submits ${planText}, ${listedNote}, while the selected option says ${choice}.`,
+            `${label} submits ${planText}, ${listedNote}, while the selected option says “${optionText}”.`,
           ),
-          page.evidenceFor(oneTime.el, `The option selected when the page opens: ${choice}.`),
+          page.evidenceFor(
+            optionEl ?? button,
+            `The option selected when the page opens: “${optionText}”.${again}`,
+          ),
         ],
         'One-time purchase is selected, but Add to cart starts a subscription.',
       );
     }
     return result.notDetectable(
-      `${quoted(oneTime.text)} is selected while the product form holds ${name ? `the plan ${quoted(name)}` : 'a subscription plan'}, and the cart did not show which of the two the button uses.`,
+      `${quoted(optionText)} is selected while the product form holds ${name ? `the plan ${quoted(name)}` : 'a subscription plan'}, and the cart did not show which of the two the button uses.`,
     );
   }
   if (terms.near) {
@@ -169,7 +182,7 @@ function judgePresetPlan(ctx: CheckContext, page: PageView): CheckResult | undef
   }
   if (preset.hasPlanControl) return undefined;
 
-  if (works) {
+  if (works && !preselected) {
     const note = `${label} submits ${planText} until a shopper picks “${clip(trial.label, 60)}”. When our test visit picked it, the form no longer held a plan.`;
     return result.pass([page.evidenceFor(oneTime?.el ?? button, note)], {
       summary: 'Shoppers can switch from the subscription to a one-time purchase.',

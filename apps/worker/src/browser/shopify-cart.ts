@@ -277,6 +277,7 @@ export async function tryOneTimePurchase(page: Page): Promise<OneTimeTrial | nul
     label: picked.label.slice(0, 120),
     plansBefore: picked.plans.slice(0, 5),
     plansAfter: after.plans.slice(0, 5),
+    selected: picked.selected,
     reacted: after.reacted,
   });
   return trial.success ? trial.data : null;
@@ -284,13 +285,14 @@ export async function tryOneTimePurchase(page: Page): Promise<OneTimeTrial | nul
 
 /**
  * Runs in the page: the plans the product form would submit now and, with `pick`, the one-time
- * option that was then selected. Null when the page has no product form.
+ * option that was then picked and whether it was selected already. Null when the page has no
+ * product form.
  */
 function readOrPickOneTime(opts: {
   button: string;
   oneTime: string;
   pick: boolean;
-}): { plans: string[]; label: string | null; reacted: boolean } | null {
+}): { plans: string[]; label: string | null; selected: boolean; reacted: boolean } | null {
   // The purchase area as it was when the option was picked, kept between the two calls.
   const kept = window as Window & { __slPurchaseArea?: { el: Element; html: string } };
   const shown = (el: Element): boolean => {
@@ -310,10 +312,12 @@ function readOrPickOneTime(opts: {
     return {
       plans,
       label: null,
+      selected: false,
       reacted: !was || !was.el.isConnected || was.el.outerHTML !== was.html,
     };
   }
-  if (!plans.some((p) => p !== '')) return { plans, label: null, reacted: false };
+  const nothing = { plans, label: null, selected: false, reacted: false };
+  if (!plans.some((p) => p !== '')) return nothing;
   const keepAreaAround = (el: Element): void => {
     let area: Element = el;
     while (area.parentElement && !area.contains(button)) area = area.parentElement;
@@ -345,10 +349,11 @@ function readOrPickOneTime(opts: {
     const option = Array.from(select.options).find((o) => !o.disabled && re.test(o.text));
     if (!option) continue;
     keepAreaAround(select);
+    const selected = option.selected;
     select.value = option.value;
     select.dispatchEvent(new Event('input', { bubbles: true }));
     select.dispatchEvent(new Event('change', { bubbles: true }));
-    return { plans, label: option.text.replace(/\s+/g, ' ').trim(), reacted: false };
+    return { plans, label: option.text.replace(/\s+/g, ' ').trim(), selected, reacted: false };
   }
   // The smallest element with the words: a real control first, then anything that might be one.
   const matching = Array.from(document.body.querySelectorAll<HTMLElement>('*')).filter((el) => {
@@ -364,10 +369,43 @@ function readOrPickOneTime(opts: {
       'label, button, [role="radio"], [role="option"], [role="tab"], [role="button"], [role="switch"], [role="checkbox"]',
     );
   const target = innermost.find((el) => controlOf(el) !== null) ?? innermost[0];
-  if (!target) return { plans, label: null, reacted: false };
+  if (!target) return nothing;
+
+  const STATES =
+    '[aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-selected="true"], [data-checked="true"], [data-active="true"], [data-state="checked"], [data-state="active"], [data-state="selected"], [data-state="on"]';
+  const MARK =
+    /^(?:is-?)?(?:selected|active|checked|chosen)$|[a-z\d](?:--?|__?)(?:is-)?(?:selected|active|checked|chosen)$/i;
+  const UNMARK = /(?:^|[-_])(?:not|non|un|in)[-_]/i;
+  const isSelected = (): boolean => {
+    const label = target.closest('label');
+    for (
+      let node: Element | null = target, depth = 0;
+      node && depth < 5 && !node.contains(button) && words(node).length <= 100;
+      node = node.parentElement, depth += 1
+    ) {
+      const inputs = Array.from(
+        node.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]'),
+      );
+      if (inputs.length > 1) return false;
+      const tied = node === label ? (label.control as HTMLInputElement | null) : null;
+      const input = inputs[0] ?? (/^(?:radio|checkbox)$/.test(tied?.type ?? '') ? tied : null);
+      if (input) return input.checked;
+      if (node.matches(STATES)) return true;
+      // A styled box is marked by a class that the boxes beside it do not have.
+      const beside = Array.from(node.parentElement?.children ?? []).filter((o) => o !== node);
+      const marks = Array.from(node.classList).filter((c) => MARK.test(c) && !UNMARK.test(c));
+      if (beside.length > 0 && marks.some((c) => !beside.some((o) => o.classList.contains(c))))
+        return true;
+      // Above a box with boxes like it is the list that holds them all.
+      const [kind] = Array.from(node.classList);
+      if (kind && beside.some((o) => o.classList.contains(kind))) return false;
+    }
+    return false;
+  };
+  const selected = isSelected();
   keepAreaAround(target);
   (controlOf(target) ?? target).click();
-  return { plans, label: words(target), reacted: false };
+  return { plans, label: words(target), selected, reacted: false };
 }
 
 /**

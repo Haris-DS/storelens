@@ -122,8 +122,8 @@ export interface OneTimeOffer extends Quote {
    * selectable. `unclear`: markup that a script may or may not turn into an option.
    */
   kind: 'choice' | 'text' | 'unclear';
-  /** The choice is already selected. */
-  selected: boolean;
+  /** Whether it is selected as the page opens; null when its markup does not say. */
+  selected: boolean | null;
 }
 
 export interface PurchaseTerms {
@@ -231,15 +231,20 @@ function choiceKind(
     .join(', ');
   const start = page.$(`[${IDX_ATTR}="${el.idx}"]`);
   const inputs = 'input[type="radio"], input[type="checkbox"]';
-  const isSelected = (node: typeof start): boolean =>
-    node.toArray().some((n) => {
+  const isSelected = (node: typeof start): boolean | null => {
+    const states = node.toArray().flatMap((n) => {
       const snap = page.elementFor(n as { attribs?: Record<string, string> });
       const at = page.$(n);
-      return (
-        snap?.checked === true ||
-        ['aria-checked', 'aria-selected', 'aria-pressed'].some((a) => at.attr(a) === 'true')
-      );
+      return [
+        snap?.checked,
+        ...['aria-checked', 'aria-selected', 'aria-pressed'].map((a) => {
+          const value = at.attr(a);
+          return value === undefined ? undefined : value === 'true';
+        }),
+      ].filter((s) => s !== undefined);
     });
+    return states.length === 0 ? null : states.includes(true);
+  };
 
   let unclear = false;
   for (
@@ -267,5 +272,5 @@ function choiceKind(
     if (scripted || CHOICE_NAME_RE.test(names) || String(node.prop('tagName')).includes('-'))
       unclear = true;
   }
-  return { kind: unclear ? 'unclear' : 'text', selected: false };
+  return { kind: unclear ? 'unclear' : 'text', selected: null };
 }

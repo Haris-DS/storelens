@@ -2,6 +2,7 @@ import type { ElementSnapshot, ProductSummary } from '@storelens/shared';
 import type { PageView } from '../../context';
 import { defineCheck, result } from '../../define-check';
 import {
+  bareAmountIn,
   countPrices,
   isCompareAtPrice,
   isPlainPrice,
@@ -24,10 +25,6 @@ import {
 const PRICE_SELECTOR =
   '.price__regular .price-item--regular, .price-item--sale, .price__sale .price-item--sale, .product__price, .product-price, [itemprop="price"], .price .money, .product-single__price, .price__current, .current-price';
 
-/** An amount with no currency, or one that is not in the list this code knows: "29.95", "৳ 1,200". */
-const BARE_AMOUNT_RE =
-  /^(?:from\s+)?(?:[^\p{L}\d]{1,3}|\p{L}{1,4}\.?)?\s?(\d[\d.,\s]*)(?:[^\p{L}\d]{1,3}|\p{L}{1,4}\.?)?$/iu;
-
 /** The product's price as a text writes it, with or without a currency. */
 function priceInText(text: string, price: number): string | undefined {
   const written = Array.from(text.matchAll(PRICE_RE_GLOBAL)).map((m) => m[0]);
@@ -40,8 +37,8 @@ function priceInText(text: string, price: number): string | undefined {
 
 interface ShownPrice {
   el: ElementSnapshot;
-  /** In major units; null when the text states no amount this check can read. */
-  amount: number | null;
+  /** In major units. */
+  amount: number;
   /** The element shows the price and nothing else. */
   plain: boolean;
   /** Lower is more certainly the product's price. */
@@ -71,44 +68,40 @@ function shownPrices(page: PageView, product: ProductSummary | undefined): Shown
     const isNamed = named.has(e.idx);
     const inNamed = isNamed || page.ancestorsOf(e).some((a) => named.has(a.idx));
     const readable = looksLikePrice(e.text);
-    // A price element in a currency this code does not know still shows a price, unless its words
-    // are about a saving or a unit.
-    const bare =
-      isNamed && !readable && /\d/.test(e.text) && !/%|\/|\b(?:per|save|off)\b/i.test(e.text);
+    // A price element can show an amount without a currency, or with one PRICE_RE does not know. Its
+    // name alone does not make a price of what it says.
+    const bare = isNamed && !readable ? bareAmountIn(e.text, productPrice) : null;
     if (!bare && !(readable && (isNamed || short(e)))) continue;
 
     const old = struckInside(e);
-    const digits = bare ? BARE_AMOUNT_RE.exec(e.text.trim())?.[1] : undefined;
     const amounts = bare
-      ? [digits === undefined ? null : parsePrice('$' + digits.trim())]
+      ? [bare.amount]
       : sellingAmountsIn(e.text, productPrice).filter((a) => !old.includes(a));
-    const amount = amounts.find((a) => a !== null && a === productPrice) ?? amounts[0];
+    const amount = amounts.find((a) => a === productPrice) ?? amounts[0];
     if (amount === undefined) continue;
     // "$0.97" and "/day" are often elements of their own inside the words around them, and so are
     // "SAVE" and "$10".
     const partOfWords = around(e).some(
       (a) =>
-        amount !== null &&
-        (unitAmountsIn(a.text, productPrice).includes(amount) ||
-          (countPrices(a.text) === 1 && sellingAmountsIn(a.text, productPrice).length === 0)),
+        unitAmountsIn(a.text, productPrice).includes(amount) ||
+        (countPrices(a.text) === 1 && sellingAmountsIn(a.text, productPrice).length === 0),
     );
     if (partOfWords || isStruck(e) || around(e).some(isStruck)) continue;
     // The old price by the product's own data, whatever it looks like.
     if (
-      amount !== null &&
       product?.compareAtPrice &&
       product.compareAtPrice > product.price &&
       Math.round(amount * 100) === product.compareAtPrice
     )
       continue;
 
-    const plain = bare ? digits !== undefined : isPlainPrice(e.text);
+    const plain = bare ? bare.plain : isPlainPrice(e.text);
     // Class names such as `regular-price` mark the old price on some themes and the only price on
     // others, so they only decide when nothing better is there.
     const oldByName =
       isCompareAtPrice(e) ||
       around(e).some((a) => countPrices(a.text) === 1 && isCompareAtPrice(a));
-    const matches = amount !== null && amount === productPrice;
+    const matches = amount === productPrice;
     out.push({
       el: e,
       amount,
@@ -296,7 +289,6 @@ export default defineCheck({
       onSale &&
       compareEl &&
       parsePrice(compareEl.text) !== null &&
-      main.amount !== null &&
       (parsePrice(compareEl.text) ?? 0) <= main.amount
     ) {
       problems.push('the “original” price is not higher than the sale price');

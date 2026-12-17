@@ -139,18 +139,25 @@ describe('a button that submits a subscription next to words about a one-time pu
     expect(notes(res)[1]).toContain('as plain text');
   });
 
-  it.each(['radio', 'div'] as const)('passes a %s switch that removes the plan', async (markup) => {
-    const res = await judge(
-      { buyingOptions: { script: 'works', markup } },
-      { trial: { plansAfter: [''], reacted: markup === 'div' }, cart: [line()] },
-    );
-    expect(res.status).toBe('pass');
-    expect(res.summary).toBe('Shoppers can switch from the subscription to a one-time purchase.');
-    expect(notes(res)).toEqual([
-      '“Add to cart” submits the plan “Deliver every 30 days” until a shopper picks “One-time purchase”. When our test visit picked it, the form no longer held a plan.',
-    ]);
-    expect(res.evidence[0]?.text).toBe('One-time purchase');
-  });
+  // The shopper opens a page on the subscription and chooses one-time purchase before adding.
+  it.each(['radio', 'div', 'select'] as const)(
+    'passes a %s switch that removes the plan',
+    async (markup) => {
+      const res = await judge(
+        { buyingOptions: { script: 'works', markup, selected: 'plan' } },
+        {
+          trial: { plansAfter: [''], selected: false, reacted: markup === 'div' },
+          cart: [line()],
+        },
+      );
+      expect(res.status).toBe('pass');
+      expect(res.summary).toBe('Shoppers can switch from the subscription to a one-time purchase.');
+      expect(notes(res)).toEqual([
+        '“Add to cart” submits the plan “Deliver every 30 days” until a shopper picks “One-time purchase”. When our test visit picked it, the form no longer held a plan.',
+      ]);
+      expect(res.evidence[0]?.text).toContain('One-time purchase');
+    },
+  );
 
   it.each([
     ['a radio button nobody tried', { buyingOptions: { script: 'works' } }, {}],
@@ -197,6 +204,69 @@ describe('a button that submits a subscription next to words about a one-time pu
     ]);
     // Without the cart, the form and the selection contradict each other and nothing settles it.
     expect((await judge(selected)).status).toBe('not_detectable');
+  });
+
+  describe('when one-time purchase is selected as the page opens and a second tap clears the plan', () => {
+    const selected = { buyingOptions: { script: 'works', selected: 'one-time' } } as const;
+    const cleared = { plansAfter: [''], selected: true };
+
+    it.each(['radio', 'div', 'select'] as const)(
+      'fails a %s on the cart that the first press filled',
+      async (markup) => {
+        const options = { buyingOptions: { ...selected.buyingOptions, markup } };
+        const res = await judge(options, { cart: [line()], trial: cleared });
+        expect(res.status).toBe('fail');
+        expect(res.summary).toBe(
+          'One-time purchase is selected, but Add to cart starts a subscription.',
+        );
+        expect(notes(res)).toEqual([
+          `${submits}, while the selected option says “One-time purchase”.`,
+          'The option selected when the page opens: “One-time purchase”. Tapping it again removed the plan, but shoppers have no reason to tap an option that is already selected.',
+          'After our test visit pressed the button with the page’s default selection, the cart held 1 × “Magnesium Glycinate 400 mg” on the plan “Deliver every 30 days”.',
+        ]);
+        expect(res.advice).toEqual(RENEWAL_TERMS_ADVICE);
+      },
+    );
+
+    it('reads the selection of a radio button from the page itself', async () => {
+      const res = await judge(selected, { cart: [line()], trial: { plansAfter: [''] } });
+      expect(res.status).toBe('fail');
+    });
+
+    it('fails when the option is too far from the button for the page’s text to show it', async () => {
+      const res = await judge({}, { cart: [line()], trial: cleared });
+      expect(res.status).toBe('fail');
+      expect(notes(res)[1]).toContain(
+        'The option selected when the page opens: “One-time purchase”.',
+      );
+    });
+
+    it('does not guess when the plan is not known to recur', async () => {
+      const unnamed = { product: { sellingPlans: undefined } };
+      const res = await judge(selected, { ...unnamed, trial: cleared });
+      expect(res.status).toBe('not_detectable');
+      // The cart names the plan, which settles it.
+      expect((await judge(selected, { ...unnamed, cart: [line()], trial: cleared })).status).toBe(
+        'fail',
+      );
+    });
+
+    it.each([
+      ['the cart was not read', undefined],
+      ['the cart holds another product on the plan', [line({ productId: 9, handle: 'zinc' })]],
+      [
+        'the cart holds the product on another plan',
+        [line({ sellingPlan: { id: '690099', name: 'Deliver every 90 days', recurring: true } })],
+      ],
+    ])('settles nothing when %s', async (_case, cart) => {
+      const res = await judge(selected, { cart, trial: cleared });
+      expect(res.status).toBe('not_detectable');
+    });
+
+    it('does not report a press that added the product without a plan', async () => {
+      const res = await judge(selected, { cart: [line({ sellingPlan: null })], trial: cleared });
+      expect(res.status).toBe('not_detectable');
+    });
   });
 });
 
@@ -427,10 +497,76 @@ describe('pdp.price_clarity: which amount is the price', () => {
     expect(notes(res)).toEqual(['Price shown: “$29.95” at 20px.']);
   });
 
-  it.each(['29.95', '৳ 1,200', '1 200,00 Kč'])('accepts “%s” in a price element', async (text) => {
+  it.each([
+    '29.95',
+    '৳ 1,200',
+    '1 200,00 Kč',
+    '29,95 €',
+    '1.299,00 TL',
+    'RM 99',
+    'R 1,299',
+    '12 900 Ft',
+    '299,-',
+    'ab 29,95',
+    'From 1200 MAD',
+    '29,95*',
+    'CHF 1’299.00',
+    'S/ 49.90',
+    '$29.95 delivery included',
+    '$29.95 · Free shipping',
+  ])('accepts “%s” in a price element', async (text) => {
     const res = await price(el(text, 20, 'product-price'), null);
     expect(res.status).toBe('pass');
     expect(notes(res)).toEqual([`Price shown: “${text}” at 20px.`]);
+  });
+
+  it.each([
+    ['29,95 inkl. MwSt.', 2995],
+    ['1 200 000 soʻm bilan', 120_000_000],
+  ])('accepts the product’s own price next to other words: “%s”', async (text, cents) => {
+    const res = await price(el(text, 20, 'product-price'), { price: cents });
+    expect(res.status).toBe('pass');
+    expect(notes(res)).toEqual([`Price shown: “${text}” at 20px.`]);
+    // Without the product's data, nothing says that the number is a price.
+    expect((await price(el(text, 20, 'product-price'), null)).status).toBe('fail');
+  });
+
+  const notThePrice = [
+    'Ships in 2 days',
+    '2 days',
+    '2 DAY SHIPPING',
+    'Lieferung in 3 Tagen',
+    'Order within 5 hrs',
+    'Arrives 12.12.2026',
+    '12.12.2026',
+    '2 L',
+    'Pack of 3',
+    'Delivery $4.95',
+    'Shipping: $4.95',
+    '4 interest-free payments of $7.49',
+  ];
+
+  it.each(notThePrice)('finds no price when the price element says only “%s”', async (text) => {
+    // A round price of 2 is not read into "2 days" either.
+    for (const product of [{}, { price: 200 }, null]) {
+      const res = await price(el(text, 22, 'product-price'), product);
+      expect(res.status).toBe('fail');
+      expect(res.summary).toBe('Price not found.');
+      expect(notes(res)).toEqual([
+        text.includes('$')
+          ? `No current price was found. The only amount shown is “${text}”, which is not what the product costs.`
+          : 'No price was found near the product title.',
+      ]);
+    }
+  });
+
+  it.each(notThePrice)('quotes the price and not “%s” in the price element', async (text) => {
+    for (const product of [{}, null]) {
+      const res = await price(el(text, 22, 'product-price') + el('$29.95', 18), product);
+      expect(res.status).toBe('pass');
+      expect(notes(res)).toEqual(['Price shown: “$29.95” at 18px.']);
+      expect(res.evidence[0]?.text).toBe('$29.95');
+    }
   });
 
   it('accepts the price of one container as the price of one container', async () => {
