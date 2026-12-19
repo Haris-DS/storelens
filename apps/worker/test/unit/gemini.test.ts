@@ -83,6 +83,59 @@ describe('GeminiProvider', () => {
     expect(res.rawText).toContain('maybe');
   });
 
+  it('says what each model did when every model fails', async () => {
+    // The first model is overloaded, the second runs out of time: the error keeps the timeout's
+    // name and message, and adds each attempt so a later reader can tell the two apart.
+    const { impl } = fakeFetch([
+      modelsList,
+      () =>
+        Response.json(
+          { error: { code: 503, status: 'UNAVAILABLE', message: 'overloaded' } },
+          { status: 503 },
+        ),
+      () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      },
+    ]);
+    const error = await new GeminiProvider('k', undefined, impl).complete(req).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('TimeoutError');
+    expect(error.message).toMatch(
+      /^The operation was aborted due to timeout \[gemini: models listed in \d+\.\ds: gemini-3\.8-flash, gemini-3\.5-flash-lite; gemini-3\.8-flash HTTP 503 UNAVAILABLE after \d+\.\ds of 20\.0s; gemini-3\.5-flash-lite timed out after \d+\.\ds of \d+\.\ds\]$/,
+    );
+  });
+
+  it('says when the model list could not be read and the defaults were used', async () => {
+    const { impl } = fakeFetch([
+      () => new Response('nope', { status: 403 }),
+      () => new Response('bad key', { status: 400 }),
+    ]);
+    const error = await new GeminiProvider('k', undefined, impl).complete(req).catch((e) => e);
+    expect(error.message).toContain('Gemini gemini-flash-latest: HTTP 400 [gemini: ');
+    expect(error.message).toContain('models not listed (HTTP 403), defaults in ');
+    expect(error.message).toMatch(/gemini-flash-latest HTTP 400 after \d+\.\ds of 20\.0s\]$/);
+  });
+
+  it('reports the attempts and thinking tokens of an answered call, and lists models once', async () => {
+    const { impl } = fakeFetch([
+      modelsList,
+      () => new Response('quota', { status: 429 }),
+      () =>
+        Response.json({
+          candidates: [{ content: { parts: [{ text: '{"verdict":"pass","reason":"ok"}' }] } }],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 812 },
+        }),
+      () => answer('{"verdict":"fail","reason":"again"}'),
+    ]);
+    const gemini = new GeminiProvider('k', undefined, impl);
+    const first = await gemini.complete(req);
+    expect(first.attempts).toMatch(
+      /^models listed in \d+\.\ds: gemini-3\.8-flash, gemini-3\.5-flash-lite; gemini-3\.8-flash HTTP 429 after \d+\.\ds of 20\.0s; gemini-3\.5-flash-lite answered after \d+\.\ds of \d+\.\ds, 812 thinking tokens$/,
+    );
+    const second = await gemini.complete(req);
+    expect(second.attempts).toMatch(/^gemini-3\.8-flash answered after \d+\.\ds of 20\.0s$/);
+  });
+
   it('books no cost on the free tier', () => {
     expect(costCents('gemini-3.8-flash', { inputTokens: 1e6, outputTokens: 1e6 })).toBe(0);
   });

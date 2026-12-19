@@ -27,6 +27,23 @@ export interface CompletionResponse<T> {
   usage: Usage;
   model: string;
   latencyMs: number;
+  /** How the provider reached this answer, such as the models it tried and their times (logs only). */
+  attempts?: string;
+}
+
+/** Seconds with one decimal, for attempt notes: "20.0s". */
+export const seconds = (ms: number): string => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+
+/**
+ * A provider error that keeps the original error's name and message and adds what each attempt
+ * did, so a timeout or an overload can be told apart afterwards.
+ */
+export function withAttempts(error: unknown, provider: string, attempts: string[]): Error {
+  const e = error instanceof Error ? error : new Error(String(error));
+  if (attempts.length === 0) return e;
+  const out = new Error(`${e.message} [${provider}: ${attempts.join('; ')}]`, { cause: e });
+  out.name = e.name;
+  return out;
 }
 
 export interface LlmProvider {

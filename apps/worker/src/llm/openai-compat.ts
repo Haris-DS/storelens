@@ -124,15 +124,26 @@ export class FallbackProvider implements LlmProvider {
   async complete<T extends z.ZodObject>(
     req: CompletionRequest<T>,
   ): Promise<CompletionResponse<z.infer<T>>> {
-    let last: unknown = null;
+    const failures: Array<{ name: string; error: Error }> = [];
     for (const p of this.providers) {
       if (req.images.length > 0 && p.supportsImages === false) continue;
       try {
         return await p.complete(req);
       } catch (error) {
-        last = error;
+        failures.push({
+          name: p.name,
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
       }
     }
-    throw last instanceof Error ? last : new Error('No AI provider could answer');
+    const last = failures.at(-1)?.error;
+    if (!last) throw new Error('No AI provider could answer');
+    if (failures.length === 1) throw last;
+    // Every provider's reason, not only the last one's.
+    const all = new Error(failures.map((f) => `${f.name}: ${f.error.message}`).join(' | '), {
+      cause: last,
+    });
+    all.name = last.name;
+    throw all;
   }
 }

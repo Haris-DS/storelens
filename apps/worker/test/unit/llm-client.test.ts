@@ -109,6 +109,44 @@ describe('LlmClient', () => {
     expect(provider.calls).toHaveLength(1);
   });
 
+  it('stores the provider asked, the time taken and the time left when a call fails', async () => {
+    const rows: Array<Record<string, unknown>> = [];
+    const prisma = {
+      llmCache: { findUnique: async () => null, upsert: async () => null },
+      llmCall: { create: async ({ data }: { data: Record<string, unknown> }) => rows.push(data) },
+    };
+    const failing = new MockProvider();
+    failing.complete = async (req) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw new DOMException(`aborted after ${req.timeoutMs} ms`, 'TimeoutError');
+    };
+    const client = new LlmClient({
+      provider: failing,
+      auditId: 'a',
+      maxCostCents: 10,
+      log,
+      prisma: prisma as never,
+      deadline: Date.now() + 40_000,
+    });
+    const res = await client.callStructured(call());
+    expect(res).toMatchObject({ ok: false, reason: 'provider_error' });
+    const detail = (res as { detail: string }).detail;
+    expect(detail).toMatch(
+      /^TimeoutError: aborted after 25000 ms \(call limit 25\.0s, audit time left (39\.9|40\.0)s\)$/,
+    );
+    expect(rows).toHaveLength(1);
+    // The provider that was asked, not the configured Claude model it never reached.
+    expect(rows[0]).toMatchObject({ model: 'mock', ok: false, error: detail, inputTokens: 0 });
+    expect(rows[0]?.latencyMs).toBeGreaterThanOrEqual(50);
+    expect(rows[0]?.latencyMs).toBeLessThan(5_000);
+
+    // Without an audit deadline there is no time left to report.
+    const client2 = new LlmClient({ provider: failing, auditId: 'a', maxCostCents: 10, log });
+    expect(await client2.callStructured(call({ user: 'other' }))).toMatchObject({
+      detail: 'TimeoutError: aborted after 25000 ms (call limit 25.0s)',
+    });
+  });
+
   it('reports unavailable (mock without responses) and provider errors without throwing', async () => {
     const client = new LlmClient({
       provider: new MockProvider(),
@@ -126,7 +164,7 @@ describe('LlmClient', () => {
     expect(await client2.callStructured(call())).toMatchObject({
       ok: false,
       reason: 'provider_error',
-      detail: 'Error: 503 overloaded',
+      detail: 'Error: 503 overloaded (call limit 25.0s)',
     });
   });
 });

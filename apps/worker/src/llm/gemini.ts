@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import type { CompletionRequest, CompletionResponse, LlmProvider } from './provider';
+import {
+  seconds,
+  withAttempts,
+  type CompletionRequest,
+  type CompletionResponse,
+  type LlmProvider,
+} from './provider';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -18,10 +24,18 @@ const ResponseSchema = z.object({
     .object({
       promptTokenCount: z.number().optional(),
       candidatesTokenCount: z.number().optional(),
+      thoughtsTokenCount: z.number().optional(),
     })
     .optional(),
   modelVersion: z.string().optional(),
 });
+
+/** The status word of a Gemini error body, such as UNAVAILABLE or RESOURCE_EXHAUSTED. */
+async function errorStatus(res: Response): Promise<string | null> {
+  const body = (await res.json().catch(() => null)) as { error?: { status?: unknown } } | null;
+  const status = body?.error?.status;
+  return typeof status === 'string' && /^[A-Z_]{3,40}$/.test(status) ? status : null;
+}
 
 /** Statuses worth trying the next model for (rate limit, overload, retired/unknown model). */
 const RETRYABLE = new Set([404, 429, 500, 503]);
@@ -42,6 +56,8 @@ function stripFences(text: string): string {
 export class GeminiProvider implements LlmProvider {
   readonly name = 'gemini';
   private models: string[] | null = null;
+  /** How the model list was obtained, told once with the first call's attempts. */
+  private listing: string | null = null;
 
   constructor(
     private readonly apiKey: string,
@@ -53,6 +69,8 @@ export class GeminiProvider implements LlmProvider {
   async modelIds(): Promise<string[]> {
     if (this.models) return this.models;
     let ids: string[] = [];
+    const started = Date.now();
+    let failure = 'no Flash model listed';
     try {
       const res = await this.fetchImpl(`${API}/models?pageSize=200`, {
         headers: { 'x-goog-api-key': this.apiKey },
@@ -76,14 +94,15 @@ export class GeminiProvider implements LlmProvider {
               Number(a.includes('lite')) - Number(b.includes('lite')) || version(b) - version(a),
           )
           .slice(0, 4);
-      }
-    } catch {
-      /* fall back to the defaults below */
+      } else failure = `HTTP ${res.status}`;
+    } catch (error) {
+      failure = error instanceof Error ? error.name : 'error';
     }
     const fallback = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
     this.models = [
       ...new Set([...(this.preferred ? [this.preferred] : []), ...(ids.length ? ids : fallback)]),
     ];
+    this.listing = `models ${ids.length ? 'listed' : `not listed (${failure}), defaults`} in ${seconds(Date.now() - started)}: ${this.models.join(', ')}`;
     return this.models;
   }
 
@@ -115,30 +134,52 @@ export class GeminiProvider implements LlmProvider {
     };
 
     let lastError: Error | null = null;
-    for (const model of await this.modelIds()) {
+    // What each model did, so a failed call shows whether it was slow, overloaded or refused.
+    const models = await this.modelIds();
+    const attempts = this.listing ? [this.listing] : [];
+    this.listing = null;
+    for (const model of models) {
       if (Date.now() - started > req.timeoutMs) break;
+      // Each model gets at most 20 s (and never more than what is left), so a hung model falls
+      // through to the next one instead of using the whole budget.
+      const limit = Math.max(3_000, Math.min(20_000, req.timeoutMs - (Date.now() - started)));
+      const at = Date.now();
+      const took = () => `after ${seconds(Date.now() - at)} of ${seconds(limit)}`;
       let res: Response;
       try {
         res = await this.fetchImpl(`${API}/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
           body: JSON.stringify(body),
-          // Each model gets at most 20 s (and never more than what is left), so a hung model
-          // falls through to the next one instead of using the whole budget.
-          signal: AbortSignal.timeout(
-            Math.max(3_000, Math.min(20_000, req.timeoutMs - (Date.now() - started))),
-          ),
+          signal: AbortSignal.timeout(limit),
         });
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
+        attempts.push(
+          `${model} ${lastError.name === 'TimeoutError' ? 'timed out' : lastError.name} ${took()}`,
+        );
         continue;
       }
       if (!res.ok) {
         lastError = new Error(`Gemini ${model}: HTTP ${res.status}`);
+        const status = await errorStatus(res);
+        attempts.push(`${model} HTTP ${res.status}${status ? ` ${status}` : ''} ${took()}`);
         if (RETRYABLE.has(res.status)) continue;
-        throw lastError;
+        throw withAttempts(lastError, 'gemini', attempts);
       }
-      const data = ResponseSchema.parse(await res.json());
+      let json: unknown;
+      try {
+        json = await res.json();
+      } catch (error) {
+        const name = error instanceof Error ? error.name : 'error';
+        attempts.push(`${model} answer ${name === 'TimeoutError' ? 'timed out' : name} ${took()}`);
+        throw withAttempts(error, 'gemini', attempts);
+      }
+      const data = ResponseSchema.parse(json);
+      const thinking = data.usageMetadata?.thoughtsTokenCount;
+      attempts.push(
+        `${model} answered ${took()}${thinking === undefined ? '' : `, ${thinking} thinking tokens`}`,
+      );
       const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
       let parsed: { success: true; data: z.infer<T> } | { success: false } = { success: false };
       try {
@@ -156,8 +197,9 @@ export class GeminiProvider implements LlmProvider {
         },
         model: data.modelVersion ?? model,
         latencyMs: Date.now() - started,
+        attempts: attempts.join('; '),
       };
     }
-    throw lastError ?? new Error('Gemini: no model available');
+    throw withAttempts(lastError ?? new Error('Gemini: no model available'), 'gemini', attempts);
   }
 }
