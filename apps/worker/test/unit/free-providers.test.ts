@@ -96,4 +96,22 @@ describe('FallbackProvider', () => {
       'down',
     );
   });
+
+  it("keeps every provider's reason when all of them fail", async () => {
+    const timeout: LlmProvider = {
+      name: 'gemini',
+      complete: async () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      },
+    };
+    const chain = new FallbackProvider([
+      timeout,
+      provider('groq', false, () => new Response('busy', { status: 429 })),
+    ]);
+    const error = await chain.complete({ ...base, images: [] }).catch((e) => e);
+    expect(error.message).toBe(
+      'gemini: The operation was aborted due to timeout | groq: groq groq-model: HTTP 429',
+    );
+    expect(error.name).toBe('Error');
+  });
 });

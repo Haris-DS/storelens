@@ -4,7 +4,7 @@ import { toJsonValue } from '@storelens/db';
 import { contentHash, sha256Hex } from '@storelens/shared/server';
 import type { Logger } from 'pino';
 import { costCents } from './pricing';
-import type { LlmImage, LlmProvider } from './provider';
+import { seconds, type LlmImage, type LlmProvider } from './provider';
 
 export interface StructuredCall<T extends z.ZodObject> {
   promptName: string;
@@ -94,6 +94,8 @@ export class LlmClient {
         );
         return { ok: false, reason: 'time_budget', costCents: total };
       }
+      const timeoutMs = Math.min(call.timeoutMs ?? MAX_CALL_MS, MAX_CALL_MS, remaining);
+      const startedAt = Date.now();
       let response;
       try {
         response = await this.options.provider.complete({
@@ -103,13 +105,38 @@ export class LlmClient {
           images: call.images,
           schema: call.schema,
           maxTokens: call.maxTokens,
-          timeoutMs: Math.min(call.timeoutMs ?? MAX_CALL_MS, MAX_CALL_MS, remaining),
+          timeoutMs,
           effort: call.effort,
         });
       } catch (error) {
-        const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-        this.options.log.warn({ err: error, checkId: call.checkId, attempt }, 'LLM provider error');
-        await this.logCall(call, { inputTokens: 0, outputTokens: 0 }, 0, 0, false, false, detail);
+        const elapsedMs = Date.now() - startedAt;
+        // The limit this call had and the audit time that was left, so a provider that timed out
+        // can be told apart from an audit that had run out of time.
+        const budget = Number.isFinite(remaining) ? `, audit time left ${seconds(remaining)}` : '';
+        const detail = `${error instanceof Error ? `${error.name}: ${error.message}` : String(error)} (call limit ${seconds(timeoutMs)}${budget})`;
+        this.options.log.warn(
+          {
+            err: error,
+            checkId: call.checkId,
+            attempt,
+            provider: this.options.provider.name,
+            elapsedMs,
+            timeoutMs,
+            remainingMs: Number.isFinite(remaining) ? Math.round(remaining) : null,
+          },
+          'LLM provider error',
+        );
+        // The provider that was asked, not the configured model it may never have reached.
+        await this.logCall(
+          call,
+          { inputTokens: 0, outputTokens: 0 },
+          0,
+          elapsedMs,
+          false,
+          false,
+          detail,
+          this.options.provider.name,
+        );
         return { ok: false, reason: 'provider_error', detail, costCents: total };
       }
 
@@ -127,6 +154,7 @@ export class LlmClient {
           true,
           undefined,
           response.model,
+          response.attempts,
         );
         await this.writeCache(key, call, response.model, response.output);
         return { ok: true, output: response.output, cached: false, costCents: total };
@@ -235,6 +263,7 @@ export class LlmClient {
     ok: boolean,
     error: string | undefined,
     model: string = call.model,
+    attempts?: string,
   ): Promise<void> {
     this.options.log.info(
       {
@@ -249,6 +278,7 @@ export class LlmClient {
         cached,
         ok,
         error,
+        ...(attempts ? { attempts } : {}),
       },
       'llm call',
     );
